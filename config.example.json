@@ -1,0 +1,51 @@
+{
+  "app_name": "JobRadar",
+  "tagline": "Real-time hiring radar for founder posts & hidden openings on LinkedIn",
+  "website_url": "http://localhost:5050",
+  "check_interval_seconds": 300,
+  "max_post_age_days": 2.0,
+  "max_per_query": 35,
+  "search_queries": [
+    "site:linkedin.com/posts hiring bengaluru (engineer OR developer OR sde) when:12h",
+    "site:linkedin.com/posts hiring hyderabad (engineer OR developer OR sde) when:12h",
+    "site:linkedin.com/posts hiring pune (engineer OR developer OR sde) when:12h",
+    "site:linkedin.com/posts hiring (gurgaon OR noida OR delhi) (engineer OR developer) when:12h",
+    "site:linkedin.com/posts hiring chennai (engineer OR developer) when:12h",
+    "site:linkedin.com/posts hiring mumbai (engineer OR developer) when:12h",
+    "site:linkedin.com/posts hiring \"remote india\" (engineer OR developer) when:12h",
+    "site:linkedin.com/posts \"hiring\" (fullstack OR \"full stack\" OR backend OR frontend) india when:1d",
+    "site:linkedin.com/posts \"hiring\" (qa OR \"automation tester\" OR sdet) (bengaluru OR hyderabad OR pune) when:1d",
+    "site:linkedin.com/posts \"hiring\" (\"ai engineer\" OR \"machine learning\" OR \"data engineer\") india when:1d",
+    "site:linkedin.com/posts \"looking for a founding engineer\" (india OR remote) when:1d",
+    "site:linkedin.com/posts \"we are hiring\" (bengaluru OR hyderabad OR pune) when:4h",
+    "site:linkedin.com/posts \"hiring alert\" (engineer OR developer) india when:4h",
+    "site:linkedin.com/posts \"we're hiring\" remote (engineer OR developer) when:12h",
+    "site:linkedin.com/posts \"our team is hiring\" (staff OR senior) engineer when:12h"
+  ],
+  "telegram": {
+    "enabled": false,
+    "bot_token": "",
+    "channels": {
+      "india": {
+        "channel_id": "@jobradar_india",
+        "invite_link": "https://t.me/jobradar_india",
+        "title": "🇮🇳 India Tech Radar"
+      },
+      "global": {
+        "channel_id": "@jobradar_global",
+        "invite_link": "https://t.me/jobradar_global",
+        "title": "🌍 Global / Remote Radar"
+      }
+    }
+  },
+  "ai_extractor": {
+    "provider": "heuristic",
+    "api_key": ""
+  },
+  "website": {
+    "host": "0.0.0.0",
+    "port": 5050,
+    "featured_job_price_usd": 49,
+    "currency_symbol": "$"
+  }
+}

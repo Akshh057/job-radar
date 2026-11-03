@@ -1,0 +1,207 @@
+"""
+LinkedIn Post Scraper for JobRadar.
+Monitors public LinkedIn founder & hiring posts via high-speed Google News indexing
+and resolves posts to full public OpenGraph metadata without requiring login or risking bans.
+Strictly enforces recency windows to eliminate stale or years-old posts.
+"""
+
+import time
+import random
+import urllib.parse
+import re
+from datetime import datetime, timezone
+from typing import List, Dict, Any, Optional
+import requests
+from bs4 import BeautifulSoup
+import googlenewsdecoder
+
+USER_AGENTS = [
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:122.0) Gecko/20100101 Firefox/122.0"
+]
+
+def get_headers() -> Dict[str, str]:
+    return {
+        "User-Agent": random.choice(USER_AGENTS),
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": "en-US,en;q=0.9",
+        "DNT": "1"
+    }
+
+def get_linkedin_post_age_days(url: str) -> Optional[float]:
+    """
+    Decodes the 64-bit snowflake ID from a LinkedIn URL to compute exact post age.
+    First 42 bits are the UNIX epoch timestamp in milliseconds.
+    """
+    m = re.search(r'activity-(\d+)', url)
+    if not m:
+        return None
+    act_id = int(m.group(1))
+    ms = act_id >> 22
+    try:
+        dt = datetime.fromtimestamp(ms / 1000.0, tz=timezone.utc)
+        now = datetime.now(timezone.utc)
+        return (now - dt).total_seconds() / 86400.0
+    except Exception:
+        return None
+
+def fetch_rss_feed_items(query: str, max_items: int = 40) -> List[Dict[str, str]]:
+    """Query Google News RSS for freshly indexed LinkedIn posts."""
+    # Ensure time window is always appended if not already present
+    if "when:" not in query:
+        query = f"{query} when:1d"
+        
+    encoded_query = urllib.parse.quote(query)
+    url = f"https://news.google.com/rss/search?q={encoded_query}&hl=en-US&gl=US&ceid=US:en"
+    
+    try:
+        resp = requests.get(url, headers=get_headers(), timeout=10)
+        if resp.status_code != 200:
+            print(f"[Scraper] Warning: Google RSS returned status {resp.status_code}")
+            return []
+            
+        soup = BeautifulSoup(resp.text, "xml")
+        items = soup.find_all("item")
+        
+        feed_items = []
+        for item in items[:max_items]:
+            title = item.title.text if item.title else ""
+            link = item.link.text if item.link else ""
+            pub_date = item.pubDate.text if item.pubDate else ""
+            
+            if link:
+                feed_items.append({
+                    "title": title,
+                    "rss_link": link,
+                    "pub_date": pub_date
+                })
+        return feed_items
+    except Exception as e:
+        print(f"[Scraper] RSS Fetch Error for query '{query}': {e}")
+        return []
+
+def resolve_linkedin_url(rss_link: str) -> Optional[str]:
+    """Decode Google News redirect token to the direct LinkedIn post URL."""
+    try:
+        result = googlenewsdecoder.gnewsdecoder(rss_link)
+        if result and result.get("success") and result.get("decoded_url"):
+            url = result["decoded_url"]
+            if "linkedin.com/posts/" in url or "linkedin.com/feed/update/" in url:
+                return url
+        return None
+    except Exception as e:
+        return None
+
+def fetch_linkedin_post_details(post_url: str) -> Optional[Dict[str, Any]]:
+    """Fetch public OpenGraph metadata for the post."""
+    try:
+        resp = requests.get(post_url, headers=get_headers(), timeout=10)
+        if resp.status_code != 200:
+            return None
+            
+        soup = BeautifulSoup(resp.text, "html.parser")
+        
+        og_title_tag = soup.find("meta", property="og:title")
+        og_desc_tag = soup.find("meta", property="og:description")
+        
+        og_title = og_title_tag["content"] if og_title_tag and og_title_tag.get("content") else ""
+        og_desc = og_desc_tag["content"] if og_desc_tag and og_desc_tag.get("content") else ""
+        
+        full_text = f"{og_title}\n\n{og_desc}".strip()
+        if not full_text:
+            return None
+            
+        # Parse author name from title or description: e.g. "... | Manali Mange"
+        poster_name = ""
+        poster_headline = ""
+        m_author = re.search(r'\|\s*([A-Z][a-zA-Z\.\-]+(?:\s+[A-Z][a-zA-Z\.\-]+){1,3})\s*(?:\||\n|$)', full_text)
+        if m_author:
+            cand = m_author.group(1).strip()
+            if not any(k in cand.lower() for k in ["comment", "like", "reaction", "linkedin", "bengaluru", "hiring"]):
+                poster_name = cand
+
+        if not poster_name and "|" in og_title:
+            parts = [p.strip() for p in og_title.split("|")]
+            for part in reversed(parts[1:]):
+                clean_part = re.sub(r'\s+', ' ', part).strip()
+                if not re.search(r'\d+\s+(?:comment|like|reaction)', clean_part, re.IGNORECASE) and clean_part.lower() != "linkedin":
+                    if len(clean_part.split()) <= 4 and not any(c in clean_part.lower() for c in ['bengaluru', 'mumbai', 'hiring', 'engineer', 'developer']):
+                        poster_name = clean_part
+                        break
+                    
+        return {
+            "post_url": post_url,
+            "raw_text": full_text,
+            "poster_name": poster_name,
+            "poster_headline": poster_headline
+        }
+    except Exception as e:
+        print(f"[Scraper] Failed to fetch post details for {post_url}: {e}")
+        return None
+
+def discover_new_posts(
+    queries: List[str],
+    is_job_seen_fn,
+    max_per_query: int = 35,
+    polite_delay: float = 1.0,
+    max_age_days: float = 2.0
+) -> List[Dict[str, Any]]:
+    """
+    Orchestrates search, decoding, recency checking, and fetching of new unseen LinkedIn posts.
+    Prioritizes sub-hour and fresh openings.
+    """
+    discovered_posts = []
+    seen_urls_in_batch = set()
+    
+    for query in queries:
+        print(f"[Scraper] Checking query: {query}")
+        items = fetch_rss_feed_items(query, max_items=max_per_query)
+        
+        for item in items:
+            rss_link = item["rss_link"]
+            resolved_url = resolve_linkedin_url(rss_link)
+            
+            if not resolved_url:
+                continue
+                
+            clean_url = resolved_url.split("?")[0].strip()
+            
+            # Check snowflake timestamp age immediately before network request
+            age_days = get_linkedin_post_age_days(clean_url)
+            if age_days is not None and age_days > max_age_days:
+                # Silently skip stale post
+                continue
+            
+            if clean_url in seen_urls_in_batch or is_job_seen_fn(clean_url):
+                continue
+                
+            seen_urls_in_batch.add(clean_url)
+            
+            time_label = ""
+            if age_days is not None:
+                mins = int(age_days * 1440)
+                if mins < 60:
+                    time_label = f"⚡ {mins}m ago"
+                elif mins < 1440:
+                    time_label = f"🔥 {mins // 60}h {mins % 60}m ago"
+                else:
+                    time_label = f"{age_days:.1f}d ago"
+            else:
+                time_label = "recent"
+                
+            print(f"[Scraper] Found fresh unseen post ({time_label}): {clean_url}")
+            details = fetch_linkedin_post_details(clean_url)
+            
+            if details and details.get("raw_text"):
+                details["_age_days"] = age_days if age_days is not None else 999.0
+                discovered_posts.append(details)
+                
+            # Be polite to LinkedIn servers
+            time.sleep(polite_delay)
+            
+    # Sort posts so the freshest (lowest age) are processed and saved first
+    discovered_posts.sort(key=lambda p: p.get("_age_days", 999.0))
+    print(f"[Scraper] Discovered {len(discovered_posts)} fresh valid posts in this cycle (sorted by recency).")
+    return discovered_posts

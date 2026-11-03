@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>JobRadar | Early LinkedIn & Hacker News Founder Hiring Alerts</title>
+  <meta name="description" content="Discover unlisted startup roles & direct founder hiring posts on LinkedIn & Hacker News across India and Global Remote hubs.">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+</head>
+<body>
+
+  <!-- Top Announcement / Free Telegram Banner -->
+  <aside class="telegram-banner">
+    <div class="banner-content">
+      <span class="badge-pulse"></span>
+      <span class="banner-text"><strong>Speed is everything:</strong> The first 25 applicants to a founder post get 80% of the interview invites.</span>
+      <div class="telegram-pills-group">
+        <a href="https://t.me/jobradar_india" target="_blank" rel="noopener noreferrer" class="btn-telegram-pill tg-india" id="telegram-india-btn">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69a.2.2 0 00-.05-.18c-.06-.05-.14-.03-.21-.02-.09.02-1.49.95-4.22 2.79-.4.27-.76.41-1.08.4-.36-.01-1.04-.2-1.55-.37-.63-.2-1.12-.31-1.08-.66.02-.18.27-.36.75-.55 2.92-1.27 4.86-2.11 5.83-2.52 2.78-1.16 3.35-1.36 3.73-1.36.08 0 .27.02.39.12.1.08.13.19.14.27-.01.06.01.24 0 .38z"/></svg>
+          🇮🇳 Join India Radar
+        </a>
+        <a href="https://t.me/jobradar_global" target="_blank" rel="noopener noreferrer" class="btn-telegram-pill tg-global" id="telegram-global-btn">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69a.2.2 0 00-.05-.18c-.06-.05-.14-.03-.21-.02-.09.02-1.49.95-4.22 2.79-.4.27-.76.41-1.08.4-.36-.01-1.04-.2-1.55-.37-.63-.2-1.12-.31-1.08-.66.02-.18.27-.36.75-.55 2.92-1.27 4.86-2.11 5.83-2.52 2.78-1.16 3.35-1.36 3.73-1.36.08 0 .27.02.39.12.1.08.13.19.14.27-.01.06.01.24 0 .38z"/></svg>
+          🌍 Global Remote
+        </a>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Navbar -->
+  <header class="navbar">
+    <div class="nav-container">
+      <a href="/" class="brand">
+        <div class="brand-icon">⚡</div>
+        <div class="brand-text">
+          <span class="brand-name">JobRadar</span>
+          <span class="brand-sub">Hiring Speed Advantage</span>
+        </div>
+      </a>
+
+      <div class="nav-actions">
+        <!-- Audio Notification Toggle -->
+        <button class="btn-nav-action" id="audio-toggle-btn" title="Toggle audio chime for newly detected sub-hour posts">
+          <span id="audio-icon">🔔</span>
+          <span id="audio-status">Sound: On</span>
+        </button>
+
+        <!-- Saved Bookmarks View -->
+        <button class="btn-nav-action" id="view-saved-btn">
+          <span>⭐ Saved</span>
+          <span class="nav-counter" id="saved-counter">0</span>
+        </button>
+
+        <!-- Applied Tracker View -->
+        <button class="btn-nav-action" id="view-applied-btn">
+          <span>✓ Applied</span>
+          <span class="nav-counter" id="applied-counter">0</span>
+        </button>
+
+        <!-- VIP Alert Modal Button -->
+        <button class="btn-outline" id="open-alert-modal-btn">
+          <span>⚡ VIP Role Alerts</span>
+        </button>
+
+        <!-- Post a Job Button -->
+        <button class="btn-outline btn-featured-cta" id="open-featured-modal-btn">
+          <span>⭐ Post a Job</span>
+          <span class="pill-price">$49</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Hero Section -->
+  <main class="main-content">
+    <section class="hero">
+      <div class="hero-badge">
+        <span class="indicator-dot"></span>
+        <span>Monitoring Live Founder Posts Across LinkedIn & Hacker News</span>
+      </div>
+      <h1 class="hero-title">Apply Before The Crowd Shows Up.</h1>
+      <p class="hero-desc">
+        We scan founder and engineering feeds every 5 minutes.
+        Get direct apply emails, recruiter LinkedIn links, and 1-click tailored pitches ready to copy and send.
+      </p>
+
+      <!-- Live Stats Bar -->
+      <div class="stats-bar" id="stats-container">
+        <div class="stat-item">
+          <span class="stat-num" id="stat-india">--</span>
+          <span class="stat-label">🇮🇳 India Roles</span>
+        </div>
+        <div class="stat-divider"></div>
+        <div class="stat-item">
+          <span class="stat-num" id="stat-global">--</span>
+          <span class="stat-label">🌍 Global Remote</span>
+        </div>
+        <div class="stat-divider"></div>
+        <div class="stat-item">
+          <span class="stat-num" id="stat-jobs">--</span>
+          <span class="stat-label">Total Tracked</span>
+        </div>
+        <div class="stat-divider"></div>
+        <div class="stat-item">
+          <span class="stat-num">&lt; 3 mins</span>
+          <span class="stat-label">Detection Latency</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Market Segment Tabs (India vs Global vs Saved) -->
+    <section class="market-segment-wrapper">
+      <div class="market-segment-tabs" id="market-tabs">
+        <button class="market-tab active" data-market="india">
+          <span class="tab-flag">🇮🇳</span>
+          <span class="tab-label">India Tech Roles</span>
+          <span class="tab-badge" id="badge-india-count">--</span>
+        </button>
+        <button class="market-tab" data-market="global">
+          <span class="tab-flag">🌍</span>
+          <span class="tab-label">Global & US Remote</span>
+          <span class="tab-badge" id="badge-global-count">--</span>
+        </button>
+        <button class="market-tab" data-market="all">
+          <span class="tab-label">All Openings</span>
+        </button>
+        <button class="market-tab" data-market="saved">
+          <span class="tab-label">⭐ My Saved Jobs</span>
+          <span class="tab-badge" id="badge-saved-tab-count">0</span>
+        </button>
+      </div>
+
+      <!-- Quick City Filters (Shown for India) -->
+      <div class="city-chips-bar" id="city-chips-container">
+        <span class="city-chips-label">📍 Cities:</span>
+        <button class="city-chip active" data-city="">All India</button>
+        <button class="city-chip" data-city="Bengaluru">Bengaluru</button>
+        <button class="city-chip" data-city="Hyderabad">Hyderabad</button>
+        <button class="city-chip" data-city="Pune">Pune</button>
+        <button class="city-chip" data-city="Mumbai">Mumbai</button>
+        <button class="city-chip" data-city="Delhi NCR">Delhi NCR</button>
+        <button class="city-chip" data-city="Chennai">Chennai</button>
+        <button class="city-chip" data-city="Remote">Remote India</button>
+      </div>
+    </section>
+
+    <!-- Search & Filter Controls -->
+    <section class="filter-section">
+      <div class="search-box">
+        <svg class="search-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+        <input type="text" id="search-input" placeholder="Search by role, company, skills (React, Python, Go, QA), or city..." autocomplete="off">
+        <span class="kbd-hint">⌘K</span>
+      </div>
+
+      <div class="filter-bar">
+        <div class="filter-tags" id="tag-pills">
+          <button class="tag-btn active" data-tag="">All Skills</button>
+          <button class="tag-btn" data-tag="Founding">🚀 Founding</button>
+          <button class="tag-btn" data-tag="AI">🤖 AI / LLM</button>
+          <button class="tag-btn" data-tag="React">⚛️ React</button>
+          <button class="tag-btn" data-tag="Python">🐍 Python</button>
+          <button class="tag-btn" data-tag="Golang">🐹 Golang</button>
+          <button class="tag-btn" data-tag="Java">☕ Java</button>
+          <button class="tag-btn" data-tag="QA">🧪 QA & SDET</button>
+          <button class="tag-btn" data-tag="HackerNews">🟠 Hacker News</button>
+        </div>
+
+        <label class="remote-toggle">
+          <input type="checkbox" id="remote-only-checkbox">
+          <span class="toggle-slider"></span>
+          <span class="toggle-label">Remote Only</span>
+        </label>
+      </div>
+    </section>
+
+    <!-- Jobs Stream -->
+    <section class="jobs-stream">
+      <div class="stream-header">
+        <h2 class="stream-title" id="stream-heading">🇮🇳 India Tech Openings</h2>
+        <span class="stream-count" id="jobs-count-badge">Scanning...</span>
+      </div>
+
+      <div class="jobs-grid" id="jobs-container">
+        <!-- Rendered via JS -->
+      </div>
+
+      <!-- Empty State -->
+      <div class="empty-state" id="empty-state" style="display: none;">
+        <div class="empty-icon">🔍</div>
+        <h3>No matching openings found</h3>
+        <p>Try clearing your search query or switching to All India / Global.</p>
+        <button class="btn-outline" id="reset-filters-btn">Reset All Filters</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal: 1-Click Cold DM & Direct Email Composer -->
+  <dialog class="modal" id="dm-modal">
+    <div class="modal-box">
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <span class="modal-badge">⚡ 1-Click Outreach Pitch</span>
+          <h3 id="dm-modal-role">Outreach Pitch</h3>
+        </div>
+        <button class="modal-close-btn" id="close-dm-modal">&times;</button>
+      </div>
+
+      <div class="modal-body">
+        <!-- Multi-Pitch Tone Tabs -->
+        <div class="pitch-tone-selector" id="pitch-tone-selector">
+          <button class="pitch-tab active" data-tone="portfolio">🚀 Portfolio & Projects</button>
+          <button class="pitch-tab" data-tone="immediate">⚡ Immediate Joiner (0-15d)</button>
+          <button class="pitch-tab" data-tone="senior">💼 Senior Scale & Impact</button>
+        </div>
+
+        <div class="pitch-container">
+          <textarea id="dm-pitch-text" readonly rows="5" class="pitch-textarea"></textarea>
+          <button class="btn-copy-pitch" id="copy-pitch-btn">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+            <span id="copy-btn-text">Copy to Clipboard</span>
+          </button>
+        </div>
+
+        <div class="pitch-tips">
+          <h4>💡 3 Tips to Land the Interview:</h4>
+          <ul>
+            <li><strong>Personalize:</strong> Greet by first name and reference their exact product.</li>
+            <li><strong>Proof of Work:</strong> Replace <code>[Project Link]</code> with your actual GitHub or live demo.</li>
+            <li><strong>Speed:</strong> Candidates who apply within the first 60 minutes get 80% of replies.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="modal-footer modal-footer-dual">
+        <a href="#" target="_blank" rel="noopener noreferrer" class="btn-email-recruiter" id="dm-email-recruiter-btn" style="display: none;">
+          📧 Send Direct Email Draft
+        </a>
+        <a href="#" target="_blank" rel="noopener noreferrer" class="btn-primary" id="dm-open-linkedin-btn">
+          🚀 Open Post & Message
+        </a>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Modal: VIP Role Alerts (Custom Telegram / Email Alerts) -->
+  <dialog class="modal" id="alert-modal">
+    <div class="modal-box">
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <span class="modal-badge">🔔 Free VIP Alerts</span>
+          <h3>Get Custom Opening Alerts</h3>
+        </div>
+        <button class="modal-close-btn" id="close-alert-modal">&times;</button>
+      </div>
+
+      <form id="alert-subscription-form">
+        <div class="modal-body form-grid">
+          <div class="form-banner">
+            <strong>Never miss an early opening:</strong>
+            Get alerted via email or Telegram the minute a founder posts for your exact stack.
+          </div>
+
+          <div class="form-group full-width">
+            <label for="alert_email">Your Email *</label>
+            <input type="email" id="alert_email" name="email" placeholder="you@domain.com" required>
+          </div>
+
+          <div class="form-group">
+            <label for="alert_telegram">Telegram Username (Optional)</label>
+            <input type="text" id="alert_telegram" name="telegram_handle" placeholder="@yourhandle">
+          </div>
+
+          <div class="form-group">
+            <label for="alert_city">Preferred City / Market</label>
+            <select id="alert_city" name="city_filter">
+              <option value="All India">All India</option>
+              <option value="Bengaluru">Bengaluru</option>
+              <option value="Hyderabad">Hyderabad</option>
+              <option value="Pune">Pune</option>
+              <option value="Mumbai">Mumbai</option>
+              <option value="Delhi NCR">Delhi NCR</option>
+              <option value="Remote India">Remote India</option>
+              <option value="Global Remote">Global Remote</option>
+            </select>
+          </div>
+
+          <div class="form-group full-width">
+            <label for="alert_roles">Role / Tech Stack Keywords *</label>
+            <input type="text" id="alert_roles" name="role_keywords" placeholder="e.g. React, Python, Golang, DevOps, SDE-1" required>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn-outline" id="cancel-alert-btn">Cancel</button>
+          <button type="submit" class="btn-primary" id="submit-alert-btn">Activate VIP Alerts</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- Modal: Post a Featured Job (Employer Monetization) -->
+  <dialog class="modal" id="featured-modal">
+    <div class="modal-box modal-wide">
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <span class="modal-badge-featured">⭐ Recruiter & Founder Sponsor</span>
+          <h3>Post a Featured Job Opening</h3>
+        </div>
+        <button class="modal-close-btn" id="close-featured-modal">&times;</button>
+      </div>
+
+      <form id="featured-job-form">
+        <div class="modal-body form-grid">
+          <div class="form-banner">
+            <strong>What's included in the $49 package:</strong>
+            <ul>
+              <li>Pinned to the top of the JobRadar website for 30 days</li>
+              <li>Instant priority blast to the free Telegram channel</li>
+              <li>Highlight border & "Featured Sponsor" badge</li>
+            </ul>
+          </div>
+
+          <div class="form-group">
+            <label for="company_name">Company Name *</label>
+            <input type="text" id="company_name" name="company" placeholder="e.g. Supabase, Razorpay, Cred" required>
+          </div>
+
+          <div class="form-group">
+            <label for="job_title">Job Title *</label>
+            <input type="text" id="job_title" name="title" placeholder="e.g. Founding AI Engineer or Senior QA Lead" required>
+          </div>
+
+          <div class="form-group">
+            <label for="job_location">Location *</label>
+            <input type="text" id="job_location" name="location" placeholder="e.g. Bengaluru, India or Remote" required>
+          </div>
+
+          <div class="form-group">
+            <label for="apply_url">Application URL or Direct Email *</label>
+            <input type="text" id="apply_url" name="apply_url" placeholder="https://jobs.lever.co/... or careers@company.com" required>
+          </div>
+
+          <div class="form-group full-width">
+            <label for="job_tags">Tags (Comma-separated)</label>
+            <input type="text" id="job_tags" name="tags" placeholder="e.g. React, Python, Bengaluru, 15-25 LPA">
+          </div>
+
+          <div class="form-group full-width">
+            <label for="job_desc">Short Description / Pitch *</label>
+            <textarea id="job_desc" name="description" rows="4" placeholder="Briefly describe what you're building, stack, and requirements..." required></textarea>
+          </div>
+
+          <div class="form-group full-width">
+            <label for="contact_email">Your Work Email (For Confirmation & Invoice) *</label>
+            <input type="email" id="contact_email" name="contact_email" placeholder="founder@company.com" required>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn-outline" id="cancel-featured-btn">Cancel</button>
+          <button type="submit" class="btn-primary" id="submit-featured-btn">Submit & Review ($49)</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- Footer -->
+  <footer class="footer">
+    <div class="footer-container">
+      <div class="footer-brand">
+        <div class="brand-icon">⚡</div>
+        <div>
+          <div class="footer-title">JobRadar by Somtech</div>
+          <p class="footer-sub">Real-time founder hiring alerts across India & Global tech hubs.</p>
+        </div>
+      </div>
+
+      <div class="footer-links">
+        <a href="https://t.me/jobradar_india" target="_blank" rel="noopener noreferrer">🇮🇳 India Telegram</a>
+        <a href="https://t.me/jobradar_global" target="_blank" rel="noopener noreferrer">🌍 Global Telegram</a>
+        <a href="#" id="footer-post-job">Post a Job ($49)</a>
+        <a href="https://somtech.io" target="_blank" rel="noopener noreferrer">Somtech Studio</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/app.js"></script>
+</body>
+</html>
