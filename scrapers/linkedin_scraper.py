@@ -9,6 +9,7 @@ import time
 import random
 import urllib.parse
 import re
+import os
 from datetime import datetime, timezone
 from typing import List, Dict, Any, Optional
 import requests
@@ -21,6 +22,13 @@ USER_AGENTS = [
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:122.0) Gecko/20100101 Firefox/122.0"
 ]
+
+def get_proxies() -> Optional[Dict[str, str]]:
+    """Optional proxy routing for production datacenter deployments."""
+    proxy = os.getenv("SCRAPER_PROXY", "").strip()
+    if proxy:
+        return {"http": proxy, "https": proxy}
+    return None
 
 def get_headers() -> Dict[str, str]:
     return {
@@ -57,7 +65,7 @@ def fetch_rss_feed_items(query: str, max_items: int = 40) -> List[Dict[str, str]
     url = f"https://news.google.com/rss/search?q={encoded_query}&hl=en-US&gl=US&ceid=US:en"
     
     try:
-        resp = requests.get(url, headers=get_headers(), timeout=10)
+        resp = requests.get(url, headers=get_headers(), proxies=get_proxies(), timeout=10)
         if resp.status_code != 200:
             print(f"[Scraper] Warning: Google RSS returned status {resp.status_code}")
             return []
@@ -97,7 +105,7 @@ def resolve_linkedin_url(rss_link: str) -> Optional[str]:
 def fetch_linkedin_post_details(post_url: str) -> Optional[Dict[str, Any]]:
     """Fetch public OpenGraph metadata for the post."""
     try:
-        resp = requests.get(post_url, headers=get_headers(), timeout=10)
+        resp = requests.get(post_url, headers=get_headers(), proxies=get_proxies(), timeout=10)
         if resp.status_code != 200:
             return None
             

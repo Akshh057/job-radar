@@ -1,0 +1,16 @@
+version: '3.8'
+
+services:
+  job-radar:
+    build: .
+    container_name: job-radar
+    restart: unless-stopped
+    ports:
+      - "5050:5050"
+    volumes:
+      - ./data:/app/data
+      - ./config.json:/app/config.json
+    environment:
+      - PYTHONUNBUFFERED=1
+      # Optional: set proxy if deploying on a strict datacenter IP
+      # - SCRAPER_PROXY=http://username:password@proxy.example.com:8080
