@@ -1,388 +1,112 @@
-// JobRadar 2.0 Web Client - High-Speed Founder Hiring Alert Stream
+// JobRadar web client: a feed of hiring posts grouped by how fresh they are.
 
-let state = {
+const store = {
+  read(key, fallback) {
+    try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch (e) { return fallback; }
+  },
+  write(key, value) {
+    try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
+  }
+};
+
+const state = {
   jobs: [],
   query: "",
-  activeMarket: "india", // 'india', 'global', 'all', or 'saved'
+  activeMarket: "india", // 'india' | 'global' | 'all' | 'saved' | 'applied'
   activeCity: "",
   activeTag: "",
   remoteOnly: false,
   activePitchJob: null,
   activePitchTone: "portfolio",
-  soundEnabled: true,
-  savedJobIds: new Set(JSON.parse(localStorage.getItem("jobradar_saved_ids") || "[]")),
-  appliedJobIds: new Set(JSON.parse(localStorage.getItem("jobradar_applied_ids") || "[]"))
+  soundEnabled: store.read("jobradar_sound", true),
+  savedJobIds: new Set(store.read("jobradar_saved_ids", [])),
+  appliedJobIds: new Set(store.read("jobradar_applied_ids", [])),
+  lastViewKey: null,
+  newIds: new Set()
 };
 
-// DOM Elements
-const jobsContainer = document.getElementById("jobs-container");
-const jobsCountBadge = document.getElementById("jobs-count-badge");
-const emptyState = document.getElementById("empty-state");
-const searchInput = document.getElementById("search-input");
-const remoteCheckbox = document.getElementById("remote-only-checkbox");
-const tagPills = document.querySelectorAll(".tag-btn");
-const resetFiltersBtn = document.getElementById("reset-filters-btn");
-const streamHeading = document.getElementById("stream-heading");
+const $ = (id) => document.getElementById(id);
 
-// Market and City Elements
-const marketTabs = document.querySelectorAll("#market-tabs .market-tab");
-const cityChipsContainer = document.getElementById("city-chips-container");
-const cityChips = document.querySelectorAll("#city-chips-container .city-chip");
-const badgeIndiaCount = document.getElementById("badge-india-count");
-const badgeGlobalCount = document.getElementById("badge-global-count");
-const badgeSavedTabCount = document.getElementById("badge-saved-tab-count");
+const jobsContainer = $("jobs-container");
+const jobsCount = $("jobs-count-badge");
+const emptyState = $("empty-state");
+const emptyTitle = $("empty-title");
+const emptyText = $("empty-text");
+const errorState = $("error-state");
+const searchInput = $("search-input");
+const remoteCheckbox = $("remote-only-checkbox");
+const streamHeading = $("stream-heading");
+const marketTabs = document.querySelectorAll("#market-tabs .tab");
+const cityRow = $("city-chips-container");
+const cityChips = cityRow.querySelectorAll(".chip");
+const tagChips = document.querySelectorAll("#tag-pills .chip");
+const toast = $("toast");
 
-// Header Nav Actions
-const audioToggleBtn = document.getElementById("audio-toggle-btn");
-const audioStatus = document.getElementById("audio-status");
-const audioIcon = document.getElementById("audio-icon");
-const viewSavedBtn = document.getElementById("view-saved-btn");
-const viewAppliedBtn = document.getElementById("view-applied-btn");
-const savedCounter = document.getElementById("saved-counter");
-const appliedCounter = document.getElementById("applied-counter");
-
-// Modals
-const dmModal = document.getElementById("dm-modal");
-const closeDmModalBtn = document.getElementById("close-dm-modal");
-const dmModalRole = document.getElementById("dm-modal-role");
-const dmPitchText = document.getElementById("dm-pitch-text");
-const copyPitchBtn = document.getElementById("copy-pitch-btn");
-const copyBtnText = document.getElementById("copy-btn-text");
-const dmOpenLinkedinBtn = document.getElementById("dm-open-linkedin-btn");
-const dmEmailRecruiterBtn = document.getElementById("dm-email-recruiter-btn");
+const dmModal = $("dm-modal");
+const dmPitchText = $("dm-pitch-text");
+const dmEmailBtn = $("dm-email-recruiter-btn");
+const dmOpenBtn = $("dm-open-linkedin-btn");
 const pitchTabs = document.querySelectorAll(".pitch-tab");
+const alertModal = $("alert-modal");
+const alertForm = $("alert-subscription-form");
+const featuredModal = $("featured-modal");
+const featuredForm = $("featured-job-form");
 
-// VIP Alert Modal
-const alertModal = document.getElementById("alert-modal");
-const openAlertBtn = document.getElementById("open-alert-modal-btn");
-const closeAlertBtn = document.getElementById("close-alert-modal");
-const cancelAlertBtn = document.getElementById("cancel-alert-btn");
-const alertForm = document.getElementById("alert-subscription-form");
+const REFRESH_MS = 2 * 60 * 1000;
 
-// Featured Job Modal
-const featuredModal = document.getElementById("featured-modal");
-const openFeaturedBtn = document.getElementById("open-featured-modal-btn");
-const closeFeaturedBtn = document.getElementById("close-featured-modal");
-const cancelFeaturedBtn = document.getElementById("cancel-featured-btn");
-const featuredForm = document.getElementById("featured-job-form");
-const footerPostJob = document.getElementById("footer-post-job");
+// ---------- Helpers ----------
 
-// Stats elements
-const statIndia = document.getElementById("stat-india");
-const statGlobal = document.getElementById("stat-global");
-const statJobs = document.getElementById("stat-jobs");
-
-// Web Audio API Synthesizer (Zero MP3 file dependency)
-function playRadarChime() {
-  if (!state.soundEnabled) return;
-  try {
-    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    const now = audioCtx.currentTime;
-    
-    // Note 1: 523.25 Hz (C5)
-    const osc1 = audioCtx.createOscillator();
-    const gain1 = audioCtx.createGain();
-    osc1.type = "sine";
-    osc1.frequency.setValueAtTime(523.25, now);
-    gain1.gain.setValueAtTime(0.15, now);
-    gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
-    osc1.connect(gain1);
-    gain1.connect(audioCtx.destination);
-    osc1.start(now);
-    osc1.stop(now + 0.3);
-
-    // Note 2: 659.25 Hz (E5)
-    const osc2 = audioCtx.createOscillator();
-    const gain2 = audioCtx.createGain();
-    osc2.type = "sine";
-    osc2.frequency.setValueAtTime(659.25, now + 0.12);
-    gain2.gain.setValueAtTime(0.2, now + 0.12);
-    gain2.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
-    osc2.connect(gain2);
-    gain2.connect(audioCtx.destination);
-    osc2.start(now + 0.12);
-    osc2.stop(now + 0.5);
-  } catch (e) {
-    console.log("Audio alert suppressed:", e);
-  }
+function escapeHtml(value) {
+  if (value === null || value === undefined) return "";
+  return String(value).replace(/[&<>'"]/g, (c) => (
+    { "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" }[c]
+  ));
 }
 
-// Update LocalStorage Counters
-function updateStorageCounters() {
-  if (savedCounter) savedCounter.textContent = state.savedJobIds.size;
-  if (appliedCounter) appliedCounter.textContent = state.appliedJobIds.size;
-  if (badgeSavedTabCount) badgeSavedTabCount.textContent = state.savedJobIds.size;
-  localStorage.setItem("jobradar_saved_ids", JSON.stringify([...state.savedJobIds]));
-  localStorage.setItem("jobradar_applied_ids", JSON.stringify([...state.appliedJobIds]));
+function icon(name) {
+  return `<svg class="icon" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 }
 
-// Toggle Save / Bookmark
-function toggleSave(jobId) {
-  if (state.savedJobIds.has(jobId)) {
-    state.savedJobIds.delete(jobId);
-  } else {
-    state.savedJobIds.add(jobId);
-  }
-  updateStorageCounters();
-  renderJobs();
+function minutesOld(job) {
+  const posted = new Date(job.posted_at || job.created_at);
+  if (isNaN(posted)) return Infinity;
+  return Math.max(0, Math.floor((Date.now() - posted) / 60000));
 }
 
-// Toggle Applied
-function toggleApplied(jobId) {
-  if (state.appliedJobIds.has(jobId)) {
-    state.appliedJobIds.delete(jobId);
-  } else {
-    state.appliedJobIds.add(jobId);
+// The age sticker: a number, a unit, and a band that sets its colour.
+function ageLabel(mins) {
+  if (!isFinite(mins)) return { num: "?", unit: "AGE", band: "old", text: "age unknown" };
+  if (mins < 1) return { num: "0", unit: "MIN", band: "fresh", text: "posted just now" };
+  if (mins < 60) return { num: mins, unit: "MIN", band: "fresh", text: `posted ${mins} minute${mins === 1 ? "" : "s"} ago` };
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) {
+    return { num: hours, unit: hours === 1 ? "HOUR" : "HOURS", band: hours < 3 ? "early" : "today", text: `posted ${hours} hour${hours === 1 ? "" : "s"} ago` };
   }
-  updateStorageCounters();
-  renderJobs();
+  const days = Math.floor(hours / 24);
+  return { num: days, unit: days === 1 ? "DAY" : "DAYS", band: "old", text: `posted ${days} day${days === 1 ? "" : "s"} ago` };
 }
 
-// Time Formatter
-function formatRelativeTime(dateString) {
-  if (!dateString) return "Recently";
-  const date = new Date(dateString);
-  const now = new Date();
-  const diffInMinutes = Math.floor((now - date) / (1000 * 60));
-  
-  if (diffInMinutes < 1) return "Just now ⚡";
-  if (diffInMinutes < 60) return `${diffInMinutes}m ago`;
-  const diffInHours = Math.floor(diffInMinutes / 60);
-  if (diffInHours < 24) {
-    const remMins = diffInMinutes % 60;
-    return remMins > 0 && diffInHours < 4 ? `${diffInHours}h ${remMins}m ago` : `${diffInHours}h ago`;
+const BANDS = [
+  { id: "pinned", title: "Featured", note: "pinned by the employer" },
+  { id: "fresh", title: "Fresh", note: "under 1 hour old" },
+  { id: "early", title: "Early", note: "1 to 3 hours old" },
+  { id: "today", title: "Today", note: "3 to 24 hours old" },
+  { id: "old", title: "Earlier", note: "over a day old" }
+];
+
+// Scraped summaries arrive as hashtag runs and "| Poster Name" prefixes. Show the sentence, not the noise.
+function cleanSummary(job) {
+  let text = (job.summary || "")
+    .replace(/#[\p{L}\p{N}_]+/gu, " ")
+    .replace(/\|\s*\d+\s+comments?(\s+on LinkedIn)?/gi, " ")
+    .replace(/\s*\|\s*/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const poster = (job.poster_name || "").trim();
+  if (poster && text.toLowerCase().startsWith(poster.toLowerCase())) {
+    text = text.slice(poster.length).trim();
   }
-  const diffInDays = Math.floor(diffInHours / 24);
-  return `${diffInDays}d ago`;
-}
-
-// Fetch Stats & Badges
-async function loadStats() {
-  try {
-    const res = await fetch("/api/stats");
-    if (!res.ok) return;
-    const data = await res.json();
-    if (statIndia) statIndia.textContent = data.india_jobs || "0";
-    if (statGlobal) statGlobal.textContent = data.global_jobs || "0";
-    if (statJobs) statJobs.textContent = data.total_jobs || "0";
-    if (badgeIndiaCount) badgeIndiaCount.textContent = data.india_jobs || "0";
-    if (badgeGlobalCount) badgeGlobalCount.textContent = data.global_jobs || "0";
-  } catch (err) {
-    console.error("Failed to load stats:", err);
-  }
-}
-
-// Fetch Jobs
-async function fetchJobs() {
-  const params = new URLSearchParams();
-  if (state.query) params.set("q", state.query);
-  if (state.activeMarket && state.activeMarket !== "all" && state.activeMarket !== "saved") {
-    params.set("market", state.activeMarket);
-  }
-  if (state.activeCity) params.set("city", state.activeCity);
-  if (state.activeTag) params.set("tag", state.activeTag);
-  if (state.remoteOnly) params.set("remote", "1");
-  
-  if (jobsCountBadge) jobsCountBadge.textContent = "Scanning...";
-  
-  // Update Stream Heading
-  if (streamHeading) {
-    if (state.activeMarket === "saved") {
-      streamHeading.textContent = `⭐ My Bookmarked Openings`;
-    } else if (state.activeMarket === "india") {
-      streamHeading.textContent = state.activeCity 
-        ? `🇮🇳 ${state.activeCity} Tech Openings` 
-        : `🇮🇳 India Tech Openings`;
-    } else if (state.activeMarket === "global") {
-      streamHeading.textContent = `🌍 Global & US Remote Openings`;
-    } else {
-      streamHeading.textContent = `⚡ All Live Openings`;
-    }
-  }
-
-  try {
-    const res = await fetch(`/api/jobs?${params.toString()}`);
-    if (!res.ok) throw new Error("Network response was not ok");
-    const data = await res.json();
-    let jobs = data.jobs || [];
-    
-    // Filter by saved if activeMarket === 'saved'
-    if (state.activeMarket === "saved") {
-      jobs = jobs.filter(j => state.savedJobIds.has(j.id));
-    }
-    
-    // Check if new sub-hour post exists to play chime
-    const hasSubHour = jobs.some(j => {
-      const mins = (new Date() - new Date(j.posted_at || j.created_at)) / (1000 * 60);
-      return mins < 60;
-    });
-    if (hasSubHour && state.jobs.length > 0 && jobs.length > state.jobs.length) {
-      playRadarChime();
-    }
-    
-    state.jobs = jobs;
-    renderJobs();
-  } catch (err) {
-    console.error("Error fetching jobs:", err);
-    if (jobsCountBadge) jobsCountBadge.textContent = "Error loading";
-  }
-}
-
-// Render Job Cards
-function renderJobs() {
-  jobsContainer.innerHTML = "";
-  if (jobsCountBadge) jobsCountBadge.textContent = `${state.jobs.length} active roles`;
-  
-  if (state.jobs.length === 0) {
-    emptyState.style.display = "block";
-    return;
-  }
-  
-  emptyState.style.display = "none";
-  
-  state.jobs.forEach(job => {
-    const card = document.createElement("article");
-    const isSaved = state.savedJobIds.has(job.id);
-    const isApplied = state.appliedJobIds.has(job.id);
-    
-    card.className = `job-card ${job.is_featured ? "is-featured" : ""} ${isApplied ? "is-applied" : ""}`;
-    card.id = `job-${job.id}`;
-    
-    const initials = (job.poster_name || job.company || "HR")
-      .split(" ")
-      .map(w => w[0])
-      .slice(0, 2)
-      .join("")
-      .toUpperCase();
-      
-    const tagsHtml = (job.tags || [])
-      .map(tag => `<span class="pill-tag">${escapeHtml(tag)}</span>`)
-      .join("");
-      
-    const featuredBadge = job.is_featured
-      ? `<span class="featured-badge">⭐ Featured Sponsor</span>`
-      : "";
-
-    const isIndia = (job.market === "india") || (job.location && job.location.toLowerCase().includes("india"));
-    const locBadgeClass = isIndia ? "badge-loc badge-loc-india" : "badge-loc badge-loc-global";
-    const locIcon = isIndia ? "🇮🇳" : "🌍";
-
-    // Recency badge
-    const postedDate = new Date(job.posted_at || job.created_at);
-    const minsAgo = Math.floor((new Date() - postedDate) / (1000 * 60));
-    let freshBadge = "";
-    if (minsAgo < 75) {
-      freshBadge = `<span class="badge-fresh-live"><span class="fresh-dot"></span>⚡ Sub-1h Post</span>`;
-    } else if (minsAgo < 180) {
-      freshBadge = `<span class="badge-fresh-hot">🔥 Early Radar</span>`;
-    }
-
-    // Poster Type badge
-    let posterTypeBadge = "";
-    if (job.poster_type === "founder") {
-      posterTypeBadge = `<span class="badge-meta badge-founder">👑 Founder / Lead</span>`;
-    } else if (job.poster_type === "agency") {
-      posterTypeBadge = `<span class="badge-meta badge-agency">📋 Staffing Partner</span>`;
-    } else {
-      posterTypeBadge = `<span class="badge-meta badge-company">🏢 Direct Team</span>`;
-    }
-
-    // Experience badge
-    const expBadge = job.experience_level ? `<span class="badge-meta badge-exp">🎓 ${escapeHtml(job.experience_level)}</span>` : "";
-
-    // Salary / LPA badge
-    const salBadge = job.salary_range ? `<span class="badge-meta badge-salary">💰 ${escapeHtml(job.salary_range)}</span>` : "";
-
-    // Direct Email badge
-    const emailButton = job.direct_email ? `
-      <a href="mailto:${escapeHtml(job.direct_email)}?subject=Application:%20${encodeURIComponent(job.title)}%20-%20[Candidate%20Name]&body=${encodeURIComponent(getPitchSnippet(job))}" class="btn-email-direct" title="1-Click Direct Email">
-        📧 Email Lead (${escapeHtml(job.direct_email.split('@')[0])}...)
-      </a>
-    ` : "";
-
-    // Source link title
-    const sourceIcon = job.source === "hacker_news" ? "🟠 Hacker News" : "🚀 Open Post";
-
-    card.innerHTML = `
-      <div class="card-top">
-        <div class="card-meta">
-          <div class="poster-row">
-            <span class="poster-avatar ${job.source === 'hacker_news' ? 'avatar-hn' : ''}">${initials}</span>
-            <span class="poster-name">${escapeHtml(job.poster_name || "Hiring Lead")}</span>
-            <span>•</span>
-            <span class="poster-title">${escapeHtml(job.poster_title || job.company)}</span>
-            ${freshBadge}
-            <button class="btn-save-bookmark ${isSaved ? 'active' : ''}" data-job-id="${job.id}" title="${isSaved ? 'Remove Bookmark' : 'Save Job'}">
-              ${isSaved ? '⭐ Saved' : '☆ Save'}
-            </button>
-          </div>
-          <h3 class="job-role">${escapeHtml(job.title)}</h3>
-          <div class="company-row">
-            <span class="company-name">${escapeHtml(job.company)}</span>
-            <span class="${locBadgeClass}">${locIcon} ${escapeHtml(job.location)}</span>
-            ${posterTypeBadge}
-            ${expBadge}
-            ${salBadge}
-            ${featuredBadge}
-          </div>
-        </div>
-      </div>
-
-      <p class="job-summary">${escapeHtml(job.summary)}</p>
-
-      <div class="card-tags">
-        ${tagsHtml}
-      </div>
-
-      <div class="card-actions">
-        <span class="posted-time ${minsAgo < 180 ? 'time-fresh' : ''}">🕒 Posted ${formatRelativeTime(job.posted_at || job.created_at)}</span>
-        <div class="action-buttons">
-          <button class="btn-applied-toggle ${isApplied ? 'applied' : ''}" data-job-id="${job.id}">
-            ${isApplied ? '✓ Applied' : 'Mark Applied'}
-          </button>
-          ${emailButton}
-          <button class="btn-secondary copy-dm-trigger" data-job-id="${job.id}">
-            💬 1-Click Cold DM
-          </button>
-          <a href="${escapeHtml(job.post_url)}" target="_blank" rel="noopener noreferrer" class="btn-primary">
-            ${sourceIcon}
-          </a>
-        </div>
-      </div>
-    `;
-    
-    jobsContainer.appendChild(card);
-  });
-  
-  // Attach Cold DM Click Listeners
-  document.querySelectorAll(".copy-dm-trigger").forEach(btn => {
-    btn.addEventListener("click", () => {
-      const jobId = btn.dataset.jobId;
-      const job = state.jobs.find(j => j.id === jobId);
-      if (job) openDmModal(job);
-    });
-  });
-
-  // Attach Save Listeners
-  document.querySelectorAll(".btn-save-bookmark").forEach(btn => {
-    btn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      toggleSave(btn.dataset.jobId);
-    });
-  });
-
-  // Attach Applied Listeners
-  document.querySelectorAll(".btn-applied-toggle").forEach(btn => {
-    btn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      toggleApplied(btn.dataset.jobId);
-    });
-  });
-}
-
-function getPitchSnippet(job) {
-  let pitches = parsePitches(job);
-  return pitches.immediate || pitches.portfolio;
+  return text;
 }
 
 function parsePitches(job) {
@@ -393,314 +117,359 @@ function parsePitches(job) {
     } catch (e) {}
   }
   const fname = (job.poster_name || "").split(" ")[0] || "there";
-  const tagsList = (job.tags || []).slice(0, 3).join(", ") || "full stack engineering";
+  const stack = (job.tags || []).slice(0, 3).join(", ") || "full stack engineering";
   return {
-    portfolio: `Hi ${fname}, saw your post regarding the ${job.title} role at ${job.company}. I specialize in ${tagsList} and have built production systems solving similar challenges. Would love to share 2 quick examples of my work!`,
-    immediate: `Hi ${fname}, reaching out regarding the ${job.title} opening at ${job.company}. I have hands-on experience in ${tagsList} and am an immediate joiner (0-15 days notice). Would love to connect for 5 mins!`,
-    senior: `Hi ${fname}, noticed you're hiring for ${job.title} at ${job.company}. Over the last several years, I've designed and scaled systems with ${tagsList}, focusing on reliability and velocity. Would love to share architecture highlights!`
+    portfolio: `Hi ${fname}, saw your post regarding the ${job.title} role at ${job.company}. I specialize in ${stack} and have built production systems solving similar challenges. Would love to share 2 quick examples of my work!`,
+    immediate: `Hi ${fname}, reaching out regarding the ${job.title} opening at ${job.company}. I have hands-on experience in ${stack} and am an immediate joiner (0-15 days notice). Would love to connect for 5 mins!`,
+    senior: `Hi ${fname}, noticed you're hiring for ${job.title} at ${job.company}. Over the last several years, I've designed and scaled systems with ${stack}, focusing on reliability and velocity. Would love to share architecture highlights!`
   };
 }
 
-function escapeHtml(str) {
-  if (!str) return "";
-  return str.replace(/[&<>'"]/g, 
-    tag => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[tag] || tag)
-  );
+function mailtoHref(job, body) {
+  const subject = `Application: ${job.title} - [Your Name]`;
+  return `mailto:${encodeURIComponent(job.direct_email).replace(/%40/g, "@")}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
 
-// Modal Handlers
-function openDmModal(job) {
-  state.activePitchJob = job;
-  state.activePitchTone = "portfolio";
-  dmModalRole.textContent = `Outreach Pitch for ${job.title} at ${job.company}`;
-  
-  // Set tabs
-  pitchTabs.forEach(t => {
-    t.classList.toggle("active", t.dataset.tone === "portfolio");
-  });
-  
-  updatePitchText();
-  dmOpenLinkedinBtn.href = job.post_url;
-  dmOpenLinkedinBtn.textContent = job.source === "hacker_news" ? "🚀 Open Hacker News Post" : "🚀 Open Post on LinkedIn";
-  
-  // Direct email button in modal
-  if (job.direct_email) {
-    dmEmailRecruiterBtn.style.display = "inline-flex";
-    dmEmailRecruiterBtn.href = `mailto:${job.direct_email}?subject=${encodeURIComponent("Application: " + job.title + " - [Your Name]")}&body=${encodeURIComponent(dmPitchText.value)}`;
-  } else {
-    dmEmailRecruiterBtn.style.display = "none";
-  }
-  
-  copyBtnText.textContent = "Copy to Clipboard";
-  dmModal.showModal();
+let toastTimer = null;
+function showToast(message) {
+  toast.textContent = message;
+  toast.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { toast.hidden = true; }, 4500);
 }
 
-function updatePitchText() {
-  if (!state.activePitchJob) return;
-  const pitches = parsePitches(state.activePitchJob);
-  dmPitchText.value = pitches[state.activePitchTone] || pitches.portfolio;
-  if (state.activePitchJob.direct_email) {
-    dmEmailRecruiterBtn.href = `mailto:${state.activePitchJob.direct_email}?subject=${encodeURIComponent("Application: " + state.activePitchJob.title + " - [Your Name]")}&body=${encodeURIComponent(dmPitchText.value)}`;
-  }
-}
+// ---------- Chime (Web Audio, no asset) ----------
 
-// Pitch Tone Switching
-pitchTabs.forEach(tab => {
-  tab.addEventListener("click", () => {
-    pitchTabs.forEach(t => t.classList.remove("active"));
-    tab.classList.add("active");
-    state.activePitchTone = tab.dataset.tone;
-    updatePitchText();
-  });
-});
-
-// Copy to Clipboard
-copyPitchBtn.addEventListener("click", async () => {
+function playRadarChime() {
+  if (!state.soundEnabled) return;
   try {
-    await navigator.clipboard.writeText(dmPitchText.value);
-    copyBtnText.textContent = "Copied to Clipboard! ✓";
-    setTimeout(() => {
-      copyBtnText.textContent = "Copy to Clipboard";
-    }, 3000);
-  } catch (err) {
-    dmPitchText.select();
-    document.execCommand("copy");
-    copyBtnText.textContent = "Copied! ✓";
-  }
-});
-
-// Close Modals on backdrop click
-[dmModal, featuredModal, alertModal].forEach(modal => {
-  if (!modal) return;
-  modal.addEventListener("click", (e) => {
-    const rect = modal.getBoundingClientRect();
-    const isInDialog = (
-      rect.top <= e.clientY &&
-      e.clientY <= rect.top + rect.height &&
-      rect.left <= e.clientX &&
-      e.clientX <= rect.left + rect.width
-    );
-    if (!isInDialog) {
-      modal.close();
-    }
-  });
-});
-
-closeDmModalBtn.addEventListener("click", () => dmModal.close());
-
-// VIP Role Alert Modal
-openAlertBtn.addEventListener("click", () => alertModal.showModal());
-closeAlertBtn.addEventListener("click", () => alertModal.close());
-cancelAlertBtn.addEventListener("click", () => alertModal.close());
-
-alertForm.addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const formData = new FormData(alertForm);
-  const data = {
-    email: formData.get("email"),
-    telegram_handle: formData.get("telegram_handle"),
-    city_filter: formData.get("city_filter"),
-    role_keywords: formData.get("role_keywords"),
-    market: state.activeMarket === "global" ? "global" : "india"
-  };
-  
-  const submitBtn = document.getElementById("submit-alert-btn");
-  submitBtn.textContent = "Activating...";
-  submitBtn.disabled = true;
-  
-  try {
-    const res = await fetch("/api/alerts/subscribe", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(data)
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const now = ctx.currentTime;
+    [[523.25, 0, 0.15, 0.3], [659.25, 0.12, 0.2, 0.5]].forEach(([freq, start, gain, end]) => {
+      const osc = ctx.createOscillator();
+      const amp = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, now + start);
+      amp.gain.setValueAtTime(gain, now + start);
+      amp.gain.exponentialRampToValueAtTime(0.001, now + end);
+      osc.connect(amp);
+      amp.connect(ctx.destination);
+      osc.start(now + start);
+      osc.stop(now + end);
     });
-    if (res.ok) {
-      alert("🎉 VIP Alert activated! You'll receive real-time notifications for newly detected posts matching your criteria.");
-      alertForm.reset();
-      alertModal.close();
-    } else {
-      const err = await res.json();
-      alert("Error: " + (err.error || "Failed to subscribe"));
-    }
-  } catch (err) {
-    alert("Connection error: " + err);
-  } finally {
-    submitBtn.textContent = "Activate VIP Alerts";
-    submitBtn.disabled = false;
+  } catch (e) {
+    console.log("Chime suppressed:", e);
   }
-});
+}
 
-// Audio Toggle Button
-audioToggleBtn.addEventListener("click", () => {
-  state.soundEnabled = !state.soundEnabled;
-  if (state.soundEnabled) {
-    audioIcon.textContent = "🔔";
-    audioStatus.textContent = "Sound: On";
-    audioToggleBtn.classList.remove("muted");
-    playRadarChime();
-  } else {
-    audioIcon.textContent = "🔕";
-    audioStatus.textContent = "Sound: Muted";
-    audioToggleBtn.classList.add("muted");
+function renderSoundToggle() {
+  const btn = $("audio-toggle-btn");
+  btn.setAttribute("aria-pressed", String(state.soundEnabled));
+  $("audio-status").textContent = state.soundEnabled ? "Chime on" : "Chime off";
+  $("audio-icon-use").setAttribute("href", state.soundEnabled ? "#i-bell" : "#i-bell-off");
+}
+
+// ---------- Saved / applied ----------
+
+function updateCounters() {
+  $("saved-counter").textContent = state.savedJobIds.size;
+  $("applied-counter").textContent = state.appliedJobIds.size;
+  store.write("jobradar_saved_ids", [...state.savedJobIds]);
+  store.write("jobradar_applied_ids", [...state.appliedJobIds]);
+}
+
+function toggleInSet(set, jobId) {
+  if (set.has(jobId)) set.delete(jobId); else set.add(jobId);
+  updateCounters();
+  if (state.activeMarket === "saved" || state.activeMarket === "applied") {
+    state.jobs = state.jobs.filter((j) => viewFilter(j));
   }
-});
-
-// Saved / Applied Quick Filter Handlers
-viewSavedBtn.addEventListener("click", () => {
-  marketTabs.forEach(t => t.classList.toggle("active", t.dataset.market === "saved"));
-  state.activeMarket = "saved";
-  state.activeCity = "";
-  cityChipsContainer.style.display = "none";
-  fetchJobs();
-});
-
-viewAppliedBtn.addEventListener("click", () => {
-  state.query = "";
-  // Filter current jobs to applied
-  const appliedJobs = state.jobs.filter(j => state.appliedJobIds.has(j.id));
-  if (streamHeading) streamHeading.textContent = `✓ Jobs You Applied To (${appliedJobs.length})`;
-  state.jobs = appliedJobs;
   renderJobs();
-});
-
-// Featured Job Modal Handlers
-function openFeaturedJobModal() {
-  featuredModal.showModal();
 }
 
-openFeaturedBtn.addEventListener("click", openFeaturedJobModal);
-if (footerPostJob) footerPostJob.addEventListener("click", (e) => {
-  e.preventDefault();
-  openFeaturedJobModal();
-});
-closeFeaturedBtn.addEventListener("click", () => featuredModal.close());
-cancelFeaturedBtn.addEventListener("click", () => featuredModal.close());
+function viewFilter(job) {
+  if (state.activeMarket === "saved") return state.savedJobIds.has(job.id);
+  if (state.activeMarket === "applied") return state.appliedJobIds.has(job.id);
+  return true;
+}
 
-featuredForm.addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const formData = new FormData(featuredForm);
-  const data = {
-    company: formData.get("company"),
-    title: formData.get("title"),
-    location: formData.get("location"),
-    apply_url: formData.get("apply_url"),
-    description: formData.get("description"),
-    contact_email: formData.get("contact_email"),
-    tags: (formData.get("tags") || "").split(",").map(t => t.trim()).filter(Boolean)
-  };
-  
-  const submitBtn = document.getElementById("submit-featured-btn");
-  submitBtn.textContent = "Submitting...";
-  submitBtn.disabled = true;
-  
+// ---------- Data ----------
+
+async function loadStats() {
   try {
-    const res = await fetch("/api/featured/submit", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(data)
-    });
-    const result = await res.json();
-    
-    if (res.ok) {
-      alert("🎉 Your job has been submitted! An invoice and verification link have been sent to your email. Once confirmed, it will be pinned and broadcasted to Telegram.");
-      featuredForm.reset();
-      featuredModal.close();
-      loadStats();
-      fetchJobs();
-    } else {
-      alert("Error: " + (result.error || "Failed to submit job"));
-    }
+    const res = await fetch("/api/stats");
+    if (!res.ok) return;
+    const data = await res.json();
+    $("stat-india").textContent = data.india_jobs || 0;
+    $("stat-global").textContent = data.global_jobs || 0;
+    $("stat-jobs").textContent = data.total_jobs || 0;
+    $("badge-india-count").textContent = data.india_jobs || 0;
+    $("badge-global-count").textContent = data.global_jobs || 0;
   } catch (err) {
-    alert("Connection error submitting job: " + err);
-  } finally {
-    submitBtn.textContent = "Submit & Review ($49)";
-    submitBtn.disabled = false;
+    console.error("Failed to load stats:", err);
   }
-});
+}
 
-// Market Segment Tab Switching (India vs Global vs All vs Saved)
-marketTabs.forEach(tab => {
-  tab.addEventListener("click", () => {
-    marketTabs.forEach(t => t.classList.remove("active"));
-    tab.classList.add("active");
-    state.activeMarket = tab.dataset.market;
-    
-    // Reset city filter
-    state.activeCity = "";
-    cityChips.forEach(c => c.classList.remove("active"));
-    const defaultCityChip = document.querySelector('.city-chip[data-city=""]');
-    if (defaultCityChip) defaultCityChip.classList.add("active");
-    
-    // Show city chips only when India is active
-    if (state.activeMarket === "india") {
-      cityChipsContainer.style.display = "flex";
-    } else {
-      cityChipsContainer.style.display = "none";
+function headingText() {
+  switch (state.activeMarket) {
+    case "saved": return "Saved posts";
+    case "applied": return "Posts you applied to";
+    case "global": return "Global Remote openings";
+    case "all": return "All openings";
+    default: return state.activeCity ? `${state.activeCity === "Remote" ? "Remote India" : state.activeCity} openings` : "India openings";
+  }
+}
+
+function viewKey() {
+  return [state.activeMarket, state.activeCity, state.activeTag, state.remoteOnly, state.query].join("|");
+}
+
+async function fetchJobs({ silent = false } = {}) {
+  const personal = state.activeMarket === "saved" || state.activeMarket === "applied";
+  const params = new URLSearchParams();
+  if (state.query) params.set("q", state.query);
+  if (state.activeMarket === "india" || state.activeMarket === "global") params.set("market", state.activeMarket);
+  if (state.activeCity) params.set("city", state.activeCity);
+  if (state.activeTag) params.set("tag", state.activeTag);
+  if (state.remoteOnly) params.set("remote", "1");
+  if (personal || state.activeMarket === "all") params.set("limit", "200");
+
+  streamHeading.textContent = headingText();
+  const key = viewKey();
+  if (!silent) {
+    jobsCount.textContent = "Loading posts";
+    if (state.jobs.length === 0) renderSkeleton();
+  }
+
+  try {
+    const res = await fetch(`/api/jobs?${params.toString()}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    if (key !== viewKey()) return; // a newer request owns the view
+    const jobs = (data.jobs || []).filter(viewFilter);
+
+    // A post that was not here on the last look at this same view is an arrival.
+    state.newIds = new Set();
+    if (state.lastViewKey === key) {
+      const known = new Set(state.jobs.map((j) => j.id));
+      jobs.forEach((j) => { if (!known.has(j.id)) state.newIds.add(j.id); });
+      if (jobs.some((j) => state.newIds.has(j.id) && minutesOld(j) < 60)) playRadarChime();
     }
-    
-    fetchJobs();
+    const unchanged = silent && state.lastViewKey === key && state.newIds.size === 0 && jobs.length === state.jobs.length;
+    state.lastViewKey = key;
+    state.jobs = jobs;
+    if (unchanged) return; // nothing arrived: leave the DOM, and the reader's focus, alone
+    errorState.hidden = true;
+    renderJobs();
+  } catch (err) {
+    console.error("Error fetching jobs:", err);
+    if (silent && state.jobs.length) return; // keep what is on screen
+    state.jobs = [];
+    jobsContainer.innerHTML = "";
+    emptyState.hidden = true;
+    errorState.hidden = false;
+    jobsCount.textContent = "Not loaded";
+  }
+}
+
+// ---------- Render ----------
+
+function renderSkeleton() {
+  emptyState.hidden = true;
+  errorState.hidden = true;
+  const row = `
+    <div class="row">
+      <div class="sk sk-sticker"></div>
+      <div><div class="sk sk-line" style="width:52%"></div><div class="sk sk-line" style="width:34%"></div><div class="sk sk-line" style="width:78%"></div></div>
+    </div>`;
+  jobsContainer.innerHTML = `<div class="band skeleton" aria-hidden="true"><div class="band-list">${row.repeat(4)}</div></div>`;
+}
+
+function rowHtml(job) {
+  const saved = state.savedJobIds.has(job.id);
+  const applied = state.appliedJobIds.has(job.id);
+  const age = ageLabel(minutesOld(job));
+  const pinned = !!job.is_featured;
+
+  const sticker = pinned
+    ? `<span class="sticker sticker-pinned" title="Featured"><b>PIN</b><i>FEATURED</i></span>`
+    : `<span class="sticker sticker-${age.band}" data-sticker title="${escapeHtml(age.text)}"><b>${age.num}</b><i>${age.unit}</i></span>`;
+
+  const company = (job.company || "").trim();
+  const poster = (job.poster_name || "").trim();
+  const posterTitle = (job.poster_title || "").trim();
+  const same = (a, b) => a.toLowerCase() === b.toLowerCase();
+  let by = company ? `<b>${escapeHtml(company)}</b>` : "";
+  if (poster && !same(poster, company)) {
+    by += `${by ? " · " : ""}posted by ${escapeHtml(poster)}`;
+    if (posterTitle && !same(posterTitle, company) && !same(posterTitle, poster)) by += `, ${escapeHtml(posterTitle)}`;
+  }
+
+  const posterType = { founder: "Founder or lead", agency: "Staffing partner" }[job.poster_type] || "Direct team";
+  const meta = [
+    job.location && `<li>${escapeHtml(job.location)}</li>`,
+    `<li${job.poster_type === "founder" ? ' class="is-strong"' : ""}>${posterType}</li>`,
+    job.experience_level && `<li>${escapeHtml(job.experience_level)}</li>`,
+    job.salary_range && `<li class="is-strong">${escapeHtml(job.salary_range)}</li>`,
+    `<li>${job.source === "hacker_news" ? "Hacker News" : "LinkedIn"}</li>`,
+    pinned && `<li>${escapeHtml(age.text)}</li>`
+  ].filter(Boolean).join("");
+
+  const summary = cleanSummary(job);
+  const tags = (job.tags || []).map((t) => `<li>${escapeHtml(t)}</li>`).join("");
+  const emailBtn = job.direct_email
+    ? `<a class="btn" href="${escapeHtml(mailtoHref(job, parsePitches(job).immediate || parsePitches(job).portfolio))}" title="Email ${escapeHtml(job.direct_email)} with a drafted pitch">${icon("mail")} Email</a>`
+    : "";
+
+  return `
+    <article class="row${applied ? " is-applied" : ""}${state.newIds.has(job.id) ? " is-new" : ""}" data-job-id="${escapeHtml(job.id)}">
+      ${sticker}
+      <div class="row-main">
+        <h4 class="row-title">${escapeHtml(job.title)}</h4>
+        ${by ? `<p class="row-by">${by}</p>` : ""}
+        <ul class="row-meta"><li class="visually-hidden">${escapeHtml(age.text)}</li>${meta}</ul>
+        ${summary ? `<p class="row-summary">${escapeHtml(summary)}</p>` : ""}
+        ${tags ? `<ul class="row-tags" aria-label="Tags">${tags}</ul>` : ""}
+        <div class="row-actions">
+          <a class="btn btn-primary" href="${escapeHtml(job.post_url)}" target="_blank" rel="noopener noreferrer">Open post ${icon("out")}</a>
+          <button class="btn" type="button" data-action="pitch">${icon("pitch")} Pitch</button>
+          ${emailBtn}
+          <button class="btn btn-ghost" type="button" data-action="applied" aria-pressed="${applied}" title="${applied ? "Applied. Click to undo" : "Mark as applied"}">${icon("check")} <span class="btn-label">${applied ? "Applied" : "Mark applied"}</span></button>
+        </div>
+      </div>
+      <button class="icon-btn row-save" type="button" data-action="save" aria-pressed="${saved}" aria-label="${saved ? "Remove from saved" : "Save post"}" title="${saved ? "Remove from saved" : "Save post"}">${icon("bookmark")}</button>
+    </article>`;
+}
+
+function renderJobs() {
+  const n = state.jobs.length;
+  jobsCount.textContent = `${n} ${n === 1 ? "post" : "posts"}`;
+
+  if (n === 0) {
+    jobsContainer.innerHTML = "";
+    const filtered = state.query || state.activeTag || state.activeCity || state.remoteOnly;
+    if (state.activeMarket === "saved" && !filtered) {
+      emptyTitle.textContent = "No saved posts yet";
+      emptyText.textContent = "Use the bookmark on any post to keep it here. Saved posts stay in this browser.";
+    } else if (state.activeMarket === "applied" && !filtered) {
+      emptyTitle.textContent = "Nothing marked applied yet";
+      emptyText.textContent = "Mark a post applied after you reach out and it moves here, so you never pitch the same poster twice.";
+    } else {
+      emptyTitle.textContent = "Nothing matches these filters";
+      emptyText.textContent = "Clear the search or pick a wider view. New posts land here as soon as they are detected.";
+    }
+    emptyState.hidden = false;
+    return;
+  }
+  emptyState.hidden = true;
+
+  const groups = {};
+  state.jobs.forEach((job) => {
+    const band = job.is_featured ? "pinned" : ageLabel(minutesOld(job)).band;
+    (groups[band] = groups[band] || []).push(job);
   });
+
+  jobsContainer.innerHTML = BANDS.filter((b) => groups[b.id]).map((b) => `
+    <section class="band" data-band="${b.id}">
+      <div class="band-head">
+        <span class="band-swatch" style="background:var(--${b.id === "pinned" ? "ink" : b.id})"></span>
+        <h3>${b.title}</h3><span>${b.note}</span>
+        <span class="band-rule"></span>
+        <span>${groups[b.id].length} ${groups[b.id].length === 1 ? "post" : "posts"}</span>
+      </div>
+      <div class="band-list">${groups[b.id].map(rowHtml).join("")}</div>
+    </section>`).join("");
+  state.newIds = new Set();
+}
+
+// Stickers age in place once a minute. If a post crosses into another band, regroup.
+function tickStickers() {
+  let regroup = false;
+  jobsContainer.querySelectorAll(".row").forEach((row) => {
+    const sticker = row.querySelector("[data-sticker]");
+    const job = state.jobs.find((j) => j.id === row.dataset.jobId);
+    if (!sticker || !job) return;
+    const age = ageLabel(minutesOld(job));
+    sticker.querySelector("b").textContent = age.num;
+    sticker.querySelector("i").textContent = age.unit;
+    sticker.title = age.text;
+    if (row.closest(".band").dataset.band !== age.band) regroup = true;
+  });
+  if (regroup && !jobsContainer.contains(document.activeElement)) renderJobs();
+}
+
+// ---------- Feed actions (delegated) ----------
+
+jobsContainer.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-action]");
+  if (!btn) return;
+  const row = btn.closest(".row");
+  const jobId = row.dataset.jobId;
+  const action = btn.dataset.action;
+  if (action === "pitch") {
+    const job = state.jobs.find((j) => j.id === jobId);
+    if (job) openDmModal(job);
+    return;
+  }
+  toggleInSet(action === "save" ? state.savedJobIds : state.appliedJobIds, jobId);
+  const again = jobsContainer.querySelector(`.row[data-job-id="${CSS.escape(jobId)}"] [data-action="${action}"]`);
+  if (again) again.focus(); else $("feed").focus();
 });
 
-// City Filter Chips
-cityChips.forEach(chip => {
-  chip.addEventListener("click", () => {
-    cityChips.forEach(c => c.classList.remove("active"));
-    chip.classList.add("active");
-    state.activeCity = chip.dataset.city;
-    fetchJobs();
-  });
-});
+// ---------- Views and filters ----------
 
-// Search Debounce
+function setPressed(buttons, active) {
+  buttons.forEach((b) => b.setAttribute("aria-pressed", String(b === active)));
+}
+
+function selectMarket(market) {
+  state.activeMarket = market;
+  state.activeCity = "";
+  marketTabs.forEach((t) => t.setAttribute("aria-selected", String(t.dataset.market === market)));
+  setPressed(cityChips, cityChips[0]);
+  cityRow.hidden = market !== "india";
+  state.jobs = [];
+  fetchJobs();
+}
+
+marketTabs.forEach((tab) => tab.addEventListener("click", () => selectMarket(tab.dataset.market)));
+
+cityChips.forEach((chip) => chip.addEventListener("click", () => {
+  setPressed(cityChips, chip);
+  state.activeCity = chip.dataset.city;
+  fetchJobs();
+}));
+
+tagChips.forEach((chip) => chip.addEventListener("click", () => {
+  setPressed(tagChips, chip);
+  state.activeTag = chip.dataset.tag;
+  fetchJobs();
+}));
+
 let searchTimeout = null;
 searchInput.addEventListener("input", (e) => {
   clearTimeout(searchTimeout);
   state.query = e.target.value.trim();
-  searchTimeout = setTimeout(() => {
-    fetchJobs();
-  }, 250);
+  searchTimeout = setTimeout(() => fetchJobs(), 250);
 });
 
-// Tag Pills
-tagPills.forEach(pill => {
-  pill.addEventListener("click", () => {
-    tagPills.forEach(p => p.classList.remove("active"));
-    pill.classList.add("active");
-    state.activeTag = pill.dataset.tag;
-    fetchJobs();
-  });
-});
-
-// Remote Toggle
 remoteCheckbox.addEventListener("change", (e) => {
   state.remoteOnly = e.target.checked;
   fetchJobs();
 });
 
-// Reset Filters
-resetFiltersBtn.addEventListener("click", () => {
+$("reset-filters-btn").addEventListener("click", () => {
   state.query = "";
   state.activeTag = "";
-  state.activeCity = "";
   state.remoteOnly = false;
-  state.activeMarket = "india";
   searchInput.value = "";
   remoteCheckbox.checked = false;
-  
-  marketTabs.forEach(t => t.classList.toggle("active", t.dataset.market === "india"));
-  cityChipsContainer.style.display = "flex";
-  cityChips.forEach(c => c.classList.remove("active"));
-  const defaultCityChip = document.querySelector('.city-chip[data-city=""]');
-  if (defaultCityChip) defaultCityChip.classList.add("active");
-  
-  tagPills.forEach(p => p.classList.remove("active"));
-  if (tagPills[0]) tagPills[0].classList.add("active");
-  
-  fetchJobs();
+  setPressed(tagChips, tagChips[0]);
+  selectMarket("india");
 });
 
-// Keyboard Shortcut: Cmd/Ctrl + K to focus search
+$("retry-btn").addEventListener("click", () => fetchJobs());
+
 window.addEventListener("keydown", (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
     e.preventDefault();
@@ -709,9 +478,170 @@ window.addEventListener("keydown", (e) => {
   }
 });
 
-// Initialize on Load
-document.addEventListener("DOMContentLoaded", () => {
-  updateStorageCounters();
-  loadStats();
-  fetchJobs();
+$("audio-toggle-btn").addEventListener("click", () => {
+  state.soundEnabled = !state.soundEnabled;
+  store.write("jobradar_sound", state.soundEnabled);
+  renderSoundToggle();
+  playRadarChime();
 });
+
+// ---------- Pitch composer ----------
+
+function updatePitchText() {
+  const job = state.activePitchJob;
+  if (!job) return;
+  const pitches = parsePitches(job);
+  dmPitchText.value = pitches[state.activePitchTone] || pitches.portfolio;
+  syncEmailLink();
+}
+
+function syncEmailLink() {
+  const job = state.activePitchJob;
+  dmEmailBtn.hidden = !(job && job.direct_email);
+  if (job && job.direct_email) dmEmailBtn.href = mailtoHref(job, dmPitchText.value);
+}
+
+function openDmModal(job) {
+  state.activePitchJob = job;
+  state.activePitchTone = "portfolio";
+  $("dm-modal-role").textContent = `Pitch for ${job.title}${job.company ? ` at ${job.company}` : ""}`;
+  pitchTabs.forEach((t) => t.setAttribute("aria-pressed", String(t.dataset.tone === "portfolio")));
+  updatePitchText();
+  dmOpenBtn.href = job.post_url;
+  $("dm-open-label").textContent = job.source === "hacker_news" ? "Open on Hacker News" : "Open on LinkedIn";
+  $("copy-btn-text").textContent = "Copy pitch";
+  dmModal.showModal();
+}
+
+pitchTabs.forEach((tab) => tab.addEventListener("click", () => {
+  pitchTabs.forEach((t) => t.setAttribute("aria-pressed", String(t === tab)));
+  state.activePitchTone = tab.dataset.tone;
+  updatePitchText();
+}));
+
+dmPitchText.addEventListener("input", syncEmailLink);
+
+$("copy-pitch-btn").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(dmPitchText.value);
+  } catch (err) {
+    dmPitchText.select();
+    document.execCommand("copy");
+  }
+  $("copy-btn-text").textContent = "Copied";
+  setTimeout(() => { $("copy-btn-text").textContent = "Copy pitch"; }, 2500);
+});
+
+// ---------- Dialog plumbing ----------
+
+[dmModal, alertModal, featuredModal].forEach((modal) => {
+  modal.addEventListener("click", (e) => {
+    if (e.target !== modal) return; // only the backdrop targets the dialog itself
+    const r = modal.getBoundingClientRect();
+    const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+    if (!inside) modal.close();
+  });
+});
+
+$("close-dm-modal").addEventListener("click", () => dmModal.close());
+$("open-alert-modal-btn").addEventListener("click", () => alertModal.showModal());
+$("close-alert-modal").addEventListener("click", () => alertModal.close());
+$("cancel-alert-btn").addEventListener("click", () => alertModal.close());
+$("open-featured-modal-btn").addEventListener("click", () => featuredModal.showModal());
+$("close-featured-modal").addEventListener("click", () => featuredModal.close());
+$("cancel-featured-btn").addEventListener("click", () => featuredModal.close());
+$("footer-post-job").addEventListener("click", (e) => {
+  e.preventDefault();
+  featuredModal.showModal();
+});
+
+async function submitForm({ form, url, data, button, busyLabel, statusEl, onSuccess }) {
+  const idleLabel = button.textContent;
+  button.textContent = busyLabel;
+  button.disabled = true;
+  statusEl.hidden = true;
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data)
+    });
+    const result = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(result.error || "The server rejected this. Check the fields and try again.");
+    form.reset();
+    onSuccess();
+  } catch (err) {
+    statusEl.textContent = err instanceof TypeError
+      ? "Could not reach the server. Check your connection and try again."
+      : err.message;
+    statusEl.hidden = false;
+  } finally {
+    button.textContent = idleLabel;
+    button.disabled = false;
+  }
+}
+
+alertForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const fd = new FormData(alertForm);
+  submitForm({
+    form: alertForm,
+    url: "/api/alerts/subscribe",
+    data: {
+      email: fd.get("email"),
+      telegram_handle: fd.get("telegram_handle"),
+      city_filter: fd.get("city_filter"),
+      role_keywords: fd.get("role_keywords"),
+      market: state.activeMarket === "global" ? "global" : "india"
+    },
+    button: $("submit-alert-btn"),
+    busyLabel: "Turning on",
+    statusEl: $("alert-status"),
+    onSuccess: () => {
+      alertModal.close();
+      showToast("Alerts are on. We will message you when a matching post is detected.");
+    }
+  });
+});
+
+featuredForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const fd = new FormData(featuredForm);
+  submitForm({
+    form: featuredForm,
+    url: "/api/featured/submit",
+    data: {
+      company: fd.get("company"),
+      title: fd.get("title"),
+      location: fd.get("location"),
+      apply_url: fd.get("apply_url"),
+      description: fd.get("description"),
+      contact_email: fd.get("contact_email"),
+      tags: (fd.get("tags") || "").split(",").map((t) => t.trim()).filter(Boolean)
+    },
+    button: $("submit-featured-btn"),
+    busyLabel: "Submitting",
+    statusEl: $("featured-status"),
+    onSuccess: () => {
+      featuredModal.close();
+      showToast("Submitted. We will review it and email your invoice and confirmation link.");
+      loadStats();
+      fetchJobs({ silent: true });
+    }
+  });
+});
+
+// ---------- Start ----------
+
+if (!/Mac|iPhone|iPad/.test(navigator.platform)) $("kbd-hint").textContent = "Ctrl K";
+renderSoundToggle();
+updateCounters();
+loadStats();
+fetchJobs();
+
+setInterval(tickStickers, 60 * 1000);
+setInterval(() => {
+  if (document.hidden || document.querySelector("dialog[open]")) return;
+  loadStats();
+  fetchJobs({ silent: true });
+}, REFRESH_MS);
