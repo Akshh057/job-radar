@@ -33,18 +33,20 @@ One family: Archivo (variable width and weight).
 
 ## The age sticker
 
-Two parts: a number on the band colour, and a unit strip (`MIN`, `HOURS`, `DAYS`) on ink. It is the largest element in a row and always sits at the left edge.
+A small block on the band colour holding a short age: `38m`, `2h`, `6d`. It is the first thing in every row and the only saturated colour on the page.
 
 - It updates in place every minute; when a post crosses a band the feed regroups.
-- Featured posts get an ink sticker reading `PIN / FEATURED`.
-- Applied posts turn grey and drop their summary and tags.
+- Featured posts get an ink sticker reading `PIN`.
+- Applied posts turn grey and show "Applied" in the facts column.
 
 ## Layout
 
-- Header bar, short intro, sticky tabs plus search, filter chips, then the feed. Nothing else goes above the feed.
-- The feed is grouped by band (Featured, Fresh, Early, Today, Earlier). Each group is one bordered list with hairline dividers. No cards inside cards.
-- Every row has the same anatomy: sticker, title, company and poster, facts line, summary, tags, actions, with the bookmark at top right.
-- Under 600px: chip rows scroll sideways, actions run full width under the sticker, "Mark applied" becomes an icon button.
+- Header bar (brand, tagline, chime, alerts, post a job), then sticky tabs plus search. No intro block: the feed starts directly under the tabs.
+- Two columns from 820px up: a 200px filter rail (city, stack, remote, Telegram links) and the feed. The rail is sticky.
+- The feed is grouped by band (Featured, Fresh, Early, Today, Earlier). Each group is one bordered list with hairline dividers.
+- A row is one line, about 56px: sticker, title over company, location, facts (salary, experience, founder post), Open post, bookmark. Aim for 12 or more posts per desktop screen. Do not add height to the collapsed row.
+- Clicking a row opens its body in place (poster, source, summary, tags, Write pitch, Email, Mark applied). One row is open at a time.
+- Under 1080px the facts column drops; under 820px the rail becomes sideways-scrolling chip rows above the feed; under 600px Open post becomes an icon button.
 
 ## Components
 

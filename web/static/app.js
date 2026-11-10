@@ -21,6 +21,7 @@ const state = {
   soundEnabled: store.read("jobradar_sound", true),
   savedJobIds: new Set(store.read("jobradar_saved_ids", [])),
   appliedJobIds: new Set(store.read("jobradar_applied_ids", [])),
+  openId: null, // the one expanded post
   lastViewKey: null,
   newIds: new Set()
 };
@@ -73,17 +74,17 @@ function minutesOld(job) {
   return Math.max(0, Math.floor((Date.now() - posted) / 60000));
 }
 
-// The age sticker: a number, a unit, and a band that sets its colour.
+// The age sticker: a short age ("38m", "2h", "6d") and a band that sets its colour.
 function ageLabel(mins) {
-  if (!isFinite(mins)) return { num: "?", unit: "AGE", band: "old", text: "age unknown" };
-  if (mins < 1) return { num: "0", unit: "MIN", band: "fresh", text: "posted just now" };
-  if (mins < 60) return { num: mins, unit: "MIN", band: "fresh", text: `posted ${mins} minute${mins === 1 ? "" : "s"} ago` };
+  if (!isFinite(mins)) return { short: "?", band: "old", text: "age unknown" };
+  if (mins < 1) return { short: "now", band: "fresh", text: "posted just now" };
+  if (mins < 60) return { short: `${mins}m`, band: "fresh", text: `posted ${mins} minute${mins === 1 ? "" : "s"} ago` };
   const hours = Math.floor(mins / 60);
   if (hours < 24) {
-    return { num: hours, unit: hours === 1 ? "HOUR" : "HOURS", band: hours < 3 ? "early" : "today", text: `posted ${hours} hour${hours === 1 ? "" : "s"} ago` };
+    return { short: `${hours}h`, band: hours < 3 ? "early" : "today", text: `posted ${hours} hour${hours === 1 ? "" : "s"} ago` };
   }
   const days = Math.floor(hours / 24);
-  return { num: days, unit: days === 1 ? "DAY" : "DAYS", band: "old", text: `posted ${days} day${days === 1 ? "" : "s"} ago` };
+  return { short: `${days}d`, band: "old", text: `posted ${days} day${days === 1 ? "" : "s"} ago` };
 }
 
 const BANDS = [
@@ -200,8 +201,6 @@ async function loadStats() {
     const res = await fetch("/api/stats");
     if (!res.ok) return;
     const data = await res.json();
-    $("stat-india").textContent = data.india_jobs || 0;
-    $("stat-global").textContent = data.global_jobs || 0;
     $("stat-jobs").textContent = data.total_jobs || 0;
     $("badge-india-count").textContent = data.india_jobs || 0;
     $("badge-global-count").textContent = data.global_jobs || 0;
@@ -277,67 +276,82 @@ async function fetchJobs({ silent = false } = {}) {
 function renderSkeleton() {
   emptyState.hidden = true;
   errorState.hidden = true;
-  const row = `
-    <div class="row">
+  const row = (w) => `
+    <div class="row"><div class="row-head">
       <div class="sk sk-sticker"></div>
-      <div><div class="sk sk-line" style="width:52%"></div><div class="sk sk-line" style="width:34%"></div><div class="sk sk-line" style="width:78%"></div></div>
-    </div>`;
-  jobsContainer.innerHTML = `<div class="band skeleton" aria-hidden="true"><div class="band-list">${row.repeat(4)}</div></div>`;
+      <div class="sk sk-line" style="width:${w}%"></div>
+    </div></div>`;
+  jobsContainer.innerHTML = `<div class="band skeleton" aria-hidden="true"><div class="band-list">${[58, 44, 66, 50, 61, 39, 54, 47].map(row).join("")}</div></div>`;
 }
 
 function rowHtml(job) {
   const saved = state.savedJobIds.has(job.id);
   const applied = state.appliedJobIds.has(job.id);
+  const open = state.openId === job.id;
   const age = ageLabel(minutesOld(job));
   const pinned = !!job.is_featured;
 
   const sticker = pinned
-    ? `<span class="sticker sticker-pinned" title="Featured"><b>PIN</b><i>FEATURED</i></span>`
-    : `<span class="sticker sticker-${age.band}" data-sticker title="${escapeHtml(age.text)}"><b>${age.num}</b><i>${age.unit}</i></span>`;
+    ? `<span class="sticker sticker-pinned" title="Featured, ${escapeHtml(age.text)}">PIN</span>`
+    : `<span class="sticker sticker-${age.band}" data-sticker title="${escapeHtml(age.text)}">${age.short}</span>`;
 
   const company = (job.company || "").trim();
   const poster = (job.poster_name || "").trim();
   const posterTitle = (job.poster_title || "").trim();
   const same = (a, b) => a.toLowerCase() === b.toLowerCase();
-  let by = company ? `<b>${escapeHtml(company)}</b>` : "";
-  if (poster && !same(poster, company)) {
-    by += `${by ? " · " : ""}posted by ${escapeHtml(poster)}`;
-    if (posterTitle && !same(posterTitle, company) && !same(posterTitle, poster)) by += `, ${escapeHtml(posterTitle)}`;
-  }
-
   const posterType = { founder: "Founder or lead", agency: "Staffing partner" }[job.poster_type] || "Direct team";
+
+  // Collapsed line: only what helps decide whether to look closer.
+  const facts = [
+    applied && "<b>Applied</b>",
+    job.salary_range && `<b>${escapeHtml(job.salary_range)}</b>`,
+    job.experience_level && escapeHtml(job.experience_level),
+    job.poster_type === "founder" && "Founder post"
+  ].filter(Boolean).join(" · ");
+
   const meta = [
-    job.location && `<li>${escapeHtml(job.location)}</li>`,
-    `<li${job.poster_type === "founder" ? ' class="is-strong"' : ""}>${posterType}</li>`,
-    job.experience_level && `<li>${escapeHtml(job.experience_level)}</li>`,
-    job.salary_range && `<li class="is-strong">${escapeHtml(job.salary_range)}</li>`,
+    poster && !same(poster, company) && `<li>Posted by ${escapeHtml(poster)}${posterTitle && !same(posterTitle, company) && !same(posterTitle, poster) ? `, ${escapeHtml(posterTitle)}` : ""}</li>`,
+    `<li>${posterType}</li>`,
     `<li>${job.source === "hacker_news" ? "Hacker News" : "LinkedIn"}</li>`,
-    pinned && `<li>${escapeHtml(age.text)}</li>`
+    `<li>${escapeHtml(age.text)}</li>`
   ].filter(Boolean).join("");
 
   const summary = cleanSummary(job);
   const tags = (job.tags || []).map((t) => `<li>${escapeHtml(t)}</li>`).join("");
+  const pitches = parsePitches(job);
   const emailBtn = job.direct_email
-    ? `<a class="btn" href="${escapeHtml(mailtoHref(job, parsePitches(job).immediate || parsePitches(job).portfolio))}" title="Email ${escapeHtml(job.direct_email)} with a drafted pitch">${icon("mail")} Email</a>`
+    ? `<a class="btn" href="${escapeHtml(mailtoHref(job, pitches.immediate || pitches.portfolio))}" title="Email ${escapeHtml(job.direct_email)} with a drafted pitch">${icon("mail")} Email</a>`
     : "";
+  const id = escapeHtml(job.id);
 
   return `
-    <article class="row${applied ? " is-applied" : ""}${state.newIds.has(job.id) ? " is-new" : ""}" data-job-id="${escapeHtml(job.id)}">
-      ${sticker}
-      <div class="row-main">
-        <h4 class="row-title">${escapeHtml(job.title)}</h4>
-        ${by ? `<p class="row-by">${by}</p>` : ""}
-        <ul class="row-meta"><li class="visually-hidden">${escapeHtml(age.text)}</li>${meta}</ul>
+    <article class="row${applied ? " is-applied" : ""}${open ? " is-open" : ""}${state.newIds.has(job.id) ? " is-new" : ""}" data-job-id="${id}">
+      <div class="row-head">
+        ${sticker}
+        <button class="row-toggle" type="button" data-action="toggle" aria-expanded="${open}" aria-controls="body-${id}">
+          <span class="row-what">
+            <span class="row-title">${escapeHtml(job.title)}</span>
+            <span class="row-co">${escapeHtml(company || poster)}</span>
+          </span>
+          <span class="row-loc">${escapeHtml(job.location)}</span>
+          <span class="row-facts">${facts}</span>
+          <svg class="icon row-chev" aria-hidden="true"><use href="#i-chev"/></svg>
+        </button>
+        <div class="row-side">
+          <a class="btn row-open" href="${escapeHtml(job.post_url)}" target="_blank" rel="noopener noreferrer" title="Open the original post"><span>Open post</span> ${icon("out")}</a>
+          <button class="icon-btn row-save" type="button" data-action="save" aria-pressed="${saved}" aria-label="${saved ? "Remove from saved" : "Save post"}" title="${saved ? "Remove from saved" : "Save post"}">${icon("bookmark")}</button>
+        </div>
+      </div>
+      <div class="row-body" id="body-${id}"${open ? "" : " hidden"}>
+        <ul class="row-meta">${meta}</ul>
         ${summary ? `<p class="row-summary">${escapeHtml(summary)}</p>` : ""}
         ${tags ? `<ul class="row-tags" aria-label="Tags">${tags}</ul>` : ""}
         <div class="row-actions">
-          <a class="btn btn-primary" href="${escapeHtml(job.post_url)}" target="_blank" rel="noopener noreferrer">Open post ${icon("out")}</a>
-          <button class="btn" type="button" data-action="pitch">${icon("pitch")} Pitch</button>
+          <button class="btn btn-primary" type="button" data-action="pitch">${icon("pitch")} Write pitch</button>
           ${emailBtn}
-          <button class="btn btn-ghost" type="button" data-action="applied" aria-pressed="${applied}" title="${applied ? "Applied. Click to undo" : "Mark as applied"}">${icon("check")} <span class="btn-label">${applied ? "Applied" : "Mark applied"}</span></button>
+          <button class="btn" type="button" data-action="applied" aria-pressed="${applied}">${icon("check")} ${applied ? "Applied (undo)" : "Mark applied"}</button>
         </div>
       </div>
-      <button class="icon-btn row-save" type="button" data-action="save" aria-pressed="${saved}" aria-label="${saved ? "Remove from saved" : "Save post"}" title="${saved ? "Remove from saved" : "Save post"}">${icon("bookmark")}</button>
     </article>`;
 }
 
@@ -390,8 +404,8 @@ function tickStickers() {
     const job = state.jobs.find((j) => j.id === row.dataset.jobId);
     if (!sticker || !job) return;
     const age = ageLabel(minutesOld(job));
-    sticker.querySelector("b").textContent = age.num;
-    sticker.querySelector("i").textContent = age.unit;
+    sticker.textContent = age.short;
+    sticker.className = `sticker sticker-${age.band}`;
     sticker.title = age.text;
     if (row.closest(".band").dataset.band !== age.band) regroup = true;
   });
@@ -400,12 +414,27 @@ function tickStickers() {
 
 // ---------- Feed actions (delegated) ----------
 
+function setRowOpen(row, open) {
+  row.classList.toggle("is-open", open);
+  row.querySelector(".row-toggle").setAttribute("aria-expanded", String(open));
+  row.querySelector(".row-body").hidden = !open;
+}
+
 jobsContainer.addEventListener("click", (e) => {
   const btn = e.target.closest("[data-action]");
   if (!btn) return;
   const row = btn.closest(".row");
   const jobId = row.dataset.jobId;
   const action = btn.dataset.action;
+  if (action === "toggle") {
+    // One post open at a time keeps the list a list.
+    const opening = state.openId !== jobId;
+    const prev = jobsContainer.querySelector(".row.is-open");
+    if (prev) setRowOpen(prev, false);
+    state.openId = opening ? jobId : null;
+    if (opening) setRowOpen(row, true);
+    return;
+  }
   if (action === "pitch") {
     const job = state.jobs.find((j) => j.id === jobId);
     if (job) openDmModal(job);

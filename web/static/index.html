@@ -26,6 +26,7 @@
       <symbol id="i-out" viewBox="0 0 24 24"><path d="M8 16 17 7"/><path d="M9 7h8v8"/></symbol>
       <symbol id="i-send" viewBox="0 0 24 24"><path d="M21 4 3 11l6 2.5L11 20l3.5-4.5L19 18z"/><path d="m9 13.500 12-9.500"/></symbol>
       <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/></symbol>
+      <symbol id="i-chev" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></symbol>
       <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
     </defs>
   </svg>
@@ -38,6 +39,7 @@
         <span class="brand-mark" aria-hidden="true"><b>JR</b><i>NOW</i></span>
         <span class="brand-name">JobRadar</span>
       </a>
+      <h1 class="tagline" id="page-title">Apply before the crowd shows up.</h1>
 
       <div class="shell-actions">
         <button class="shell-icon-btn" id="audio-toggle-btn" type="button" aria-pressed="true" title="Chime when a post under an hour old arrives">
@@ -52,28 +54,12 @@
 
   <main class="page">
 
-    <section class="intro" aria-labelledby="page-title">
-      <div class="intro-text">
-        <h1 id="page-title">Apply before the crowd shows up.</h1>
-        <p>
-          Hiring posts from founders, engineering leads and recruiters on LinkedIn and Hacker News, rescanned every 5 minutes.
-          <span class="counts"><b id="stat-jobs">--</b> tracked now: <b id="stat-india">--</b> India, <b id="stat-global">--</b> Global.</span>
-        </p>
-      </div>
-      <p class="intro-telegram">
-        <svg class="icon" aria-hidden="true"><use href="#i-send"/></svg>
-        <span>Same posts on Telegram:</span>
-        <a href="https://t.me/jobradar_india" target="_blank" rel="noopener noreferrer" id="telegram-india-btn">India channel</a>
-        <a href="https://t.me/jobradar_global" target="_blank" rel="noopener noreferrer" id="telegram-global-btn">Global Remote channel</a>
-      </p>
-    </section>
-
     <!-- Sticky: views + search -->
     <div class="toolbar" id="toolbar">
       <div class="tabs" id="market-tabs" role="tablist" aria-label="Views">
         <button class="tab" role="tab" aria-selected="true" data-market="india">India <span class="tab-count" id="badge-india-count">--</span></button>
         <button class="tab" role="tab" aria-selected="false" data-market="global">Global Remote <span class="tab-count" id="badge-global-count">--</span></button>
-        <button class="tab" role="tab" aria-selected="false" data-market="all">All</button>
+        <button class="tab" role="tab" aria-selected="false" data-market="all">All <span class="tab-count" id="stat-jobs">--</span></button>
         <button class="tab" role="tab" aria-selected="false" data-market="saved">Saved <span class="tab-count" id="saved-counter">0</span></button>
         <button class="tab" role="tab" aria-selected="false" data-market="applied">Applied <span class="tab-count" id="applied-counter">0</span></button>
       </div>
@@ -85,7 +71,8 @@
       </label>
     </div>
 
-    <div class="filters">
+    <div class="workspace">
+    <aside class="rail" aria-label="Filters">
       <div class="chip-row" id="city-chips-container" role="group" aria-label="City">
         <span class="chip-row-label">City</span>
         <button class="chip" aria-pressed="true" data-city="">All India</button>
@@ -108,13 +95,18 @@
         <button class="chip" aria-pressed="false" data-tag="Java">Java</button>
         <button class="chip" aria-pressed="false" data-tag="QA">QA and SDET</button>
         <button class="chip" aria-pressed="false" data-tag="HackerNews">Hacker News</button>
-        <label class="switch">
-          <input type="checkbox" id="remote-only-checkbox">
-          <span class="switch-track" aria-hidden="true"></span>
-          <span>Remote only</span>
-        </label>
       </div>
-    </div>
+      <label class="switch">
+        <input type="checkbox" id="remote-only-checkbox">
+        <span class="switch-track" aria-hidden="true"></span>
+        <span>Remote only</span>
+      </label>
+      <p class="rail-telegram">
+        <span>Same posts on Telegram</span>
+        <a href="https://t.me/jobradar_india" target="_blank" rel="noopener noreferrer" id="telegram-india-btn">India channel</a>
+        <a href="https://t.me/jobradar_global" target="_blank" rel="noopener noreferrer" id="telegram-global-btn">Global Remote channel</a>
+      </p>
+    </aside>
 
     <section class="feed" id="feed" aria-labelledby="stream-heading" tabindex="-1">
       <div class="feed-head">
@@ -125,7 +117,7 @@
       <div id="jobs-container"></div>
 
       <div class="state" id="empty-state" hidden>
-        <span class="sticker sticker-old sticker-demo" aria-hidden="true"><b>0</b><i>POSTS</i></span>
+        <span class="sticker sticker-old" aria-hidden="true">0</span>
         <h3 id="empty-title">Nothing matches these filters</h3>
         <p id="empty-text">Clear the search or pick a wider view. New posts land here as soon as they are detected.</p>
         <button class="btn" id="reset-filters-btn" type="button">Reset filters</button>
@@ -137,6 +129,7 @@
         <button class="btn" id="retry-btn" type="button">Try again</button>
       </div>
     </section>
+    </div>
   </main>
 
   <footer class="footer">
