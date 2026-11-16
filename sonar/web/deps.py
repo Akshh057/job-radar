@@ -1,0 +1,83 @@
+from __future__ import annotations
+
+import os
+import re
+from datetime import datetime, timezone
+from typing import Optional
+
+from fastapi import Depends, HTTPException, Request
+from fastapi.templating import Jinja2Templates
+from sqlalchemy.orm import Session
+
+from sonar.db import get_db
+from sonar.models import User
+from sonar.settings import get_settings
+
+templates = Jinja2Templates(directory=os.path.join(os.path.dirname(__file__), "templates"))
+
+
+def minutes_old(dt: Optional[datetime]) -> int:
+    if not dt:
+        return 10**6
+    return max(0, int((datetime.now(timezone.utc) - dt).total_seconds() // 60))
+
+
+def age_label(dt: Optional[datetime]) -> str:
+    m = minutes_old(dt)
+    if m < 60:
+        return f"{m}m"
+    if m < 1440:
+        return f"{m // 60}h"
+    return f"{m // 1440}d"
+
+
+def age_band(dt: Optional[datetime]) -> str:
+    m = minutes_old(dt)
+    return "fresh" if m < 60 else "early" if m < 180 else "today" if m < 1440 else "old"
+
+
+def slugify(s: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", (s or "").lower()).strip("-")[:80] or "job"
+
+
+def inr(n: Optional[int]) -> str:
+    if n is None:
+        return ""
+    return f"₹{n:,}"
+
+
+templates.env.filters.update(age=age_label, band=age_band, slug=slugify, inr=inr)
+templates.env.globals.update(settings=get_settings)
+
+
+def current_user(request: Request, s: Session = Depends(get_db)) -> Optional[User]:
+    uid = request.session.get("uid")
+    return s.get(User, uid) if uid else None
+
+
+class LoginRequired(Exception):
+    def __init__(self, next_url: str):
+        self.next_url = next_url
+
+
+def require_user(request: Request, user: Optional[User] = Depends(current_user)) -> User:
+    if not user:
+        raise LoginRequired(str(request.url.path))
+    return user
+
+
+def require_company(user: User = Depends(require_user)) -> User:
+    if user.role not in ("company", "admin"):
+        raise HTTPException(403, "Company accounts only")
+    return user
+
+
+def render(request: Request, name: str, ctx: dict | None = None, status_code: int = 200):
+    ctx = dict(ctx or {})
+    ctx.setdefault("user", None)
+    flash = request.session.pop("flash", None)
+    return templates.TemplateResponse(request, name, {"flash": flash, **ctx}, status_code=status_code)
+
+
+def flash(request: Request, msg: str) -> None:
+    request.session["flash"] = msg

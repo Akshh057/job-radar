@@ -1,0 +1,11 @@
+{% macro job_row(job, extra=None) -%}
+<li class="row">
+  <span class="sticker {{ job.posted_at|band }}" title="Posted {{ job.posted_at.strftime('%d %b, %H:%M UTC') }}">{{ job.posted_at|age }}</span>
+  <div class="row-main">
+    <a class="row-title" href="/jobs/{{ job.id }}/{{ (job.title ~ ' ' ~ job.company)|slug }}">{{ job.title }}</a>
+    <div class="row-sub">{{ job.company or 'Company not named' }} · {{ job.location or ('Remote' if job.remote else 'Location not stated') }}{% if job.stipend_min %} · {{ job.stipend_min|inr }}{% if job.stipend_max and job.stipend_max != job.stipend_min %}–{{ job.stipend_max|inr }}{% endif %}/mo{% elif job.salary_range %} · {{ job.salary_range }}{% endif %}</div>
+    {% if extra %}<div class="why">{% for r in extra %}<span class="tag">{{ r }}</span>{% endfor %}</div>{% endif %}
+  </div>
+  {{ caller() if caller is defined else '' }}
+</li>
+{%- endmacro %}

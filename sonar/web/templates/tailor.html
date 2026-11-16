@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Tailor resume · {{ job.title }}{% endblock %}
+{% block main %}
+<div class="wrap" style="max-width:720px">
+  <h1>Resume for {{ job.title }}</h1>
+  <p class="lede">{{ job.company }}. Your resume bullets reordered and reworded for this post. Nothing added that isn't already in your resume.</p>
+  {% if tr %}
+    <div class="card">
+      <h2>{{ tr.headline }}</h2>
+      <ul>{% for b in tr.bullets %}<li style="margin-bottom:6px">{{ b }}</li>{% endfor %}</ul>
+    </div>
+    {% if tr.missing_skills %}<div class="card"><h2>The post also asks for</h2><div class="why">{% for s in tr.missing_skills %}<span class="tag">{{ s }}</span>{% endfor %}</div><p class="small muted">Worth mentioning in your email if you have them, or learning the basics before the interview.</p></div>{% endif %}
+  {% else %}
+    <div class="card"><p class="muted" style="margin:0">Resume tailoring needs the Claude API key configured on the server (ANTHROPIC_API_KEY).</p></div>
+  {% endif %}
+  <p><a class="btn" href="/jobs/{{ job.id }}">Back to the job</a></p>
+</div>
+{% endblock %}

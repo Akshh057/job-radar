@@ -1,0 +1,377 @@
+"""Database schema.
+
+Conventions:
+- Every table that records an outbound side effect (applications, referral asks,
+  outbox messages) carries a uniqueness constraint that makes a duplicate send
+  impossible, not just unlikely.
+- Status columns are plain text with the allowed values listed next to them; the
+  code paths that change them live in sonar/services.
+"""
+
+from datetime import datetime, timezone
+from typing import Any, Optional
+
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    Computed,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+)
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TSVECTOR
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from sonar.db import Base
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+TS = DateTime(timezone=True)
+
+
+# ---------------------------------------------------------------- people
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    email: Mapped[Optional[str]] = mapped_column(String(320), unique=True)
+    name: Mapped[str] = mapped_column(String(200), default="")
+    role: Mapped[str] = mapped_column(String(20), default="student")  # student | company | admin
+    google_sub: Mapped[Optional[str]] = mapped_column(String(64), unique=True)
+    alerts_paused: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
+
+    profile: Mapped[Optional["Profile"]] = relationship(back_populates="user", uselist=False)
+    channels: Mapped[list["ChannelLink"]] = relationship(back_populates="user")
+
+
+class Profile(Base):
+    """What a student wants and what they bring. Drives matching."""
+
+    __tablename__ = "profiles"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    college: Mapped[str] = mapped_column(String(200), default="")
+    degree: Mapped[str] = mapped_column(String(200), default="")
+    grad_year: Mapped[Optional[int]] = mapped_column(Integer)
+    roles: Mapped[list[str]] = mapped_column(ARRAY(String), default=list)        # role categories
+    cities: Mapped[list[str]] = mapped_column(ARRAY(String), default=list)
+    job_types: Mapped[list[str]] = mapped_column(ARRAY(String), default=list)    # internship | full_time
+    remote_ok: Mapped[bool] = mapped_column(Boolean, default=True)
+    min_stipend: Mapped[int] = mapped_column(Integer, default=0)                 # INR / month
+    skills: Mapped[list[str]] = mapped_column(ARRAY(String), default=list)
+    resume_path: Mapped[str] = mapped_column(String(500), default="")
+    resume_text: Mapped[str] = mapped_column(Text, default="")
+    resume_summary: Mapped[str] = mapped_column(Text, default="")
+    visible_to_companies: Mapped[bool] = mapped_column(Boolean, default=True)
+    # ask: every send needs a tap. auto: apply to matches >= auto_apply_min_score.
+    apply_mode: Mapped[str] = mapped_column(String(10), default="ask")
+    auto_apply_min_score: Mapped[int] = mapped_column(Integer, default=80)
+    updated_at: Mapped[datetime] = mapped_column(TS, default=utcnow, onupdate=utcnow)
+
+    user: Mapped[User] = relationship(back_populates="profile")
+
+
+class ChannelLink(Base):
+    """A chat a student talks to us through (Telegram chat id, WhatsApp number)."""
+
+    __tablename__ = "channel_links"
+    __table_args__ = (UniqueConstraint("channel", "external_id"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    channel: Mapped[str] = mapped_column(String(20))  # telegram | whatsapp
+    external_id: Mapped[str] = mapped_column(String(64))
+    display_name: Mapped[str] = mapped_column(String(200), default="")
+    last_inbound_at: Mapped[Optional[datetime]] = mapped_column(TS)
+    created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
+
+    user: Mapped[Optional[User]] = relationship(back_populates="channels")
+
+
+class OAuthToken(Base):
+    __tablename__ = "oauth_tokens"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    provider: Mapped[str] = mapped_column(String(20), primary_key=True)  # google
+    account_email: Mapped[str] = mapped_column(String(320), default="")
+    access_token_enc: Mapped[str] = mapped_column(Text, default="")
+    refresh_token_enc: Mapped[str] = mapped_column(Text, default="")
+    expires_at: Mapped[Optional[datetime]] = mapped_column(TS)
+    scopes: Mapped[str] = mapped_column(Text, default="")
+    updated_at: Mapped[datetime] = mapped_column(TS, default=utcnow, onupdate=utcnow)
+
+
+# ---------------------------------------------------------------- jobs
+
+class Job(Base):
+    __tablename__ = "jobs"
+    __table_args__ = (
+        Index("ix_jobs_posted", "posted_at"),
+        Index("ix_jobs_search", "search", postgresql_using="gin"),
+        Index("ix_jobs_cities", "cities", postgresql_using="gin"),
+    )
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    title: Mapped[str] = mapped_column(String(300))
+    company: Mapped[str] = mapped_column(String(200), default="")
+    location: Mapped[str] = mapped_column(String(200), default="")
+    market: Mapped[str] = mapped_column(String(20), default="india")  # india | global
+    cities: Mapped[list[str]] = mapped_column(ARRAY(String), default=list)
+    remote: Mapped[bool] = mapped_column(Boolean, default=False)
+    role_category: Mapped[str] = mapped_column(String(50), default="")
+    job_type: Mapped[str] = mapped_column(String(20), default="")  # internship | full_time | contract
+    level: Mapped[str] = mapped_column(String(20), default="")  # intern | fresher | experienced
+    min_years: Mapped[Optional[int]] = mapped_column(Integer)
+    skills: Mapped[list[str]] = mapped_column(ARRAY(String), default=list)
+    stipend_min: Mapped[Optional[int]] = mapped_column(Integer)  # INR / month
+    stipend_max: Mapped[Optional[int]] = mapped_column(Integer)
+    salary_range: Mapped[str] = mapped_column(String(100), default="")
+    poster_name: Mapped[str] = mapped_column(String(200), default="")
+    poster_title: Mapped[str] = mapped_column(String(300), default="")
+    poster_url: Mapped[str] = mapped_column(String(500), default="")
+    poster_type: Mapped[str] = mapped_column(String(20), default="company")
+    post_url: Mapped[str] = mapped_column(String(1000), unique=True)
+    raw_text: Mapped[str] = mapped_column(Text, default="")
+    summary: Mapped[str] = mapped_column(Text, default="")
+    apply_type: Mapped[str] = mapped_column(String(20), default="dm")  # email | link | dm
+    apply_contact: Mapped[str] = mapped_column(String(500), default="")
+    direct_email: Mapped[str] = mapped_column(String(320), default="")
+    tags: Mapped[list[str]] = mapped_column(ARRAY(String), default=list)
+    source: Mapped[str] = mapped_column(String(20), default="linkedin")  # linkedin | x | hn | partner
+    is_featured: Mapped[bool] = mapped_column(Boolean, default=False)
+    is_hidden: Mapped[bool] = mapped_column(Boolean, default=True)  # found in a post, not on a portal
+    ai_extracted: Mapped[bool] = mapped_column(Boolean, default=False)
+    posted_to_channel: Mapped[bool] = mapped_column(Boolean, default=False)
+    views_count: Mapped[int] = mapped_column(Integer, default=0)
+    posted_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
+    search: Mapped[Any] = mapped_column(
+        TSVECTOR,
+        Computed(
+            "to_tsvector('english', coalesce(title,'') || ' ' || coalesce(company,'') || ' ' || "
+            "coalesce(location,'') || ' ' || coalesce(summary,''))",
+            persisted=True,
+        ),
+    )
+
+
+class Match(Base):
+    __tablename__ = "matches"
+    __table_args__ = (UniqueConstraint("user_id", "job_id"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    job_id: Mapped[str] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"), index=True)
+    score: Mapped[int] = mapped_column(Integer)
+    reasons: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    status: Mapped[str] = mapped_column(String(20), default="new")  # new | notified | applied | referral | skipped
+    notified_at: Mapped[Optional[datetime]] = mapped_column(TS)
+    created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
+
+    job: Mapped[Job] = relationship()
+
+
+class Application(Base):
+    """One application per student per job. Sent from the student's own Gmail."""
+
+    __tablename__ = "applications"
+    __table_args__ = (UniqueConstraint("user_id", "job_id"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    job_id: Mapped[str] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"))
+    # draft | queued | sent | replied | interview | rejected | offer | failed | manual
+    status: Mapped[str] = mapped_column(String(20), default="draft")
+    to_email: Mapped[str] = mapped_column(String(320), default="")
+    subject: Mapped[str] = mapped_column(String(300), default="")
+    body: Mapped[str] = mapped_column(Text, default="")
+    gmail_message_id: Mapped[str] = mapped_column(String(100), default="")
+    gmail_thread_id: Mapped[str] = mapped_column(String(100), default="")
+    error: Mapped[str] = mapped_column(Text, default="")
+    sent_at: Mapped[Optional[datetime]] = mapped_column(TS)
+    followups_sent: Mapped[int] = mapped_column(Integer, default=0)
+    next_followup_at: Mapped[Optional[datetime]] = mapped_column(TS, index=True)
+    created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
+
+    job: Mapped[Job] = relationship()
+
+
+class Referrer(Base):
+    """Someone who publicly posted that they give referrals at a company."""
+
+    __tablename__ = "referrers"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    company_key: Mapped[str] = mapped_column(String(200), index=True)  # normalised company name
+    company: Mapped[str] = mapped_column(String(200), default="")
+    name: Mapped[str] = mapped_column(String(200), default="")
+    headline: Mapped[str] = mapped_column(String(300), default="")
+    profile_url: Mapped[str] = mapped_column(String(500), default="")
+    post_url: Mapped[str] = mapped_column(String(1000), unique=True)
+    email: Mapped[str] = mapped_column(String(320), default="")
+    found_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
+
+
+class ReferralRequest(Base):
+    __tablename__ = "referral_requests"
+    __table_args__ = (UniqueConstraint("user_id", "job_id", "referrer_id"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    job_id: Mapped[str] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"))
+    referrer_id: Mapped[int] = mapped_column(ForeignKey("referrers.id", ondelete="CASCADE"))
+    # draft | approved | sent | accepted | declined | manual (no email: student DMs on LinkedIn)
+    status: Mapped[str] = mapped_column(String(20), default="draft")
+    subject: Mapped[str] = mapped_column(String(300), default="")
+    message: Mapped[str] = mapped_column(Text, default="")
+    gmail_thread_id: Mapped[str] = mapped_column(String(100), default="")
+    sent_at: Mapped[Optional[datetime]] = mapped_column(TS)
+    created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
+
+    referrer: Mapped[Referrer] = relationship()
+    job: Mapped[Job] = relationship()
+
+
+# ---------------------------------------------------------------- companies
+
+class Company(Base):
+    __tablename__ = "companies"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    owner_user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(200))
+    website: Mapped[str] = mapped_column(String(300), default="")
+    about: Mapped[str] = mapped_column(Text, default="")
+    verified: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
+
+
+class Opening(Base):
+    __tablename__ = "openings"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    company_id: Mapped[int] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str] = mapped_column(String(300))
+    description: Mapped[str] = mapped_column(Text, default="")
+    role_category: Mapped[str] = mapped_column(String(50), default="")
+    job_type: Mapped[str] = mapped_column(String(20), default="internship")
+    cities: Mapped[list[str]] = mapped_column(ARRAY(String), default=list)
+    remote: Mapped[bool] = mapped_column(Boolean, default=False)
+    skills: Mapped[list[str]] = mapped_column(ARRAY(String), default=list)
+    stipend_min: Mapped[Optional[int]] = mapped_column(Integer)
+    stipend_max: Mapped[Optional[int]] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(20), default="open")  # open | closed
+    created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
+
+    company: Mapped[Company] = relationship()
+
+
+class InterviewInvite(Base):
+    """A company picked a student without the student applying."""
+
+    __tablename__ = "interview_invites"
+    __table_args__ = (UniqueConstraint("opening_id", "user_id"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    opening_id: Mapped[int] = mapped_column(ForeignKey("openings.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    status: Mapped[str] = mapped_column(String(20), default="sent")  # sent | booked | declined | cancelled
+    slots: Mapped[list[str]] = mapped_column(JSONB, default=list)  # ISO datetimes
+    booked_slot: Mapped[Optional[datetime]] = mapped_column(TS)
+    note: Mapped[str] = mapped_column(Text, default="")
+    meeting_link: Mapped[str] = mapped_column(String(500), default="")
+    created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
+
+    opening: Mapped[Opening] = relationship()
+    user: Mapped[User] = relationship()
+
+
+# ---------------------------------------------------------------- plumbing
+
+class OutboxMessage(Base):
+    """Every outbound message is written here first, inside the same transaction as
+    the state change that caused it, then delivered by a worker. The unique
+    idempotency_key means retries and double-taps can never send twice."""
+
+    __tablename__ = "outbox"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    idempotency_key: Mapped[str] = mapped_column(String(200), unique=True)
+    channel: Mapped[str] = mapped_column(String(20))  # telegram | whatsapp | email
+    user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    payload: Mapped[dict] = mapped_column(JSONB, default=dict)
+    status: Mapped[str] = mapped_column(String(20), default="pending")  # pending | sending | sent | dead
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    provider_ref: Mapped[str] = mapped_column(String(200), default="")
+    last_error: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
+    sent_at: Mapped[Optional[datetime]] = mapped_column(TS)
+
+
+class Task(Base):
+    """Postgres-backed job queue. Workers claim rows with FOR UPDATE SKIP LOCKED."""
+
+    __tablename__ = "tasks"
+    __table_args__ = (Index("ix_tasks_ready", "status", "run_at"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    kind: Mapped[str] = mapped_column(String(50))
+    payload: Mapped[dict] = mapped_column(JSONB, default=dict)
+    status: Mapped[str] = mapped_column(String(20), default="queued")  # queued | running | done | dead
+    run_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    max_attempts: Mapped[int] = mapped_column(Integer, default=5)
+    locked_at: Mapped[Optional[datetime]] = mapped_column(TS)
+    last_error: Mapped[str] = mapped_column(Text, default="")
+    # Only one queued/running task per dedupe key (partial unique index in migration).
+    dedupe_key: Mapped[Optional[str]] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
+    finished_at: Mapped[Optional[datetime]] = mapped_column(TS)
+
+
+Index(
+    "uq_tasks_dedupe_active",
+    Task.dedupe_key,
+    unique=True,
+    postgresql_where=(Task.status.in_(["queued", "running"])) & (Task.dedupe_key.isnot(None)),
+)
+
+
+class AlertSubscription(Base):
+    """Email-only alert sign-ups from the public board (kept from v1)."""
+
+    __tablename__ = "alert_subscriptions"
+    __table_args__ = (UniqueConstraint("email", "keywords"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    email: Mapped[str] = mapped_column(String(320))
+    telegram_handle: Mapped[str] = mapped_column(String(100), default="")
+    keywords: Mapped[str] = mapped_column(String(300), default="")
+    city: Mapped[str] = mapped_column(String(100), default="")
+    market: Mapped[str] = mapped_column(String(20), default="india")
+    created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
+
+
+class FeaturedSubmission(Base):
+    __tablename__ = "featured_submissions"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    company: Mapped[str] = mapped_column(String(200))
+    title: Mapped[str] = mapped_column(String(300))
+    location: Mapped[str] = mapped_column(String(200), default="")
+    apply_url: Mapped[str] = mapped_column(String(500))
+    description: Mapped[str] = mapped_column(Text)
+    contact_email: Mapped[str] = mapped_column(String(320))
+    tags: Mapped[list[str]] = mapped_column(ARRAY(String), default=list)
+    status: Mapped[str] = mapped_column(String(30), default="pending_payment")
+    created_at: Mapped[datetime] = mapped_column(TS, server_default=func.now())

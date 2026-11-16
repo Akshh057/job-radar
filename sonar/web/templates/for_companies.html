@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Hire interns and freshers directly · {{ settings().app_name }}{% endblock %}
+{% block main %}
+<div class="wrap" style="max-width:820px">
+  <h1>Pick students. Skip the 900 applications.</h1>
+  <p class="lede">Post an opening and we show you the students whose resume and preferences fit it, ranked, with the reasons. Invite the ones you like with up to three slots; they book from WhatsApp or Telegram.</p>
+  <div class="grid-2">
+    <div class="card"><h2>What you see</h2><p class="muted">First name, college, graduation year, skills and a three-line summary of the resume. Email and resume unlock when a student books a slot.</p></div>
+    <div class="card"><h2>What students see</h2><p class="muted">"{Your company} picked you for an interview. You never applied." With your slots as buttons. Booked interviews show up on your dashboard.</p></div>
+  </div>
+  <p style="margin-top:20px"><a class="btn btn-primary btn-lg" href="/login?role=company&next=/company">Start hiring</a></p>
+</div>
+{% endblock %}

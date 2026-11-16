@@ -1,0 +1,430 @@
+"""What the product *does* for a student: alert, apply, refer, follow up, book interviews.
+
+Called from chat button taps, the web dashboard, and queue handlers, so every function
+takes a Session and leaves commit to the caller (except the Gmail send paths, which
+need a committed "sending" marker before talking to Google; see send_application).
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+from datetime import datetime, timedelta, timezone
+from typing import Optional
+
+from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert
+
+from sonar import ai
+from sonar.db import session_scope
+from sonar.models import (
+    Application, InterviewInvite, Job, Match, Opening, Profile, ReferralRequest, Referrer, User,
+)
+from sonar.queue import PermanentError, enqueue
+from sonar.services import gmail
+from sonar.services.outbox import notify
+from sonar.settings import get_settings
+
+log = logging.getLogger("sonar.actions")
+
+
+def now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _student(s, user_id: int) -> dict:
+    u = s.get(User, user_id)
+    p = s.get(Profile, user_id)
+    return {
+        "name": u.name if u else "",
+        "email": u.email if u else "",
+        "resume_text": p.resume_text if p else "",
+        "resume_path": p.resume_path if p else "",
+        "skills": p.skills if p else [],
+    }
+
+
+def _job(job: Job) -> dict:
+    return {c: getattr(job, c) for c in (
+        "id", "title", "company", "raw_text", "poster_name", "post_url", "direct_email", "apply_contact")}
+
+
+def _dash(path: str = "") -> str:
+    return f"{get_settings().base_url}/app{path}"
+
+
+def _age(job: Job) -> str:
+    mins = int((now() - job.posted_at).total_seconds() // 60)
+    if mins < 60:
+        return f"{mins} min old"
+    if mins < 1440:
+        return f"{mins // 60}h old"
+    return f"{mins // 1440}d old"
+
+
+# ---------------------------------------------------------------- alerts
+
+def notify_matches(s, user_id: int, max_items: int = 3) -> int:
+    user = s.get(User, user_id)
+    if not user or user.alerts_paused:
+        return 0
+    rows = s.scalars(
+        select(Match).where(Match.user_id == user_id, Match.status == "new")
+        .order_by(Match.score.desc(), Match.created_at.desc()).with_for_update(skip_locked=True)
+    ).all()
+    if not rows:
+        return 0
+    for m in rows[:max_items]:
+        job = m.job
+        where = "not on any job portal" if job.is_hidden else job.source
+        text = (
+            f"{job.company or 'A company'} is hiring: {job.title}\n"
+            f"{job.location or 'Location not stated'} · {_age(job)} · {where}\n"
+            + (f"Why you: {', '.join(m.reasons)}\n" if m.reasons else "")
+            + f"\n{job.summary[:300]}"
+        )
+        buttons = [
+            {"label": "Apply for me", "data": f"a:{job.id}"},
+            {"label": "Get a referral", "data": f"r:{job.id}"},
+            {"label": "Skip", "data": f"s:{job.id}"},
+        ]
+        notify(s, user_id, f"match:{m.id}", text, buttons, links=[{"label": "Open post", "url": job.post_url}],
+               template_params=[f"{job.title} at {job.company or 'a company'} ({_age(job)})"])
+        m.status = "notified"
+        m.notified_at = now()
+    if len(rows) > max_items:
+        notify(s, user_id, f"more:{user_id}:{rows[max_items].id}",
+               f"+{len(rows) - max_items} more matches waiting.", links=[{"label": "See all", "url": _dash()}])
+        for m in rows[max_items:]:
+            m.status = "notified"
+            m.notified_at = now()
+    return min(len(rows), max_items)
+
+
+# ---------------------------------------------------------------- applications
+
+def prepare_application(s, user_id: int, job_id: str) -> Application:
+    """Create (or return) the application draft for this job."""
+    existing = s.scalars(select(Application).where(
+        Application.user_id == user_id, Application.job_id == job_id)).first()
+    if existing:
+        return existing
+    job = s.get(Job, job_id)
+    if not job:
+        raise PermanentError("job not found")
+    student = _student(s, user_id)
+    app = Application(user_id=user_id, job_id=job_id)
+    if job.direct_email:
+        email = ai.write_application(student, _job(job))
+        app.to_email = job.direct_email
+        app.subject = email.subject[:300]
+        app.body = email.body
+        app.status = "draft"
+    else:
+        # No email in the post: the student applies by DM or link; we track it.
+        app.status = "manual"
+    s.add(app)
+    s.flush()
+    m = s.scalars(select(Match).where(Match.user_id == user_id, Match.job_id == job_id)).first()
+    if m:
+        m.status = "applied"
+    return app
+
+
+def approve_application(s, app_id: int, user_id: int) -> Application:
+    app = s.scalars(select(Application).where(
+        Application.id == app_id, Application.user_id == user_id).with_for_update()).first()
+    if not app:
+        raise PermanentError("application not found")
+    if app.status == "draft":
+        app.status = "queued"
+        enqueue(s, "send_application", {"application_id": app.id}, dedupe_key=f"send_app:{app.id}", max_attempts=4)
+    return app
+
+
+def sent_today(s, user_id: int) -> int:
+    since = now().replace(hour=0, minute=0, second=0, microsecond=0)
+    return s.scalar(select(func.count()).select_from(Application).where(
+        Application.user_id == user_id, Application.sent_at >= since)) or 0
+
+
+def send_application(app_id: int) -> None:
+    """At-most-once Gmail send.
+    Phase 1 commits status='sending'. Phase 2 calls Gmail. Phase 3 records the result.
+    A retry that finds 'sending' means a worker died between 1 and 3: we cannot know
+    whether Gmail sent it, so we stop and ask the student instead of risking a double send."""
+    with session_scope() as s:
+        app = s.scalars(select(Application).where(Application.id == app_id).with_for_update()).first()
+        if not app:
+            return
+        if app.status == "sending":
+            app.status = "failed"
+            app.error = "Interrupted while sending. Check your Gmail Sent folder before retrying."
+            notify(s, app.user_id, f"app_interrupted:{app.id}",
+                   f"Your application for {app.job.title} may not have gone out. Check your Sent folder.",
+                   links=[{"label": "Open dashboard", "url": _dash("/applications")}])
+            return
+        if app.status != "queued":
+            return
+        if not gmail.gmail_connected(s, app.user_id):
+            app.status = "draft"
+            notify(s, app.user_id, f"connect_gmail:{app.id}",
+                   "Connect your Gmail once so I can send applications from your own address.",
+                   links=[{"label": "Connect Gmail", "url": f"{get_settings().base_url}/auth/gmail"}])
+            return
+        if sent_today(s, app.user_id) >= get_settings().max_auto_applies_per_day:
+            tomorrow = (now() + timedelta(days=1)).replace(hour=3, minute=30, second=0, microsecond=0)
+            app.status = "queued"
+            enqueue(s, "send_application", {"application_id": app.id}, run_at=tomorrow,
+                    dedupe_key=f"send_app_later:{app.id}")
+            return
+        app.status = "sending"
+        user_id, to, subject, body = app.user_id, app.to_email, app.subject, app.body
+        p = s.get(Profile, user_id)
+        user = s.get(User, user_id)
+        resume, resume_name = (p.resume_path if p else ""), f"{(user.name or 'Resume').replace(' ', '_')}_Resume.pdf"
+
+    try:
+        with session_scope() as s:
+            sent = gmail.send(s, user_id, to, subject, body, resume, resume_name)
+    except PermanentError as e:
+        with session_scope() as s:
+            app = s.get(Application, app_id)
+            app.status = "failed"
+            app.error = str(e)
+            notify(s, user_id, f"app_failed:{app_id}", f"Couldn't send your application: {e}.",
+                   links=[{"label": "Fix it", "url": _dash("/applications")}])
+        return
+    except Exception as e:
+        with session_scope() as s:
+            app = s.get(Application, app_id)
+            # Gmail answered with an error, so nothing was sent: safe to retry.
+            app.status = "queued"
+            app.error = str(e)[:1000]
+        raise
+
+    with session_scope() as s:
+        app = s.get(Application, app_id)
+        app.status = "sent"
+        app.sent_at = now()
+        app.gmail_message_id = sent.message_id
+        app.gmail_thread_id = sent.thread_id
+        app.error = ""
+        app.next_followup_at = now() + timedelta(days=get_settings().followup_after_days)
+        notify(s, user_id, f"app_sent:{app_id}",
+               f"Done. Applied to {app.job.title} at {app.job.company} from your Gmail ({to}).")
+
+
+def apply_now(s, user_id: int, job_id: str, approved: bool) -> tuple[Application, str]:
+    """Shared by chat + web. Returns the application and a message for the student."""
+    app = prepare_application(s, user_id, job_id)
+    job = app.job or s.get(Job, job_id)
+    if app.status == "manual":
+        how = job.apply_contact or job.post_url
+        return app, (f"This post has no email to apply to. Apply here: {how}\n"
+                     "I've added it to your tracker. Want a referral too?")
+    if app.status in ("sent", "sending", "queued"):
+        return app, f"Already {app.status} for {job.title}."
+    if approved:
+        approve_application(s, app.id, user_id)
+        return app, f"Sending your application for {job.title} to {app.to_email}…"
+    return app, f"Here's what I'll send to {app.to_email}:\n\nSubject: {app.subject}\n\n{app.body}"
+
+
+# ---------------------------------------------------------------- follow-ups
+
+def process_followups(limit: int = 200) -> int:
+    with session_scope() as s:
+        ids = s.scalars(select(Application.id).where(
+            Application.status == "sent", Application.next_followup_at <= now()).limit(limit)).all()
+    for app_id in ids:
+        with session_scope() as s:
+            enqueue(s, "followup", {"application_id": app_id}, dedupe_key=f"followup:{app_id}")
+    return len(ids)
+
+
+def followup(app_id: int) -> None:
+    with session_scope() as s:
+        app = s.scalars(select(Application).where(Application.id == app_id).with_for_update()).first()
+        if not app or app.status != "sent" or not app.next_followup_at or app.next_followup_at > now():
+            return
+        replied, first_msg_id = gmail.thread_status(s, app.user_id, app.gmail_thread_id)
+        if replied:
+            app.status = "replied"
+            app.next_followup_at = None
+            notify(s, app.user_id, f"replied:{app.id}",
+                   f"{app.job.company or 'They'} replied to your application for {app.job.title}. Check your Gmail!")
+            return
+        if app.followups_sent >= 2:
+            app.next_followup_at = None
+            return
+        body = ai.write_followup(_student(s, app.user_id), _job(app.job), app.body, app.followups_sent + 1)
+        # Mark before sending: a crash here skips one follow-up rather than sending two.
+        app.followups_sent += 1
+        app.next_followup_at = now() + timedelta(days=get_settings().followup_after_days)
+        user_id, to, subject, thread = app.user_id, app.to_email, app.subject, app.gmail_thread_id
+    with session_scope() as s:
+        gmail.send(s, user_id, to, f"Re: {subject}", body, thread_id=thread, in_reply_to=first_msg_id)
+
+
+# ---------------------------------------------------------------- referrals
+
+EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
+
+
+def save_referrers_from_posts(s, company: str, posts: list[dict]) -> int:
+    key = ai.normalise_company(company)
+    n = 0
+    for p in posts:
+        blob = f"{p.get('poster_headline', '')} {p.get('raw_text', '')}".lower()
+        if key and key not in re.sub(r"[^a-z0-9]+", "", blob):
+            continue
+        if not any(w in blob for w in ("refer", "referral")):
+            continue
+        emails = [e for e in EMAIL_RE.findall(p.get("raw_text", "")) if not e.endswith((".png", ".jpg"))]
+        res = s.execute(insert(Referrer).values(
+            company_key=key, company=company, name=p.get("poster_name", "")[:200],
+            headline=p.get("poster_headline", "")[:300], profile_url=p.get("poster_url", "")[:500],
+            post_url=p["post_url"], email=(emails[0] if emails else ""),
+        ).on_conflict_do_nothing())
+        n += res.rowcount or 0
+    return n
+
+
+def request_referral(s, user_id: int, job_id: str) -> str:
+    job = s.get(Job, job_id)
+    if not job or not job.company:
+        return "I can't tell which company this is, so I can't find a referrer."
+    existing = s.scalars(select(ReferralRequest).where(
+        ReferralRequest.user_id == user_id, ReferralRequest.job_id == job_id)).first()
+    if existing:
+        return f"Referral ask for {job.company} is already {existing.status}."
+    refs = s.scalars(select(Referrer).where(Referrer.company_key == ai.normalise_company(job.company))
+                     .order_by((Referrer.email != "").desc(), Referrer.found_at.desc()).limit(3)).all()
+    if not refs:
+        enqueue(s, "find_referrers", {"company": job.company, "user_id": user_id, "job_id": job_id},
+                dedupe_key=f"find_referrers:{ai.normalise_company(job.company)}:{user_id}")
+        return f"Looking for people at {job.company} who've posted that they give referrals. I'll message you."
+    ref = refs[0]
+    email = ai.write_referral_ask(_student(s, user_id), _job(job),
+                                  {"name": ref.name, "headline": ref.headline, "post_url": ref.post_url})
+    req = ReferralRequest(user_id=user_id, job_id=job_id, referrer_id=ref.id, subject=email.subject[:300],
+                          message=email.body, status="draft" if ref.email else "manual")
+    s.add(req)
+    s.flush()
+    m = s.scalars(select(Match).where(Match.user_id == user_id, Match.job_id == job_id)).first()
+    if m and m.status != "applied":
+        m.status = "referral"
+    who = f"{ref.name} ({ref.headline[:80]})"
+    if ref.email:
+        notify(s, user_id, f"ref_draft:{req.id}",
+               f"Found {who}, who posted they refer at {job.company}.\n\nI'll send this from your Gmail:\n\n{email.body}",
+               buttons=[{"label": "Send it", "data": f"sr:{req.id}"}, {"label": "Not now", "data": f"xr:{req.id}"}],
+               links=[{"label": "Their post", "url": ref.post_url}])
+        return f"Found {who}. Check the draft I sent you."
+    notify(s, user_id, f"ref_manual:{req.id}",
+           f"Found {who}, who posted they refer at {job.company}. They didn't share an email, so send "
+           f"this as a LinkedIn message:\n\n{email.body}",
+           links=[{"label": "Open their post", "url": ref.post_url}])
+    return f"Found {who}. I sent you a message to paste on LinkedIn."
+
+
+def approve_referral(s, req_id: int, user_id: int) -> str:
+    req = s.scalars(select(ReferralRequest).where(
+        ReferralRequest.id == req_id, ReferralRequest.user_id == user_id).with_for_update()).first()
+    if not req or req.status != "draft":
+        return "That referral ask was already handled."
+    req.status = "approved"
+    enqueue(s, "send_referral", {"request_id": req.id}, dedupe_key=f"send_ref:{req.id}", max_attempts=4)
+    return f"Sending your referral ask to {req.referrer.name}…"
+
+
+def send_referral(req_id: int) -> None:
+    with session_scope() as s:
+        req = s.scalars(select(ReferralRequest).where(ReferralRequest.id == req_id).with_for_update()).first()
+        if not req or req.status != "approved":
+            if req and req.status == "sending":
+                req.status = "draft"  # interrupted: let the student re-approve after checking Sent
+            return
+        if not gmail.gmail_connected(s, req.user_id):
+            req.status = "draft"
+            notify(s, req.user_id, f"connect_gmail_ref:{req.id}", "Connect Gmail first, then tap Send again.",
+                   links=[{"label": "Connect Gmail", "url": f"{get_settings().base_url}/auth/gmail"}])
+            return
+        req.status = "sending"
+        user_id, to, subject, body = req.user_id, req.referrer.email, req.subject, req.message
+        p = s.get(Profile, user_id)
+        resume = p.resume_path if p else ""
+    try:
+        with session_scope() as s:
+            sent = gmail.send(s, user_id, to, subject, body, resume, "Resume.pdf")
+    except Exception:
+        with session_scope() as s:
+            s.get(ReferralRequest, req_id).status = "approved"
+        raise
+    with session_scope() as s:
+        req = s.get(ReferralRequest, req_id)
+        req.status = "sent"
+        req.sent_at = now()
+        req.gmail_thread_id = sent.thread_id
+        notify(s, user_id, f"ref_sent:{req_id}",
+               f"Sent. {req.referrer.name} at {req.job.company} has your referral ask.")
+
+
+# ---------------------------------------------------------------- exclusive interviews
+
+def invite(s, opening: Opening, user_id: int, slots: list[datetime], note: str = "", link: str = "") -> InterviewInvite:
+    inv = s.scalars(select(InterviewInvite).where(
+        InterviewInvite.opening_id == opening.id, InterviewInvite.user_id == user_id)).first()
+    if inv:
+        return inv
+    inv = InterviewInvite(opening_id=opening.id, user_id=user_id, slots=[d.isoformat() for d in slots],
+                          note=note, meeting_link=link)
+    s.add(inv)
+    s.flush()
+    labels = [d.astimezone(timezone(timedelta(hours=5, minutes=30))).strftime("%a %d %b, %I:%M %p") for d in slots]
+    notify(
+        s, user_id, f"invite:{inv.id}",
+        f"{opening.company.name} picked you for an interview: {opening.title}.\nYou never applied.\n"
+        + (f"\n{note}\n" if note else "") + "\nPick a slot (IST):",
+        buttons=[{"label": l, "data": f"b:{inv.id}:{i}"} for i, l in enumerate(labels)][:3],
+        links=[{"label": "See all slots", "url": _dash(f"/interviews/{inv.id}")}],
+        template_params=[f"{opening.company.name} wants to interview you for {opening.title}"],
+    )
+    return inv
+
+
+def book_slot(s, invite_id: int, user_id: int, idx: int) -> str:
+    inv = s.scalars(select(InterviewInvite).where(
+        InterviewInvite.id == invite_id, InterviewInvite.user_id == user_id).with_for_update()).first()
+    if not inv:
+        return "Invite not found."
+    if inv.status == "booked":
+        return "You already booked this interview."
+    if inv.status != "sent" or not (0 <= idx < len(inv.slots)):
+        return "That slot isn't available."
+    inv.status = "booked"
+    inv.booked_slot = datetime.fromisoformat(inv.slots[idx])
+    when = inv.booked_slot.astimezone(timezone(timedelta(hours=5, minutes=30))).strftime("%A %d %B, %I:%M %p IST")
+    msg = f"Booked: {inv.opening.title} at {inv.opening.company.name}, {when}."
+    if inv.meeting_link:
+        msg += f"\nJoin: {inv.meeting_link}"
+    return msg
+
+
+def candidates_for_opening(s, opening: Opening, limit: int = 50) -> list[tuple[Profile, int, list[str]]]:
+    """Students who fit an opening, best first. Reuses the job scorer."""
+    from sonar.matching import score
+
+    pseudo = Job(
+        id="opening", title=opening.title, role_category=opening.role_category, job_type=opening.job_type,
+        cities=opening.cities or [], remote=opening.remote, skills=opening.skills or [], level="fresher",
+        stipend_min=opening.stipend_min, stipend_max=opening.stipend_max, posted_at=now(),
+    )
+    out = []
+    for p in s.scalars(select(Profile).where(Profile.visible_to_companies.is_(True), Profile.resume_text != "")):
+        fit = score(pseudo, p)
+        if not fit.blocked and fit.score >= 40:
+            out.append((p, fit.score, fit.reasons))
+    out.sort(key=lambda t: -t[1])
+    return out[:limit]

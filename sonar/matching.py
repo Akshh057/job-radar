@@ -1,0 +1,150 @@
+"""Score how well a job fits a student. Pure function + two SQL entry points.
+
+The score is deliberately explainable: each point comes with a reason the student
+sees ("Bengaluru", "internship", "uses python, sql"). No model call per pair, so
+matching a new job against every student is a single query plus arithmetic.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
+from typing import Optional
+
+from sqlalchemy import or_, select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session
+
+from sonar.models import Job, Match, Profile, User
+from sonar.queue import enqueue
+
+MATCH_THRESHOLD = 50
+NOTIFY_BATCH_DELAY = timedelta(seconds=60)  # gather jobs found close together into one message
+
+
+@dataclass
+class Fit:
+    score: int
+    reasons: list[str] = field(default_factory=list)
+    blocked: Optional[str] = None
+
+
+def score(job: Job, p: Profile) -> Fit:
+    reasons: list[str] = []
+    pts = 0
+
+    # Hard blockers first.
+    if job.min_years is not None and job.min_years >= 2:
+        return Fit(0, blocked=f"needs {job.min_years}+ years")
+    if job.level == "experienced":
+        return Fit(0, blocked="experienced hires only")
+    if p.min_stipend and job.stipend_max and job.stipend_max < p.min_stipend:
+        return Fit(0, blocked="pays below your minimum")
+    if p.job_types and job.job_type and job.job_type not in p.job_types:
+        return Fit(0, blocked=f"{job.job_type.replace('_', ' ')} only")
+
+    if p.roles:
+        if job.role_category in p.roles:
+            pts += 35
+            reasons.append(job.role_category)
+    else:
+        pts += 15
+
+    job_cities = set(job.cities or [])
+    if job_cities and p.cities and job_cities & set(p.cities):
+        pts += 20
+        reasons.append(", ".join(sorted(job_cities & set(p.cities))))
+    elif job.remote and p.remote_ok:
+        pts += 20
+        reasons.append("remote")
+    elif not job_cities and not job.remote:
+        pts += 8  # location unknown: don't punish
+    elif p.cities:
+        return Fit(0, blocked="not in your cities")
+
+    if job.job_type and job.job_type in (p.job_types or []):
+        pts += 15
+        reasons.append(job.job_type.replace("_", " "))
+    elif not job.job_type:
+        pts += 7
+
+    if job.level in ("intern", "fresher"):
+        pts += 10
+        reasons.append("open to freshers" if job.level == "fresher" else "intern role")
+
+    overlap = sorted(set(s.lower() for s in job.skills or []) & set(s.lower() for s in p.skills or []))
+    if overlap:
+        pts += min(20, 5 * len(overlap))
+        reasons.append("you know " + ", ".join(overlap[:3]))
+
+    if job.stipend_min and p.min_stipend and job.stipend_min >= p.min_stipend:
+        reasons.append(f"₹{job.stipend_min:,}+/month")
+
+    return Fit(min(pts, 100), reasons)
+
+
+def _active_profiles_for(s: Session, job: Job):
+    q = (
+        select(Profile)
+        .join(User, User.id == Profile.user_id)
+        .where(User.alerts_paused.is_(False), Profile.resume_text != "")
+    )
+    conds = [Profile.roles == []]
+    if job.role_category:
+        conds.append(Profile.roles.contains([job.role_category]))
+    if job.skills:
+        conds.append(Profile.skills.overlap(job.skills))
+    return s.scalars(q.where(or_(*conds)))
+
+
+def _record(s: Session, user_id: int, job: Job, fit: Fit) -> bool:
+    res = s.execute(
+        insert(Match)
+        .values(user_id=user_id, job_id=job.id, score=fit.score, reasons=fit.reasons, status="new")
+        .on_conflict_do_nothing()
+    )
+    return bool(res.rowcount)
+
+
+def match_job(s: Session, job_id: str) -> int:
+    """New job → every student it fits. Returns number of new matches."""
+    job = s.get(Job, job_id)
+    if not job:
+        return 0
+    n = 0
+    for p in _active_profiles_for(s, job):
+        fit = score(job, p)
+        if fit.blocked or fit.score < MATCH_THRESHOLD:
+            continue
+        if _record(s, p.user_id, job, fit):
+            n += 1
+            _after_match(s, p, job, fit)
+    return n
+
+
+def match_user(s: Session, user_id: int, since_days: float = 2.0) -> int:
+    """New or edited profile → recent jobs that fit."""
+    p = s.get(Profile, user_id)
+    if not p or not p.resume_text:
+        return 0
+    since = datetime.now(timezone.utc) - timedelta(days=since_days)
+    n = 0
+    for job in s.scalars(select(Job).where(Job.posted_at >= since).order_by(Job.posted_at.desc()).limit(500)):
+        fit = score(job, p)
+        if fit.blocked or fit.score < MATCH_THRESHOLD:
+            continue
+        if _record(s, user_id, job, fit):
+            n += 1
+            _after_match(s, p, job, fit)
+    return n
+
+
+def _after_match(s: Session, p: Profile, job: Job, fit: Fit) -> None:
+    enqueue(
+        s, "notify_matches", {"user_id": p.user_id},
+        run_at=datetime.now(timezone.utc) + NOTIFY_BATCH_DELAY,
+        dedupe_key=f"notify_matches:{p.user_id}",
+    )
+    if p.apply_mode == "auto" and fit.score >= p.auto_apply_min_score and job.direct_email:
+        enqueue(s, "auto_apply", {"user_id": p.user_id, "job_id": job.id},
+                dedupe_key=f"auto_apply:{p.user_id}:{job.id}")

@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}{{ c.name }} · {{ settings().app_name }}{% endblock %}
+{% block main %}
+<div class="wrap">
+  <div style="display:flex;justify-content:space-between;align-items:end;gap:12px;flex-wrap:wrap;margin-bottom:16px">
+    <div><h1>{{ c.name }}</h1><p class="lede" style="margin:0">Post an opening, then invite the students who fit.</p></div>
+    <a class="btn btn-primary" href="/company/openings/new">New opening</a>
+  </div>
+  <div class="stats">
+    <div class="stat"><b>{{ openings|length }}</b><span>openings</span></div>
+    <div class="stat"><b>{{ invites|length }}</b><span>invites sent</span></div>
+    <div class="stat"><b>{{ invites|selectattr('status', 'equalto', 'booked')|list|length }}</b><span>booked</span></div>
+  </div>
+  <div class="grid-2">
+    <div>
+      <h2>Openings</h2>
+      {% if openings %}<ul class="feed">{% for o in openings %}
+        <li class="row"><div class="row-main"><a class="row-title" href="/company/openings/{{ o.id }}">{{ o.title }}</a><div class="row-sub">{{ o.job_type.replace('_',' ') }} · {{ o.cities|join(', ') or ('Remote' if o.remote else 'Any city') }}</div></div><a class="btn" href="/company/openings/{{ o.id }}">Candidates</a></li>
+      {% endfor %}</ul>{% else %}<div class="card"><p class="muted" style="margin:0">No openings yet.</p></div>{% endif %}
+    </div>
+    <div>
+      <h2>Interviews</h2>
+      {% if invites %}<div class="table-wrap"><table class="table"><thead><tr><th>Student</th><th>Opening</th><th>Status</th></tr></thead><tbody>
+        {% for i in invites %}<tr>
+          <td>{% if i.status == 'booked' %}<strong>{{ i.user.name }}</strong><br><span class="small">{{ i.user.email }}</span><br><a class="small" href="/company/invites/{{ i.id }}/resume">Resume</a>{% else %}{{ (i.user.name or 'Student').split(' ')[0] }}{% endif %}</td>
+          <td>{{ i.opening.title }}</td>
+          <td><span class="status {{ i.status }}">{{ i.status }}</span>{% if i.booked_slot %}<br><span class="small" data-utc="{{ i.booked_slot.isoformat() }}"></span>{% endif %}</td>
+        </tr>{% endfor %}
+      </tbody></table></div>{% else %}<div class="card"><p class="muted" style="margin:0">No invites yet.</p></div>{% endif %}
+    </div>
+  </div>
+</div>
+<script>document.querySelectorAll("[data-utc]").forEach(el => el.textContent = new Date(el.dataset.utc).toLocaleString("en-IN", {weekday:"short", day:"numeric", month:"short", hour:"numeric", minute:"2-digit"}));</script>
+{% endblock %}

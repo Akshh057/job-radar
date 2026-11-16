@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}{{ app.job.title }} · Application{% endblock %}
+{% block main %}
+<div class="wrap split">
+  <div>
+    <p class="small"><a href="/app/applications">← Applications</a></p>
+    <h1>{{ app.job.title }}</h1>
+    <p class="lede">{{ app.job.company }} · <span class="status {{ app.status }}">{{ app.status }}</span></p>
+    {% if app.status == 'manual' %}
+      <div class="card">
+        <h2>Apply through the post</h2>
+        <p>This post didn't share an email, so it can't be sent from Gmail. Apply the way the poster asked:</p>
+        <p><strong>{{ app.job.apply_contact or 'Message the poster' }}</strong></p>
+        <a class="btn btn-primary" href="{{ app.job.post_url }}" target="_blank" rel="noopener">Open the post</a>
+        <form class="inline" method="post" action="/app/jobs/{{ app.job.id }}/referral"><button class="btn" type="submit">Get a referral instead</button></form>
+        <p class="small muted" style="margin-top:12px">Once you've applied, mark it as Sent in your tracker so we can count it.</p>
+      </div>
+    {% elif app.status in ('draft', 'failed') %}
+      {% if not gmail_ok %}<div class="notice"><span>Connect Gmail to send this from your own address.</span><a class="btn btn-primary" href="/auth/gmail">Connect Gmail</a></div>{% endif %}
+      <form method="post" action="/app/applications/{{ app.id }}/edit" class="card">
+        <p class="small muted">To: <strong>{{ app.to_email }}</strong> · your resume is attached</p>
+        <div class="field"><label for="subject">Subject</label><input id="subject" name="subject" type="text" value="{{ app.subject }}" required></div>
+        <div class="field"><label for="body">Email</label><textarea id="body" name="body" required>{{ app.body }}</textarea></div>
+        <button class="btn btn-primary" name="action" value="send" type="submit" {% if not gmail_ok %}disabled{% endif %}>Send from my Gmail</button>
+        <button class="btn" name="action" value="save" type="submit">Save draft</button>
+        <a class="btn btn-ghost" href="/app/jobs/{{ app.job.id }}/tailor">Tailor my resume</a>
+      </form>
+    {% else %}
+      <div class="card">
+        <p class="small muted">To {{ app.to_email }}{% if app.sent_at %} · sent {{ app.sent_at.strftime('%d %b %Y, %H:%M UTC') }}{% endif %}</p>
+        <h3>{{ app.subject }}</h3>
+        <div class="post-text">{{ app.body }}</div>
+      </div>
+    {% endif %}
+  </div>
+  <aside class="card">
+    <h2>The post</h2>
+    <p class="small muted">{{ app.job.poster_name }} · {{ app.job.posted_at|age }} ago</p>
+    <p class="small">{{ app.job.summary }}</p>
+    <a class="btn" href="{{ app.job.post_url }}" target="_blank" rel="noopener">Open original</a>
+  </aside>
+</div>
+{% endblock %}

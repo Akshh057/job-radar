@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ settings().app_name }}: hidden jobs and internships, minutes after they're posted{% endblock %}</title>
+  <meta name="description" content="{% block description %}{{ settings().app_name }} finds jobs and internships in LinkedIn and X hiring posts minutes after they go up, applies from your own Gmail, and gets you referrals.{% endblock %}">
+  {% block canonical %}{% endblock %}
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/site.css">
+  {% block head %}{% endblock %}
+</head>
+<body>
+<header class="bar">
+  <div class="wrap">
+    <a class="brand" href="/"><span class="brand-dot" aria-hidden="true"></span>{{ settings().app_name }}</a>
+    <nav class="nav" aria-label="Main">
+      {% if user and user.role == 'company' %}
+        <a href="/company">Openings</a>
+        <a href="/company/setup">Company</a>
+      {% elif user %}
+        <a href="/app">Matches{% if nav_counts and (nav_counts.get('new',0) + nav_counts.get('notified',0)) %}<span class="count">{{ nav_counts.get('new',0) + nav_counts.get('notified',0) }}</span>{% endif %}</a>
+        <a href="/app/applications">Applications</a>
+        <a href="/app/referrals">Referrals</a>
+        <a href="/app/settings">Settings</a>
+      {% else %}
+        <a href="/jobs">Browse jobs</a>
+        <a href="/for-companies">For companies</a>
+      {% endif %}
+      {% if user %}
+        <form class="inline" method="post" action="/logout"><button type="submit">Sign out</button></form>
+      {% else %}
+        <a class="btn btn-primary" href="/login">Get started</a>
+      {% endif %}
+    </nav>
+  </div>
+</header>
+<main>
+  <div class="wrap">
+    {% if flash %}<div class="flash" role="status">{{ flash }}</div>{% endif %}
+  </div>
+  {% block main %}{% endblock %}
+</main>
+<footer>
+  <div class="wrap cols">
+    <div>
+      <strong>{{ settings().app_name }}</strong>
+      <p>Made for students and freshers in India.</p>
+    </div>
+    <div>
+      <a href="/hidden-jobs">Hidden jobs in India</a>
+      <a href="/fresher-jobs">Fresher jobs</a>
+      <a href="/off-campus-drives">Off-campus drives 2026</a>
+      <a href="/remote-internships">Remote internships</a>
+    </div>
+    <div>
+      <a href="/internships/bengaluru">Internships in Bengaluru</a>
+      <a href="/internships/delhi">Internships in Delhi</a>
+      <a href="/internships/mumbai">Internships in Mumbai</a>
+      <a href="/internships/hyderabad">Internships in Hyderabad</a>
+    </div>
+    <div>
+      <a href="/jobs">Browse all jobs</a>
+      <a href="/reports/fresher-hiring">Fresher hiring report</a>
+      <a href="/tools/stipend-calculator">Stipend calculator</a>
+      <a href="/for-companies">For companies</a>
+      <a href="/board">Live board</a>
+    </div>
+  </div>
+</footer>
+</body>
+</html>

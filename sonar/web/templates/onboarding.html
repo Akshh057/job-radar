@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Your profile · {{ settings().app_name }}{% endblock %}
+{% block main %}
+<div class="wrap" style="max-width:720px">
+  <h1>{% if p.resume_text %}Your profile{% else %}Set up in a minute{% endif %}</h1>
+  <p class="lede">We match every new hiring post against this. Leave things blank to see more.</p>
+  <form method="post" action="/app/onboarding" enctype="multipart/form-data" class="card">
+    <div class="field"><label for="name">Your name</label><input id="name" name="name" type="text" value="{{ user.name }}" autocomplete="name"></div>
+    <div class="field">
+      <label for="resume">Resume (PDF)</label>
+      <input id="resume" name="resume" type="file" accept="application/pdf" {% if not p.resume_text %}required{% endif %}>
+      <div class="hint">{% if p.resume_path %}You've uploaded one. Pick a file only to replace it.{% else %}This is what we attach when we apply for you. Under 5 MB.{% endif %}</div>
+    </div>
+    <fieldset class="field" style="border:0;padding:0;margin:0 0 18px">
+      <legend style="font-weight:600;font-size:.875rem;margin-bottom:6px">Roles you want</legend>
+      <div class="choices">{% for r in roles %}<label class="choice"><input type="checkbox" name="roles" value="{{ r }}" {% if r in p.roles %}checked{% endif %}><span>{{ r|capitalize }}</span></label>{% endfor %}</div>
+      <div class="hint">Leave empty and we'll use what your resume suggests.</div>
+    </fieldset>
+    <fieldset class="field" style="border:0;padding:0;margin:0 0 18px">
+      <legend style="font-weight:600;font-size:.875rem;margin-bottom:6px">Cities</legend>
+      <div class="choices">{% for c in cities %}<label class="choice"><input type="checkbox" name="cities" value="{{ c }}" {% if c in p.cities %}checked{% endif %}><span>{{ c }}</span></label>{% endfor %}</div>
+      <label class="check" style="margin-top:10px"><input type="checkbox" name="remote_ok" value="true" {% if p.remote_ok %}checked{% endif %}> Remote roles are fine too</label>
+    </fieldset>
+    <fieldset class="field" style="border:0;padding:0;margin:0 0 18px">
+      <legend style="font-weight:600;font-size:.875rem;margin-bottom:6px">Looking for</legend>
+      <div class="choices">
+        <label class="choice"><input type="checkbox" name="job_types" value="internship" {% if 'internship' in p.job_types %}checked{% endif %}><span>Internships</span></label>
+        <label class="choice"><input type="checkbox" name="job_types" value="full_time" {% if 'full_time' in p.job_types %}checked{% endif %}><span>Full-time</span></label>
+      </div>
+    </fieldset>
+    <div class="field"><label for="min_stipend">Minimum stipend / salary per month (₹)</label><input id="min_stipend" name="min_stipend" type="number" min="0" step="1000" value="{{ p.min_stipend }}"><div class="hint">Posts that state a lower number are skipped. Most posts don't state pay, so those still come through.</div></div>
+    <div class="field"><label for="skills">Skills</label><input id="skills" name="skills" type="text" value="{{ p.skills|join(', ') }}" placeholder="sql, excel, python, figma"><div class="hint">Comma separated. We fill this from your resume if empty.</div></div>
+    <fieldset class="field" style="border:0;padding:0;margin:0 0 18px">
+      <legend style="font-weight:600;font-size:.875rem;margin-bottom:6px">When a job matches</legend>
+      <label class="check"><input type="radio" name="apply_mode" value="ask" {% if p.apply_mode != 'auto' %}checked{% endif %}> Show me the email first; I tap Send</label>
+      <label class="check"><input type="radio" name="apply_mode" value="auto" {% if p.apply_mode == 'auto' %}checked{% endif %}> Apply automatically to strong matches ({{ p.auto_apply_min_score }}+), up to {{ settings().max_auto_applies_per_day }} a day</label>
+    </fieldset>
+    <label class="check field"><input type="checkbox" name="visible_to_companies" value="true" {% if p.visible_to_companies %}checked{% endif %}> Let partner companies find me and invite me to interviews (they see first name, college, skills; your email and resume only after you book)</label>
+    <button class="btn btn-primary btn-lg" type="submit">Save and find matches</button>
+  </form>
+  {% if p.resume_summary %}<div class="card"><h2>What we read from your resume</h2><p class="muted" style="margin:0">{{ p.resume_summary }}</p></div>{% endif %}
+</div>
+{% endblock %}

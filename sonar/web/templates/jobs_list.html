@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% from "_macros.html" import job_row %}
+{% block title %}{{ title }} · {{ settings().app_name }}{% endblock %}
+{% block description %}{{ description }}{% endblock %}
+{% block canonical %}<link rel="canonical" href="{{ settings().base_url }}{{ canonical }}">{% endblock %}
+{% block main %}
+<div class="wrap">
+  <h1>{{ h1 }}</h1>
+  <p class="lede">{{ intro or description }} {{ total }} found in the last 30 days.</p>
+  <form method="get" class="card" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:16px;padding:14px">
+    <div style="flex:2;min-width:200px"><label for="q">Search</label><input id="q" type="search" name="q" value="{{ q }}" placeholder="analyst, figma, sql…"></div>
+    {% if canonical == '/jobs' %}
+    <div style="flex:1;min-width:140px"><label for="city">City</label>
+      <select id="city" name="city"><option value="">Any</option>{% for c in city_slugs %}<option value="{{ c|slug }}" {% if filters.city == c %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></div>
+    <div style="flex:1;min-width:140px"><label for="role">Role</label>
+      <select id="role" name="role"><option value="">Any</option>{% for k, v in roles.items() %}<option value="{{ k }}" {% if filters.role == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
+    <div style="flex:1;min-width:140px"><label for="type">Type</label>
+      <select id="type" name="type"><option value="">Any</option><option value="internship" {% if filters.job_type=='internship' %}selected{% endif %}>Internship</option><option value="full_time" {% if filters.job_type=='full_time' %}selected{% endif %}>Full-time</option></select></div>
+    {% endif %}
+    <button class="btn btn-primary" type="submit">Filter</button>
+  </form>
+  {% if not user %}<div class="notice"><span>Get these on WhatsApp or Telegram the minute they're posted, and apply in one tap.</span><a class="btn btn-primary" href="/login">Get started</a></div>{% endif %}
+  {% if jobs %}
+    <ul class="feed">{% for j in jobs %}{{ job_row(j) }}{% endfor %}</ul>
+    {% if pages > 1 %}
+    <nav class="pager" aria-label="Pages">
+      {% if page > 1 %}<a class="btn" href="?q={{ q|urlencode }}&page={{ page-1 }}">Newer</a>{% endif %}
+      <span class="muted" style="align-self:center">Page {{ page }} of {{ pages }}</span>
+      {% if page < pages %}<a class="btn" href="?q={{ q|urlencode }}&page={{ page+1 }}">Older</a>{% endif %}
+    </nav>
+    {% endif %}
+  {% else %}
+    <div class="card"><p class="muted" style="margin:0">Nothing here from the last 30 days yet. New posts arrive every few minutes.</p></div>
+  {% endif %}
+</div>
+{% endblock %}

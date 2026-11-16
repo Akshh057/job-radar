@@ -1,0 +1,212 @@
+import hashlib
+import hmac
+import json
+import re
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+
+from sonar.db import session_scope
+from sonar.models import Application, ChannelLink, InterviewInvite, Profile, User
+from sonar.settings import get_settings
+
+from tests.conftest import drain
+from tests.factories import make_job, make_student
+
+
+def make_pdf(text: str) -> bytes:
+    """Smallest valid one-page PDF with extractable text."""
+    content = f"BT /F1 11 Tf 40 760 Td ({text}) Tj ET".encode()
+    objs = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+        b"<< /Length " + str(len(content)).encode() + b" >>\nstream\n" + content + b"\nendstream",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
+    out = b"%PDF-1.4\n"
+    offsets = []
+    for i, o in enumerate(objs, 1):
+        offsets.append(len(out))
+        out += f"{i} 0 obj\n".encode() + o + b"\nendobj\n"
+    xref = len(out)
+    out += f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode()
+    out += b"".join(f"{off:010d} 00000 n \n".encode() for off in offsets)
+    out += f"trailer << /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF".encode()
+    return out
+
+
+@pytest.fixture
+def client():
+    from sonar.web.app import create_app
+
+    return TestClient(create_app())
+
+
+def login(client, email, role="student", name="Test User"):
+    r = client.post("/auth/dev", data={"email": email, "name": name, "role": role, "next": "/app"}, follow_redirects=False)
+    assert r.status_code == 303
+
+
+def test_public_pages_render(client):
+    jid = make_job()
+    for path in ["/", "/jobs", "/jobs?city=bengaluru&type=internship", "/internships/bengaluru", "/fresher-jobs",
+                 "/hidden-jobs", "/off-campus-drives", "/remote-internships", "/tools/stipend-calculator",
+                 "/reports/fresher-hiring", "/for-companies", "/login", "/board", "/robots.txt", "/healthz"]:
+        r = client.get(path)
+        assert r.status_code == 200, path
+    page = client.get(f"/jobs/{jid}/product-analyst-intern-swiggy")
+    assert page.status_code == 200
+    ld = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>', page.text, re.S).group(1))
+    assert ld["@type"] == "JobPosting" and ld["employmentType"] == "INTERN"
+    assert f"/jobs/{jid}/" in client.get("/sitemap.xml").text
+    assert client.get("/internships/atlantis").status_code == 404
+
+
+def test_ld_json_cannot_break_out_of_script(client):
+    jid = make_job(summary="evil </script><script>alert(1)</script>")
+    page = client.get(f"/jobs/{jid}")
+    block = re.search(r'<script type="application/ld\+json">(.*?)</script>', page.text, re.S).group(1)
+    assert "<script>alert" not in block
+
+
+def test_v1_api_shape(client):
+    make_job()
+    data = client.get("/api/jobs?market=india").json()
+    assert data["count"] == 1
+    job = data["jobs"][0]
+    for k in ("id", "title", "company", "tags", "posted_at", "cold_dm_pitch", "poster_type", "source"):
+        assert k in job
+    assert client.get("/api/stats").json()["total_jobs"] == 1
+    assert client.post("/api/alerts/subscribe", json={"email": "a@b.co"}).status_code == 201
+
+
+def test_student_onboarding_upload_and_matching(client):
+    make_job()
+    login(client, "aarav@example.com", name="Aarav Mehta")
+    assert client.get("/app", follow_redirects=False).headers["location"] == "/app/onboarding"
+    pdf = make_pdf("Aarav Mehta. BBA, Christ University 2026. Skills: SQL, Excel, Python. Built a sales dashboard in Power BI.")
+    r = client.post("/app/onboarding", files={"resume": ("cv.pdf", pdf, "application/pdf")},
+                    data={"roles": ["data"], "cities": ["Bengaluru"], "job_types": ["internship"],
+                          "remote_ok": "true", "min_stipend": "0", "skills": "sql, excel", "apply_mode": "ask"},
+                    follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/app"
+    drain()
+    page = client.get("/app")
+    assert "Product Analyst Intern" in page.text and "Apply for me" in page.text
+    with session_scope() as s:
+        p = s.scalars(select(Profile)).one()
+        assert "Christ University" in p.resume_text and p.resume_path.endswith(".pdf")
+
+
+def test_rejects_non_pdf(client):
+    login(client, "x@example.com")
+    r = client.post("/app/onboarding", files={"resume": ("cv.pdf", b"hello", "application/pdf")}, data={})
+    assert "Upload a PDF" in r.text
+
+
+def test_web_apply_creates_draft_and_edit(client):
+    make_student(email="riya@example.com")
+    jid = make_job()
+    login(client, "riya@example.com")
+    r = client.post(f"/app/jobs/{jid}/apply", follow_redirects=False)
+    app_url = r.headers["location"]
+    page = client.get(app_url)
+    assert "hr@swiggy.in" in page.text and "Connect Gmail" in page.text
+    with session_scope() as s:
+        app_id = s.scalars(select(Application)).one().id
+    client.post(f"/app/applications/{app_id}/edit", data={"subject": "Hi", "body": "Edited body", "action": "save"})
+    with session_scope() as s:
+        assert s.get(Application, app_id).body == "Edited body"
+
+
+def test_cannot_touch_someone_elses_application(client):
+    a = make_student(email="a@example.com", chat="1")
+    make_student(email="b@example.com", chat="2")
+    jid = make_job()
+    with session_scope() as s:
+        from sonar.services.actions import prepare_application
+
+        app_id = prepare_application(s, a, jid).id
+    login(client, "b@example.com")
+    assert client.get(f"/app/applications/{app_id}").status_code == 404
+    client.post(f"/app/applications/{app_id}/edit", data={"subject": "x", "body": "hacked"})
+    with session_scope() as s:
+        assert s.get(Application, app_id).body != "hacked"
+
+
+def test_cross_site_post_blocked(client):
+    login(client, "z@example.com")
+    r = client.post("/app/settings/pause", data={"paused": "true"}, headers={"Origin": "https://evil.example"})
+    assert r.status_code == 403
+
+
+def test_company_invites_student_who_books_from_chat(client, sent_telegram):
+    sid = make_student(email="riya@example.com", resume_summary="Commerce student who built dashboards.")
+    login(client, "hr@zepto.example", role="company", name="Zepto HR")
+    assert client.get("/company", follow_redirects=False).headers["location"] == "/company/setup"
+    client.post("/company/setup", data={"name": "Zepto"})
+    r = client.post("/company/openings/new", data={"title": "Growth Associate", "role_category": "data",
+                                                   "job_type": "internship", "cities": ["Bengaluru"], "skills": "sql"},
+                    follow_redirects=False)
+    opening_url = r.headers["location"]
+    page = client.get(opening_url)
+    assert "Riya" in page.text and "riya@example.com" not in page.text  # privacy before booking
+    oid = int(opening_url.rsplit("/", 1)[1])
+    client.post(f"/company/openings/{oid}/invite", data={"student_id": sid, "slots": ["2099-01-05T11:00", "2099-01-05T16:00"]})
+    drain()
+    assert "Zepto picked you" in sent_telegram[-1]["text"]
+    with session_scope() as s:
+        inv = s.scalars(select(InterviewInvite)).one()
+    assert client.get(f"/company/invites/{inv.id}/resume").status_code == 404  # not booked yet
+
+    # Student books by tapping the second slot in Telegram.
+    r = client.post("/webhooks/telegram", json={"update_id": 1, "callback_query": {
+        "id": "cb1", "from": {"id": 1001, "first_name": "Riya"}, "data": f"b:{inv.id}:1",
+        "message": {"chat": {"id": 1001}}}})
+    assert r.status_code == 200
+    drain()
+    assert "Booked: Growth Associate at Zepto" in sent_telegram[-1]["text"]
+    assert "riya@example.com" in client.get("/company").text  # unlocked after booking
+
+
+def test_students_cannot_use_company_portal(client):
+    login(client, "s@example.com")
+    assert client.get("/company").status_code == 403
+
+
+def test_chat_signup_link_connects_account(client, sent_telegram):
+    client.post("/webhooks/telegram", json={"update_id": 2, "message": {
+        "chat": {"id": 555}, "from": {"id": 555, "first_name": "Ananya"}, "text": "hi"}})
+    drain()
+    url = sent_telegram[-1]["links"][0]["url"]
+    path = url.split("localhost:8000", 1)[1]
+    assert client.get(path, follow_redirects=False).status_code == 303
+    login(client, "ananya@example.com")
+    with session_scope() as s:
+        link = s.scalars(select(ChannelLink).where(ChannelLink.external_id == "555")).one()
+        user = s.scalars(select(User).where(User.email == "ananya@example.com")).one()
+        assert link.user_id == user.id
+
+
+def test_whatsapp_verify_and_signature(client, monkeypatch):
+    st = get_settings()
+    monkeypatch.setattr(st, "whatsapp_verify_token", "vt")
+    monkeypatch.setattr(st, "whatsapp_app_secret", "shh")
+    r = client.get("/webhooks/whatsapp", params={"hub.mode": "subscribe", "hub.verify_token": "vt", "hub.challenge": "42"})
+    assert r.text == "42"
+    assert client.get("/webhooks/whatsapp", params={"hub.mode": "subscribe", "hub.verify_token": "no"}).status_code == 403
+    body = json.dumps({"entry": [{"changes": [{"value": {"contacts": [{"wa_id": "919999", "profile": {"name": "Dev"}}],
+                                                          "messages": [{"from": "919999", "type": "text", "text": {"body": "hi"}}]}}]}]}).encode()
+    assert client.post("/webhooks/whatsapp", content=body, headers={"X-Hub-Signature-256": "sha256=bad"}).status_code == 403
+    sig = "sha256=" + hmac.new(b"shh", body, hashlib.sha256).hexdigest()
+    assert client.post("/webhooks/whatsapp", content=body, headers={"X-Hub-Signature-256": sig}).status_code == 200
+    with session_scope() as s:
+        assert s.scalars(select(ChannelLink).where(ChannelLink.channel == "whatsapp")).one().external_id == "919999"
+
+
+def test_telegram_webhook_secret(client, monkeypatch):
+    monkeypatch.setattr(get_settings(), "telegram_webhook_secret", "s3")
+    assert client.post("/webhooks/telegram", json={}).status_code == 403
+    assert client.post("/webhooks/telegram", json={}, headers={"X-Telegram-Bot-Api-Secret-Token": "s3"}).status_code == 200

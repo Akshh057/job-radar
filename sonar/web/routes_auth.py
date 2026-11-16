@@ -1,0 +1,130 @@
+from __future__ import annotations
+
+import secrets
+from typing import Optional
+
+from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi.responses import RedirectResponse
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from sonar.channels.bot import read_link_token
+from sonar.db import get_db
+from sonar.models import ChannelLink, User
+from sonar.services import gmail
+from sonar.settings import get_settings
+from sonar.web.deps import current_user, flash, render, require_user
+
+router = APIRouter()
+
+
+def _safe_next(n: Optional[str]) -> str:
+    return n if n and n.startswith("/") and not n.startswith("//") else "/app"
+
+
+def _link_pending_chat(request: Request, s: Session, user: User, token: Optional[str]) -> None:
+    data = read_link_token(token) if token else None
+    if not data:
+        return
+    link = s.scalars(select(ChannelLink).where(
+        ChannelLink.channel == data["c"], ChannelLink.external_id == data["x"])).first()
+    if link and link.user_id in (None, user.id):
+        link.user_id = user.id
+
+
+@router.get("/login")
+def login_page(request: Request, next: str = "/app", role: str = "student", user=Depends(current_user)):
+    if user:
+        return RedirectResponse(_safe_next(next), 303)
+    return render(request, "login.html", {"next": _safe_next(next), "role": role})
+
+
+@router.get("/start")
+def start_from_chat(request: Request, t: str):
+    """Landing for the link the bot sends to new chats."""
+    if not read_link_token(t):
+        raise HTTPException(400, "This link expired. Message the bot again for a new one.")
+    request.session["chat_link"] = t
+    return RedirectResponse("/login?next=/app/onboarding", 303)
+
+
+@router.get("/auth/google")
+def google_start(request: Request, next: str = "/app", role: str = "student"):
+    st = get_settings()
+    if not st.google_enabled:
+        return RedirectResponse(f"/auth/dev?next={_safe_next(next)}&role={role}", 303)
+    state = secrets.token_urlsafe(24)
+    request.session["oauth"] = {"state": state, "next": _safe_next(next), "role": role, "gmail": False}
+    return RedirectResponse(gmail.auth_url(state), 303)
+
+
+@router.get("/auth/gmail")
+def gmail_start(request: Request, user: User = Depends(require_user)):
+    """Second consent: send mail + read thread metadata (reply tracking)."""
+    if not get_settings().google_enabled:
+        flash(request, "Google isn't configured on this server yet (GOOGLE_CLIENT_ID).")
+        return RedirectResponse("/app/settings", 303)
+    state = secrets.token_urlsafe(24)
+    request.session["oauth"] = {"state": state, "next": "/app/settings", "role": user.role, "gmail": True}
+    return RedirectResponse(gmail.auth_url(state, gmail=True, login_hint=user.email or ""), 303)
+
+
+@router.get("/auth/google/callback")
+def google_callback(request: Request, code: str = "", state: str = "", error: str = "", s: Session = Depends(get_db)):
+    flow = request.session.pop("oauth", None)
+    if error or not flow or not secrets.compare_digest(flow["state"], state):
+        flash(request, "Google sign-in was cancelled. Try again.")
+        return RedirectResponse("/login", 303)
+    tok = gmail.exchange_code(code)
+    info = gmail.userinfo(tok["access_token"])
+    if not info.get("email_verified", True):
+        raise HTTPException(400, "Google email not verified")
+    user = s.scalars(select(User).where(User.google_sub == info["sub"])).first() \
+        or s.scalars(select(User).where(User.email == info["email"].lower())).first()
+    if not user:
+        user = User(email=info["email"].lower(), name=info.get("name", ""), role=flow.get("role", "student"))
+        s.add(user)
+    user.google_sub = info["sub"]
+    s.flush()
+    if flow.get("gmail") or "gmail.send" in tok.get("scope", ""):
+        gmail.store_tokens(s, user.id, tok, info["email"])
+    chat_token = request.session.get("chat_link")
+    _link_pending_chat(request, s, user, chat_token)
+    request.session.clear()
+    request.session["uid"] = user.id
+    if flow.get("gmail"):
+        flash(request, f"Gmail connected. Applications will go out from {info['email']}.")
+    return RedirectResponse("/company" if user.role == "company" and flow["next"] == "/app" else flow["next"], 303)
+
+
+@router.get("/auth/dev")
+def dev_login_page(request: Request, next: str = "/app", role: str = "student"):
+    if get_settings().is_prod:
+        raise HTTPException(404)
+    return render(request, "dev_login.html", {"next": _safe_next(next), "role": role})
+
+
+@router.post("/auth/dev")
+def dev_login(request: Request, email: str = Form(...), name: str = Form(""), role: str = Form("student"),
+              next: str = Form("/app"), s: Session = Depends(get_db)):
+    """Development only: sign in as any email without Google."""
+    if get_settings().is_prod:
+        raise HTTPException(404)
+    email = email.strip().lower()
+    user = s.scalars(select(User).where(User.email == email)).first()
+    if not user:
+        user = User(email=email, name=name.strip() or email.split("@")[0].title(),
+                    role=role if role in ("student", "company") else "student")
+        s.add(user)
+        s.flush()
+    _link_pending_chat(request, s, user, request.session.get("chat_link"))
+    request.session.clear()
+    request.session["uid"] = user.id
+    dest = _safe_next(next)
+    return RedirectResponse("/company" if user.role == "company" and dest == "/app" else dest, 303)
+
+
+@router.post("/logout")
+def logout(request: Request):
+    request.session.clear()
+    return RedirectResponse("/", 303)

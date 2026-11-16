@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Referrals · {{ settings().app_name }}{% endblock %}
+{% block main %}
+<div class="wrap">
+  <h1>Referrals</h1>
+  <p class="lede">People who posted publicly that they refer at their company. We draft the ask; nothing goes out until you tap Send. Without an email in their post, copy the message and send it on LinkedIn.</p>
+  {% for r in reqs %}
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap">
+      <div>
+        <h2 style="margin:0">{{ r.referrer.name }} <span class="status {{ r.status }}">{{ r.status }}</span></h2>
+        <p class="small muted" style="margin:2px 0 0">{{ r.referrer.headline[:140] }}</p>
+        <p class="small" style="margin:4px 0 0">For {{ r.job.title }} at {{ r.job.company }}</p>
+      </div>
+      <div style="display:flex;gap:6px;align-items:start">
+        <a class="btn" href="{{ r.referrer.post_url }}" target="_blank" rel="noopener">Their post</a>
+        {% if r.status == 'draft' %}
+          {% if gmail_ok %}<form class="inline" method="post" action="/app/referrals/{{ r.id }}/send"><button class="btn btn-primary" type="submit">Send to {{ r.referrer.email }}</button></form>
+          {% else %}<a class="btn btn-primary" href="/auth/gmail">Connect Gmail to send</a>{% endif %}
+        {% endif %}
+      </div>
+    </div>
+    <details {% if r.status in ('draft','manual') %}open{% endif %}><summary>Message</summary><div class="post-text" style="margin-top:8px">{{ r.message }}</div></details>
+  </div>
+  {% else %}
+  <div class="card"><p class="muted" style="margin:0">No referral asks yet. Tap Get a referral on any <a href="/app">match</a>.</p></div>
+  {% endfor %}
+</div>
+{% endblock %}

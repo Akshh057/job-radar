@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Fresher hiring report: last 30 days in India{% endblock %}
+{% block description %}Which roles, cities and companies are hiring freshers and interns in India right now, counted from public hiring posts.{% endblock %}
+{% block canonical %}<link rel="canonical" href="{{ settings().base_url }}/reports/fresher-hiring">{% endblock %}
+{% block main %}
+<div class="wrap">
+  <h1>Fresher hiring report</h1>
+  <p class="lede">Counted from {{ total }} India hiring posts our scanners found in the last 30 days. Updated live, {{ generated.strftime('%d %b %Y') }}.</p>
+  {% if total %}
+  <div class="stats">
+    <div class="stat"><b>{{ total }}</b><span>hiring posts</span></div>
+    <div class="stat"><b>{{ by_type.get('internship', 0) }}</b><span>internships</span></div>
+    <div class="stat"><b>{{ (100 * with_pay / total)|round|int }}%</b><span>state the pay</span></div>
+    <div class="stat"><b>{{ (100 * with_email / total)|round|int }}%</b><span>share an email to apply</span></div>
+  </div>
+  <div class="grid-2">
+    <div class="card"><h2>By role</h2>
+      {% set top = by_role[0][1] if by_role else 1 %}
+      <ul class="bars">{% for r, c in by_role %}<li><span>{{ roles.get(r, r or 'Unclassified') }}</span><span class="track"><span class="fill" style="width:{{ (100*c/top)|round|int }}%;display:block"></span></span><span>{{ c }}</span></li>{% endfor %}</ul>
+    </div>
+    <div class="card"><h2>By city</h2>
+      {% set topc = by_city[0][1] if by_city else 1 %}
+      <ul class="bars">{% for city, c in by_city %}<li><span>{{ city }}</span><span class="track"><span class="fill" style="width:{{ (100*c/topc)|round|int }}%;display:block"></span></span><span>{{ c }}</span></li>{% endfor %}</ul>
+    </div>
+  </div>
+  {% if companies %}
+  <div class="card" style="margin-top:16px"><h2>Companies posting most often</h2>
+    <p class="small muted">Two or more posts in 30 days.</p>
+    <ul class="bars">{% set topco = companies[0][1] %}{% for co, c in companies %}<li><span>{{ co }}</span><span class="track"><span class="fill" style="width:{{ (100*c/topco)|round|int }}%;display:block"></span></span><span>{{ c }}</span></li>{% endfor %}</ul>
+  </div>
+  {% endif %}
+  <p class="small muted" style="margin-top:16px">Method: a post counts once, by the city and role our extractor read from it. Posts without a city aren't in the city chart. This shows where hiring is announced publicly, not total hiring.</p>
+  {% else %}
+  <div class="card"><p class="muted" style="margin:0">No data yet. The report fills in as the scanners find posts.</p></div>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% from "_macros.html" import job_row %}
+{% block main %}
+<section class="hero">
+  <div class="wrap hero-grid">
+    <div>
+      <h1>Your next job was posted 4 minutes ago.</h1>
+      <p>We read LinkedIn, X and Hacker News all day for hiring posts that never reach a job portal, and message you the ones that fit. Tap once and we apply from your own Gmail, or find someone at the company who gives referrals.</p>
+      <p style="display:flex;gap:10px;flex-wrap:wrap;margin-top:24px">
+        <a class="btn btn-primary btn-lg" href="/login">Get started free</a>
+        {% if bot %}<a class="btn btn-lg" href="https://t.me/{{ bot }}">Chat on Telegram</a>{% endif %}
+        <a class="btn btn-lg" href="/jobs">Browse jobs</a>
+      </p>
+      <p class="small" style="margin-top:12px">{{ week }} hiring posts found in the last 7 days.</p>
+    </div>
+    <div class="chat" aria-label="Example chat">
+      <div class="bubble"><strong>Northwind Foods is hiring: Product Analyst Intern</strong><br>Bengaluru · 4 min old · not on any job portal<br>Why you: data, Bengaluru, you know sql, python
+        <div class="k"><span>Apply for me</span><span>Get a referral</span><span>Skip</span></div></div>
+      <div class="bubble me">Apply for me</div>
+      <div class="bubble">Done. Applied to Product Analyst Intern at Northwind Foods from your Gmail.</div>
+      <div class="bubble"><strong>Kestrel Pay picked you for an interview: Growth Associate.</strong> You never applied. Pick a slot:
+        <div class="k"><span>Thu 11:00 AM</span><span>Thu 4:30 PM</span></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="wrap">
+    <h2>What it does for you</h2>
+    <div class="steps">
+      <div class="card step"><h3>Hidden jobs</h3><p class="muted">Most good roles are a LinkedIn or X post by someone on the team. We read them all day and message you matches, usually minutes after they go up.</p></div>
+      <div class="card step"><h3>Apply in one tap</h3><p class="muted">Tap Apply for me. We write a short email that fits the post and send it with your resume from your own Gmail. You see it before it goes, or turn on auto-apply.</p></div>
+      <div class="card step"><h3>Referrals</h3><p class="muted">We find people at the company who have posted that they give referrals, write the ask, and send it once you say OK.</p></div>
+      <div class="card step"><h3>Exclusive interviews</h3><p class="muted">Partner companies pick students straight from here. You get an invite without applying and choose a slot.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="section" style="padding-top:0">
+  <div class="wrap">
+    <h2>Just posted</h2>
+    {% if latest %}
+    <ul class="feed">{% for j in latest %}{{ job_row(j) }}{% endfor %}</ul>
+    <p><a class="btn" href="/jobs" style="margin-top:12px">See all jobs</a></p>
+    {% else %}<p class="muted">The scanners haven't found anything yet. Check back in a few minutes.</p>{% endif %}
+  </div>
+</section>
+
+<section class="section" style="padding-top:0">
+  <div class="wrap" style="max-width:760px">
+    <h2>Questions</h2>
+    <details><summary>Does it send anything without asking me?</summary><p>No. By default every application and referral ask is shown to you first and only goes out when you tap Send. Auto-apply is a setting you switch on yourself, with a daily limit.</p></details>
+    <details><summary>Where do the emails go out from?</summary><p>Your own Gmail, after you connect it. Replies come straight to your inbox, and we can only send mail and read the subject lines of threads we started, to notice replies.</p></details>
+    <details><summary>What is a hidden job?</summary><p>An opening announced as a social media post by a founder, manager or recruiter, not listed on a job portal. Fewer people see these, so being early matters.</p></details>
+    <details><summary>Who gives the referrals?</summary><p>People who have publicly posted that they refer candidates at their company. We only contact them by email if they shared one; otherwise we give you the message to send on LinkedIn.</p></details>
+    <details><summary>I'm a fresher. Is this for me?</summary><p>Yes. We filter out roles asking for 2+ years and focus on internships and entry-level jobs.</p></details>
+  </div>
+</section>
+{% endblock %}

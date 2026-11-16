@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Sign in · {{ settings().app_name }}{% endblock %}
+{% block main %}
+<div class="wrap" style="max-width:440px">
+  <div class="card">
+    {% if role == 'company' %}
+      <h1>Hire students directly</h1>
+      <p class="lede">Sign in with your work Google account to post openings and invite students.</p>
+    {% else %}
+      <h1>Get started</h1>
+      <p class="lede">Sign in with Google, upload your resume, pick the roles and cities you want. Takes about a minute.</p>
+    {% endif %}
+    <a class="btn btn-primary btn-lg" style="width:100%" href="/auth/google?next={{ next|urlencode }}&role={{ role }}">Continue with Google</a>
+    <p class="small muted" style="margin-top:14px">Signing in only shares your name and email. Sending mail from Gmail is a separate step you choose later.</p>
+    {% if role != 'company' %}<p class="small"><a href="/login?role=company">Hiring? Sign in as a company</a></p>{% endif %}
+  </div>
+</div>
+{% endblock %}

@@ -1,16 +1,59 @@
-version: '3.8'
-
+# Local/prod-like stack. Scale any role independently, e.g.:
+#   docker compose up -d --scale worker=4 --scale api=2
 services:
-  hiringsonar:
-    build: .
-    container_name: hiringsonar
+  db:
+    image: postgres:17
     restart: unless-stopped
-    ports:
-      - "5050:5050"
-    volumes:
-      - ./data:/app/data
-      - ./config.json:/app/config.json
     environment:
-      - PYTHONUNBUFFERED=1
-      # Optional: set proxy if deploying on a strict datacenter IP
-      # - SCRAPER_PROXY=http://username:password@proxy.example.com:8080
+      POSTGRES_DB: hiringsonar
+      POSTGRES_USER: sonar
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sonar}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sonar -d hiringsonar"]
+      interval: 5s
+      retries: 10
+
+  migrate:
+    build: .
+    command: ["migrate"]
+    env_file: .env
+    environment: &db
+      DATABASE_URL: postgresql+psycopg://sonar:${POSTGRES_PASSWORD:-sonar}@db/hiringsonar
+    depends_on:
+      db: { condition: service_healthy }
+
+  api:
+    build: .
+    command: ["api", "--port", "8000"]
+    env_file: .env
+    environment: *db
+    ports: ["8000:8000"]
+    volumes: [uploads:/app/data/uploads]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    restart: unless-stopped
+
+  worker:
+    build: .
+    command: ["worker"]
+    env_file: .env
+    environment: *db
+    volumes: [uploads:/app/data/uploads]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    restart: unless-stopped
+
+  scheduler:
+    build: .
+    command: ["scheduler"]
+    env_file: .env
+    environment: *db
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  uploads:

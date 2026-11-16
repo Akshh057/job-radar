@@ -1,0 +1,145 @@
+"""Queue handlers. Importing this module registers them with sonar.queue."""
+
+from __future__ import annotations
+
+import logging
+from datetime import datetime
+
+from sonar import matching
+from sonar.channels import bot
+from sonar.db import session_scope
+from sonar.ingest import ingest_raw
+from sonar.queue import enqueue, handler
+from sonar.services import actions
+from sonar.services.outbox import deliver, notify
+from sonar.settings import get_settings
+from sonar.sources import scrape
+
+log = logging.getLogger("sonar.tasks")
+
+
+def _fan_out(posts: list[dict], source: str) -> int:
+    """One ingest task per post so Claude extraction runs in parallel across workers."""
+    with session_scope() as s:
+        for p in posts:
+            p = dict(p)
+            if isinstance(p.get("posted_at"), datetime):
+                p["posted_at"] = p["posted_at"].isoformat()
+            p.pop("_age_days", None)
+            enqueue(s, "ingest_post", p, dedupe_key=f"ingest:{p['post_url'][:180]}")
+    log.info("%s: queued %d posts", source, len(posts))
+    return len(posts)
+
+
+@handler("scrape_linkedin")
+def _scrape_linkedin(payload: dict) -> None:
+    _fan_out(scrape.linkedin_posts(payload.get("queries")), "linkedin")
+
+
+@handler("scrape_hn")
+def _scrape_hn(payload: dict) -> None:
+    _fan_out(scrape.hn_posts(), "hn")
+
+
+@handler("scrape_x")
+def _scrape_x(payload: dict) -> None:
+    _fan_out(scrape.x_posts(), "x")
+
+
+@handler("ingest_post")
+def _ingest(payload: dict) -> None:
+    if isinstance(payload.get("posted_at"), str):
+        payload["posted_at"] = datetime.fromisoformat(payload["posted_at"])
+    ingest_raw(payload, get_settings().max_post_age_days)
+
+
+@handler("match_job")
+def _match_job(payload: dict) -> None:
+    with session_scope() as s:
+        n = matching.match_job(s, payload["job_id"])
+    log.info("job %s matched %d students", payload["job_id"], n)
+
+
+@handler("match_user")
+def _match_user(payload: dict) -> None:
+    with session_scope() as s:
+        matching.match_user(s, payload["user_id"], payload.get("since_days", 2.0))
+
+
+@handler("parse_resume")
+def _parse_resume(payload: dict) -> None:
+    from sonar.resumes import apply_parsed
+
+    with session_scope() as s:
+        apply_parsed(s, payload["user_id"])
+        enqueue(s, "match_user", {"user_id": payload["user_id"]}, dedupe_key=f"match_user:{payload['user_id']}")
+
+
+@handler("notify_matches")
+def _notify(payload: dict) -> None:
+    with session_scope() as s:
+        actions.notify_matches(s, payload["user_id"])
+
+
+@handler("deliver")
+def _deliver(payload: dict) -> None:
+    with session_scope() as s:
+        deliver(s, payload["outbox_id"])
+
+
+@handler("chat_event")
+def _chat(payload: dict) -> None:
+    bot.process(payload)
+
+
+@handler("auto_apply")
+def _auto_apply(payload: dict) -> None:
+    with session_scope() as s:
+        app = actions.prepare_application(s, payload["user_id"], payload["job_id"])
+        if app.status == "draft":
+            actions.approve_application(s, app.id, payload["user_id"])
+
+
+@handler("send_application")
+def _send_app(payload: dict) -> None:
+    actions.send_application(payload["application_id"])
+
+
+@handler("followups_scan")
+def _followups_scan(payload: dict) -> None:
+    actions.process_followups()
+
+
+@handler("followup")
+def _followup(payload: dict) -> None:
+    actions.followup(payload["application_id"])
+
+
+@handler("send_referral")
+def _send_ref(payload: dict) -> None:
+    actions.send_referral(payload["request_id"])
+
+
+@handler("find_referrers")
+def _find_referrers(payload: dict) -> None:
+    posts = scrape.referrer_posts(payload["company"])
+    with session_scope() as s:
+        found = actions.save_referrers_from_posts(s, payload["company"], posts)
+    with session_scope() as s:
+        if found:
+            msg = actions.request_referral(s, payload["user_id"], payload["job_id"])
+            log.info("referral for %s: %s", payload["company"], msg)
+        else:
+            notify(s, payload["user_id"], f"no_referrer:{payload['user_id']}:{payload['job_id']}",
+                   f"I couldn't find anyone at {payload['company']} who has posted that they give referrals. "
+                   "Applying directly is your best move here.",
+                   buttons=[{"label": "Apply for me", "data": f"a:{payload['job_id']}"}])
+
+
+@handler("cleanup")
+def _cleanup(payload: dict) -> None:
+    from sqlalchemy import text
+
+    with session_scope() as s:
+        s.execute(text("DELETE FROM tasks WHERE status='done' AND finished_at < now() - interval '3 days'"))
+        s.execute(text("DELETE FROM outbox WHERE status='sent' AND sent_at < now() - interval '30 days'"))

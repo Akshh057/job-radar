@@ -1,0 +1,121 @@
+"""python -m sonar <command>
+
+  api                 web app + webhooks (uvicorn)
+  worker [--kinds a,b] queue worker; run as many as load needs
+  scheduler           enqueues periodic scrapes/follow-ups
+  migrate             apply database migrations
+  scrape              queue one scrape of every source now
+  seed-demo           insert fictional sample jobs for local development
+  telegram-webhook    point the Telegram bot at BASE_URL/webhooks/telegram
+"""
+
+from __future__ import annotations
+
+import argparse
+import logging
+import os
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+
+
+def _migrate() -> None:
+    from alembic import command
+    from alembic.config import Config
+
+    cfg = Config(os.path.join(ROOT, "alembic.ini"))
+    cfg.set_main_option("script_location", os.path.join(ROOT, "migrations"))
+    command.upgrade(cfg, "head")
+
+
+def _seed_demo() -> None:
+    from datetime import datetime, timedelta, timezone
+
+    from sonar.ingest import job_id_for, save_job
+
+    now = datetime.now(timezone.utc)
+    demo = [
+        ("Product Analyst Intern", "Northwind Foods", "data", "internship", "intern", ["Bengaluru"], False, ["sql", "excel", "python"], 25000, 30000, "careers@northwind.example", 4),
+        ("Growth Associate", "Kestrel Pay", "growth", "full_time", "fresher", ["Bengaluru"], False, ["excel", "sql", "communication"], None, None, "", 38),
+        ("Founder's Office Intern", "Lumen Health", "business", "internship", "intern", ["Gurugram"], False, ["excel", "research"], 20000, 20000, "founders@lumen.example", 95),
+        ("Social Media Marketing Intern", "Papercraft Studio", "marketing", "internship", "intern", [], True, ["canva", "instagram", "content"], 10000, 12000, "hello@papercraft.example", 140),
+        ("SDE Intern (Backend)", "Orbit Logistics", "software", "internship", "intern", ["Pune"], False, ["python", "django", "sql"], 40000, 50000, "eng-hiring@orbit.example", 300),
+        ("Business Analyst, 2026 batch", "Tessera Capital", "finance", "full_time", "fresher", ["Mumbai"], False, ["excel", "financial modelling"], None, None, "", 1300),
+        ("UI/UX Design Intern", "Fable Learning", "design", "internship", "intern", ["Delhi"], True, ["figma", "user research"], 15000, 15000, "design@fable.example", 2900),
+        ("Data Analyst (0-1 years)", "Monsoon Retail", "data", "full_time", "fresher", ["Hyderabad"], False, ["sql", "power bi", "python"], None, None, "talent@monsoon.example", 50),
+    ]
+    n = 0
+    for i, (title, co, role, jt, lvl, cities, remote, skills, smin, smax, email, mins) in enumerate(demo):
+        url = f"https://demo.example/posts/{i}-{co.lower().replace(' ', '-')}"
+        text = (f"We're hiring! {co} is looking for a {title}"
+                + (f" in {', '.join(cities)}" if cities else " (remote)") + ". "
+                + f"Skills: {', '.join(skills)}. "
+                + (f"Stipend ₹{smin:,}/month. " if smin else "")
+                + (f"Send your resume to {email}." if email else "DM me with your resume.")
+                + "\n\n(Fictional demo post for local development.)")
+        n += save_job({
+            "id": job_id_for(url), "post_url": url, "title": title, "company": co, "role_category": role,
+            "job_type": jt, "level": lvl, "cities": cities, "remote": remote, "skills": skills, "tags": skills,
+            "location": ", ".join(cities) or "Remote", "market": "india", "stipend_min": smin, "stipend_max": smax,
+            "raw_text": text, "summary": text.split("\n")[0][:280], "direct_email": email,
+            "apply_type": "email" if email else "dm", "apply_contact": email, "poster_name": "Demo Poster",
+            "poster_title": f"Hiring at {co}", "source": "linkedin", "posted_at": now - timedelta(minutes=mins),
+        })
+    print(f"inserted {n} demo jobs")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(prog="sonar", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    api = sub.add_parser("api")
+    api.add_argument("--host", default="0.0.0.0")
+    api.add_argument("--port", type=int, default=int(os.getenv("PORT", "8000")))
+    api.add_argument("--reload", action="store_true")
+    w = sub.add_parser("worker")
+    w.add_argument("--kinds", default="", help="comma-separated task kinds (default: all)")
+    sub.add_parser("scheduler")
+    sub.add_parser("migrate")
+    sub.add_parser("scrape")
+    sub.add_parser("seed-demo")
+    sub.add_parser("telegram-webhook")
+    args = parser.parse_args()
+
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+
+    if args.cmd == "api":
+        import uvicorn
+
+        uvicorn.run("sonar.web.app:app", host=args.host, port=args.port, reload=args.reload,
+                    proxy_headers=True, forwarded_allow_ips="*")
+    elif args.cmd == "worker":
+        from sonar.queue import work
+
+        work([k for k in args.kinds.split(",") if k] or None)
+    elif args.cmd == "scheduler":
+        from sonar.scheduler import run
+
+        run()
+    elif args.cmd == "migrate":
+        _migrate()
+    elif args.cmd == "scrape":
+        from sonar.db import session_scope
+        from sonar.queue import enqueue
+        from sonar.settings import get_settings
+
+        with session_scope() as s:
+            for kind in ("scrape_linkedin", "scrape_hn") + (("scrape_x",) if get_settings().x_bearer_token else ()):
+                enqueue(s, kind, {}, dedupe_key=f"periodic:{kind}")
+        print("queued; a worker will pick them up")
+    elif args.cmd == "seed-demo":
+        _seed_demo()
+    elif args.cmd == "telegram-webhook":
+        from sonar.channels.telegram import set_webhook
+        from sonar.settings import get_settings
+
+        st = get_settings()
+        print(set_webhook(f"{st.base_url}/webhooks/telegram", st.telegram_webhook_secret))
+
+
+if __name__ == "__main__":
+    main()

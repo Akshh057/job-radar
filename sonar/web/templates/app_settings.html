@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Settings · {{ settings().app_name }}{% endblock %}
+{% block main %}
+<div class="wrap" style="max-width:720px">
+  <h1>Settings</h1>
+  <div class="card">
+    <h2>Gmail</h2>
+    {% if gmail_ok %}
+      <p>Connected. Applications and referral asks go out from your address. You can revoke access any time in your <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener">Google account</a>.</p>
+    {% else %}
+      <p class="muted">We need permission to send email as you, and to see whether people replied to threads we sent. We never read your other email.</p>
+      <a class="btn btn-primary" href="/auth/gmail">Connect Gmail</a>
+    {% endif %}
+  </div>
+  <div class="card">
+    <h2>Chat</h2>
+    {% if chats %}
+      <ul>{% for c in chats %}<li>{{ c.channel|capitalize }}{% if c.display_name %} ({{ c.display_name }}){% endif %}{% if c.last_inbound_at %}, last message {{ c.last_inbound_at|age }} ago{% endif %}</li>{% endfor %}</ul>
+    {% else %}<p class="muted">No chat connected yet.</p>{% endif %}
+    {% if tg_url %}<a class="btn" href="{{ tg_url }}" target="_blank" rel="noopener">Connect Telegram</a>{% endif %}
+    {% if settings().whatsapp_phone_number_id %}<p class="small muted" style="margin-top:10px">WhatsApp: message our number and tap the setup link it sends you while signed in here.</p>{% endif %}
+    {% if not tg_url and not settings().whatsapp_phone_number_id %}<p class="small muted">Chat channels aren't configured on this server yet.</p>{% endif %}
+  </div>
+  <div class="card">
+    <h2>Alerts</h2>
+    <form method="post" action="/app/settings/pause">
+      <label class="check"><input type="checkbox" name="paused" value="true" {% if user.alerts_paused %}checked{% endif %}> Pause job alerts</label>
+      <button class="btn" type="submit" style="margin-top:8px">Save</button>
+    </form>
+  </div>
+  <div class="card">
+    <h2>Profile</h2>
+    <p class="muted">{{ p.roles|join(', ') or 'Any role' }} · {{ p.cities|join(', ') or 'Any city' }}{% if p.remote_ok %} + remote{% endif %} · {{ 'auto-apply on' if p.apply_mode == 'auto' else 'you approve each send' }}</p>
+    <a class="btn" href="/app/onboarding">Edit profile and resume</a>
+  </div>
+</div>
+{% endblock %}

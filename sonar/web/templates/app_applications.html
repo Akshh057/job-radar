@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Applications · {{ settings().app_name }}{% endblock %}
+{% block main %}
+<div class="wrap">
+  <h1>Applications</h1>
+  <p class="lede">Everything you've applied to, from Gmail or by hand. We follow up automatically after {{ settings().followup_after_days }} days if nobody replies, at most twice, and tell you when someone does.</p>
+  <div class="stats">
+    <div class="stat"><b>{{ apps|length }}</b><span>tracked</span></div>
+    <div class="stat"><b>{{ sent }}</b><span>sent</span></div>
+    <div class="stat"><b>{{ replied }}</b><span>got a reply</span></div>
+    <div class="stat"><b>{{ by_state.get('interview', [])|length }}</b><span>interviews</span></div>
+  </div>
+  {% if apps %}
+  <div class="table-wrap"><table class="table">
+    <thead><tr><th>Role</th><th>Status</th><th>Sent</th><th>Follow-ups</th><th>Update</th></tr></thead>
+    <tbody>
+    {% for a in apps %}
+      <tr>
+        <td><a href="/app/applications/{{ a.id }}"><strong>{{ a.job.title }}</strong></a><br><span class="muted">{{ a.job.company }}</span></td>
+        <td><span class="status {{ a.status }}">{{ a.status }}</span>{% if a.error and a.status == 'failed' %}<br><span class="small muted">{{ a.error }}</span>{% endif %}</td>
+        <td>{{ a.sent_at.strftime('%d %b') if a.sent_at else '–' }}</td>
+        <td>{{ a.followups_sent }}{% if a.next_followup_at %}<br><span class="small muted">next {{ a.next_followup_at.strftime('%d %b') }}</span>{% endif %}</td>
+        <td>
+          {% if a.status not in ('queued', 'sending') %}
+          <form method="post" action="/app/applications/{{ a.id }}/status" style="display:flex;gap:6px">
+            <select name="status" aria-label="Status for {{ a.job.title }}">
+              {% for st in ['sent', 'replied', 'interview', 'offer', 'rejected'] %}<option value="{{ st }}" {% if st == a.status %}selected{% endif %}>{{ st|capitalize }}</option>{% endfor %}
+            </select>
+            <button class="btn" type="submit">Save</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}
+  <div class="card"><p class="muted" style="margin:0">Nothing yet. Tap Apply for me on a <a href="/app">match</a>.</p></div>
+  {% endif %}
+</div>
+{% endblock %}

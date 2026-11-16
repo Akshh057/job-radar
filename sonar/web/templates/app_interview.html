@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Interview with {{ inv.opening.company.name }}{% endblock %}
+{% block main %}
+<div class="wrap" style="max-width:640px">
+  <h1>{{ inv.opening.company.name }} picked you</h1>
+  <p class="lede">{{ inv.opening.title }}. You never applied: they found your profile and want to talk.</p>
+  {% if inv.note %}<div class="card"><p style="margin:0">{{ inv.note }}</p></div>{% endif %}
+  <div class="card">
+    {% if inv.status == 'booked' %}
+      <h2>You're booked</h2>
+      <p>{{ inv.booked_slot.astimezone(ist).strftime('%A %d %B, %I:%M %p') if ist else inv.booked_slot.strftime('%A %d %B, %H:%M UTC') }}</p>
+      {% if inv.meeting_link %}<a class="btn btn-primary" href="{{ inv.meeting_link }}" target="_blank" rel="noopener">Join link</a>{% endif %}
+    {% elif inv.status == 'sent' %}
+      <h2>Pick a slot</h2>
+      <form method="post" action="/app/interviews/{{ inv.id }}/book">
+        {% for s in inv.slots %}
+          <label class="check"><input type="radio" name="slot" value="{{ loop.index0 }}" {% if loop.first %}checked{% endif %}> <span data-utc="{{ s }}">{{ s }}</span></label>
+        {% endfor %}
+        <p style="margin-top:14px"><button class="btn btn-primary" type="submit">Book this slot</button></p>
+      </form>
+      <form method="post" action="/app/interviews/{{ inv.id }}/decline"><button class="btn btn-ghost" type="submit">Not interested</button></form>
+    {% else %}
+      <p class="muted">This invite is {{ inv.status }}.</p>
+    {% endif %}
+  </div>
+  {% if inv.opening.description %}<div class="card"><h2>About the role</h2><p class="muted" style="white-space:pre-wrap">{{ inv.opening.description }}</p></div>{% endif %}
+</div>
+<script>
+document.querySelectorAll("[data-utc]").forEach(el => {
+  el.textContent = new Date(el.dataset.utc).toLocaleString("en-IN", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+});
+</script>
+{% endblock %}

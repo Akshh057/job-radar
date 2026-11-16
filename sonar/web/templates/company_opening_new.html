@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}New opening · {{ settings().app_name }}{% endblock %}
+{% block main %}
+<div class="wrap" style="max-width:720px">
+  <h1>New opening</h1>
+  <p class="lede">We'll rank students whose resume and preferences fit it.</p>
+  <form method="post" action="/company/openings/new" class="card">
+    <div class="field"><label for="title">Title</label><input id="title" name="title" type="text" required placeholder="Growth Associate"></div>
+    <div class="field"><label for="role_category">Role type</label><select id="role_category" name="role_category">{% for r in roles %}<option value="{{ r }}">{{ r|capitalize }}</option>{% endfor %}</select></div>
+    <div class="field"><label for="job_type">Type</label><select id="job_type" name="job_type"><option value="internship">Internship</option><option value="full_time">Full-time</option></select></div>
+    <fieldset class="field" style="border:0;padding:0;margin:0 0 18px"><legend style="font-weight:600;font-size:.875rem;margin-bottom:6px">Cities</legend>
+      <div class="choices">{% for c in cities %}<label class="choice"><input type="checkbox" name="cities" value="{{ c }}"><span>{{ c }}</span></label>{% endfor %}</div>
+      <label class="check" style="margin-top:10px"><input type="checkbox" name="remote" value="true"> Remote</label></fieldset>
+    <div class="field"><label for="skills">Skills</label><input id="skills" name="skills" type="text" placeholder="excel, sql, communication"></div>
+    <div class="grid-2"><div class="field"><label for="smin">Stipend from (₹/month)</label><input id="smin" name="stipend_min" type="number" min="0" step="1000"></div>
+      <div class="field"><label for="smax">to</label><input id="smax" name="stipend_max" type="number" min="0" step="1000"></div></div>
+    <div class="field"><label for="description">Description</label><textarea id="description" name="description"></textarea></div>
+    <button class="btn btn-primary" type="submit">Create and see candidates</button>
+  </form>
+</div>
+{% endblock %}

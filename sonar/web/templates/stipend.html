@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Internship stipend calculator: what an offer is really worth{% endblock %}
+{% block description %}Compare internship offers by what you keep each month after rent, food and commute, and by effective hourly pay. With stipend benchmarks from real hiring posts.{% endblock %}
+{% block canonical %}<link rel="canonical" href="{{ settings().base_url }}/tools/stipend-calculator">{% endblock %}
+{% block main %}
+<div class="wrap">
+  <h1>Stipend calculator</h1>
+  <p class="lede">A ₹25,000 offer in Bengaluru and a ₹15,000 remote offer can leave you with the same money. Put in two offers and see what you actually keep.</p>
+  <div class="grid-2" id="calc">
+    {% for o in ['A', 'B'] %}
+    <div class="card" data-offer>
+      <h2>Offer {{ o }}</h2>
+      <div class="field"><label>Monthly stipend (₹)</label><input type="number" min="0" step="500" data-k="stipend" value="{{ 25000 if o=='A' else 15000 }}"></div>
+      <div class="field"><label>Hours per week</label><input type="number" min="1" max="80" data-k="hours" value="{{ 40 if o=='A' else 30 }}"></div>
+      <div class="field"><label>Rent / PG per month (₹)</label><input type="number" min="0" step="500" data-k="rent" value="{{ 12000 if o=='A' else 0 }}"><div class="hint">0 if you live at home or the role is remote.</div></div>
+      <div class="field"><label>Food per month (₹)</label><input type="number" min="0" step="500" data-k="food" value="{{ 6000 if o=='A' else 3000 }}"></div>
+      <div class="field"><label>Commute per month (₹)</label><input type="number" min="0" step="100" data-k="commute" value="{{ 2500 if o=='A' else 0 }}"></div>
+      <div class="stats" style="margin:0">
+        <div class="stat"><b data-out="keep">–</b><span>you keep / month</span></div>
+        <div class="stat"><b data-out="hourly">–</b><span>stipend per hour</span></div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  <p class="card" id="verdict" style="margin-top:16px" aria-live="polite"></p>
+
+  <h2 style="margin-top:32px">What internships are paying</h2>
+  {% if bench %}
+  <p class="muted small">Median stated stipend from {{ n }} internship posts in the last 90 days that mentioned pay. Most posts don't state pay, so treat this as a rough guide.</p>
+  <div class="table-wrap"><table class="table"><thead><tr><th>Role</th><th>Median / month</th><th>Posts</th></tr></thead><tbody>
+    {% for role, med, count in bench %}<tr><td>{{ role }}</td><td>{{ med|inr }}</td><td>{{ count }}</td></tr>{% endfor %}
+  </tbody></table></div>
+  {% else %}
+  <p class="muted">Not enough posts with stated pay yet to show benchmarks. This fills in as more posts come in.</p>
+  {% endif %}
+</div>
+<script>
+(() => {
+  const fmt = n => "₹" + Math.round(n).toLocaleString("en-IN");
+  const cards = [...document.querySelectorAll("[data-offer]")];
+  function calc() {
+    const res = cards.map(c => {
+      const v = k => Math.max(0, Number(c.querySelector(`[data-k=${k}]`).value) || 0);
+      const keep = v("stipend") - v("rent") - v("food") - v("commute");
+      const hourly = v("hours") ? v("stipend") / (v("hours") * 4.33) : 0;
+      c.querySelector("[data-out=keep]").textContent = fmt(keep);
+      c.querySelector("[data-out=hourly]").textContent = fmt(hourly);
+      return { keep, hourly };
+    });
+    const [a, b] = res, d = Math.abs(a.keep - b.keep);
+    document.getElementById("verdict").textContent = d < 500
+      ? "Both offers leave you with about the same money. Pick on the work and the team."
+      : `Offer ${a.keep > b.keep ? "A" : "B"} leaves you ${fmt(d)} more each month.`;
+  }
+  document.getElementById("calc").addEventListener("input", calc);
+  calc();
+})();
+</script>
+{% endblock %}

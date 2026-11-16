@@ -1,4 +1,57 @@
-# ⚡ HiringSonar: Real-Time Tech Hiring Sonar
+# ⚡ HiringSonar
+
+## Platform (v2): a job agent for students and freshers
+
+Finds hiring posts on LinkedIn, X and Hacker News minutes after they go up, messages each student the ones that fit (Telegram / WhatsApp), applies from the student's own Gmail in one tap, finds people who give referrals, follows up automatically, and lets partner companies invite students to interviews directly.
+
+### Architecture
+
+```
+ sources (LinkedIn, X, HN) ─► ingest_post ─► Claude extraction ─► jobs ─► match_job ─► matches
+                                                                                │
+ Telegram / WhatsApp webhooks ─► chat_event ─► bot engine ─┐                     ▼
+ web app (FastAPI) ────────────────────────────────────────┼─► actions ─► outbox ─► deliver
+                                                           └─► send_application / send_referral ─► Gmail API
+                     Postgres: data + task queue (FOR UPDATE SKIP LOCKED) + outbox
+```
+
+- **Processes** (one image, `python -m sonar <role>`): `api` (stateless, scale out), `worker` (scale out, optionally `--kinds` per pool), `scheduler` (safe to run twice), `migrate`.
+- **Queue** lives in Postgres (`sonar/queue.py`): enqueue happens in the same transaction as the data change; retries with backoff; dead tasks keep their error.
+- **No double sends**: outbox rows have unique idempotency keys; Gmail sends are at-most-once (`sending` marker committed before the API call; an interrupted send is flagged for the student, never retried blindly). Covered by tests.
+- **AI cost scales with jobs, not jobs × students**: Claude reads each post and each resume once; matching is SQL + an explainable score (`sonar/matching.py`). Without `ANTHROPIC_API_KEY` everything still runs on the v1 regex extractor and email templates.
+
+### Run locally
+
+```bash
+brew install postgresql@17 && brew services start postgresql@17 && createdb hiringsonar
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+cp .env.example .env            # fill in what you have; everything is optional
+.venv/bin/python -m sonar migrate
+.venv/bin/python -m sonar seed-demo   # fictional sample jobs
+.venv/bin/python -m sonar api --reload        # http://localhost:8000
+.venv/bin/python -m sonar worker              # second terminal
+.venv/bin/python -m sonar scheduler           # third terminal: scrapes every 5 min
+```
+
+Without Google keys, `/login` falls back to a dev-only email sign-in (disabled when `ENV=prod`). Tests: `createdb hiringsonar_test && .venv/bin/python -m pytest`.
+
+Docker: `docker compose up -d --scale worker=3`.
+
+### What needs your accounts before launch
+
+| Feature | Needs | Notes |
+|---|---|---|
+| Clean extraction, AI emails, resume parsing, tailoring | `ANTHROPIC_API_KEY` | Model set by `AI_MODEL` |
+| Sign-in + Gmail sending | Google OAuth client, Gmail API enabled | `gmail.send` and `gmail.metadata` are restricted scopes: 100 test users until Google verification + CASA assessment |
+| Telegram chat | Bot from @BotFather, then `python -m sonar telegram-webhook` | |
+| WhatsApp chat | Meta business verification, WhatsApp Cloud API number, an approved `job_alert` template | Free-form messages only within 24h of the student's last message; the template is used outside it |
+| X source | Paid X API plan (`X_BEARER_TOKEN`) | Skipped when empty |
+
+The v1 board still works at `/board` on the new API. v1 docs follow.
+
+---
+
+## v1: Real-Time Tech Hiring Sonar
 
 > **Apply before the crowd shows up.** An automated system that scans LinkedIn and Hacker News for raw hiring posts from founders and engineering leads, broadcasts instant alerts to segmented Telegram channels, and renders a live, interactive Job Board with audio alerts and 1-click cold outreach.
 

@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% from "_macros.html" import job_row %}
+{% block title %}{{ job.title }}{% if job.company %} at {{ job.company }}{% endif %}{% if job.cities %} · {{ job.cities|join(', ') }}{% endif %}{% endblock %}
+{% block description %}{{ job.summary[:155] }}{% endblock %}
+{% block canonical %}<link rel="canonical" href="{{ settings().base_url }}{{ canonical }}">{% endblock %}
+{% block head %}<script type="application/ld+json">{{ ld|safe }}</script>{% endblock %}
+{% block main %}
+<div class="wrap split">
+  <article>
+    <div style="display:flex;gap:14px;align-items:center;margin-bottom:12px">
+      <span class="sticker {{ job.posted_at|band }}">{{ job.posted_at|age }}</span>
+      <div>
+        <h1 style="margin:0">{{ job.title }}</h1>
+        <div class="muted">{{ job.company or 'Company not named' }} · {{ job.location or ('Remote' if job.remote else 'Location not stated') }}</div>
+      </div>
+    </div>
+    <div class="why" style="margin-bottom:16px">
+      {% if job.job_type %}<span class="tag">{{ job.job_type.replace('_',' ') }}</span>{% endif %}
+      {% if job.level %}<span class="tag">{{ job.level }}</span>{% endif %}
+      {% if job.stipend_min %}<span class="tag">{{ job.stipend_min|inr }}{% if job.stipend_max and job.stipend_max != job.stipend_min %}–{{ job.stipend_max|inr }}{% endif %}/month</span>{% elif job.salary_range %}<span class="tag">{{ job.salary_range }}</span>{% endif %}
+      {% for s in job.skills %}<span class="tag">{{ s }}</span>{% endfor %}
+    </div>
+    <p>{{ job.summary }}</p>
+    <h2>The original post</h2>
+    <p class="small muted">Posted by {{ job.poster_name or 'someone on the team' }}{% if job.poster_title %} ({{ job.poster_title[:120] }}){% endif %} on {{ {'linkedin':'LinkedIn','x':'X','hn':'Hacker News'}.get(job.source, job.source) }}.</p>
+    <div class="post-text">{{ job.raw_text }}</div>
+  </article>
+  <aside>
+    <div class="card">
+      <h2>Apply</h2>
+      {% if user and user.role == 'student' %}
+        <form method="post" action="/app/jobs/{{ job.id }}/apply"><button class="btn btn-primary" style="width:100%" type="submit">{% if job.direct_email %}Apply for me{% else %}Track & apply{% endif %}</button></form>
+        <form method="post" action="/app/jobs/{{ job.id }}/referral" style="margin-top:8px"><button class="btn" style="width:100%" type="submit">Get a referral</button></form>
+        <a class="btn btn-ghost" style="width:100%;margin-top:8px" href="/app/jobs/{{ job.id }}/tailor">Tailor my resume</a>
+      {% else %}
+        <p class="small muted">Sign in to apply from your Gmail in one tap and get referrals.</p>
+        <a class="btn btn-primary" style="width:100%" href="/login?next=/jobs/{{ job.id }}">Apply for me</a>
+      {% endif %}
+      <a class="btn" style="width:100%;margin-top:8px" href="{{ job.post_url }}" rel="nofollow noopener" target="_blank">Open original post</a>
+    </div>
+    {% if similar %}
+    <div class="card"><h2>Similar, this fortnight</h2>
+      {% for s in similar %}<p class="small" style="margin:0 0 8px"><a href="/jobs/{{ s.id }}/{{ (s.title ~ ' ' ~ s.company)|slug }}">{{ s.title }}</a><br><span class="muted">{{ s.company }} · {{ s.posted_at|age }} ago</span></p>{% endfor %}
+    </div>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}

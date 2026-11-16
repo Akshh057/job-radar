@@ -108,7 +108,15 @@ def is_hiring_post(text: str) -> bool:
         "our team is hiring", "looking for a founding", "looking for a senior",
         "looking for an engineer", "looking for a developer", "join our team as",
         "join us as a", "open role:", "open position:", "actively recruiting for",
-        "hiring update", "hiring alert"
+        "hiring update", "hiring alert",
+        # Broader wording used in student / fresher posts. This is a cheap pre-filter;
+        # with Claude configured, the model makes the final is-this-an-opening call.
+        " is hiring", " are hiring", "now hiring", "hiring for", "#hiring", "hiring freshers",
+        "hiring interns", "looking for interns", "looking for an intern", "looking for freshers",
+        "internship opportunity", "internship opening", "job opening", "job opportunity",
+        "openings for", "vacancy", "vacancies", "off campus drive", "off-campus drive",
+        "walk-in drive", "applications are open", "send your resume", "share your resume",
+        "share your cv", "drop your resume", "drop your cv",
     ]
     
     return any(kw in text_lower for kw in hiring_keywords)

@@ -26,3 +26,7 @@ data/*.db-wal
 Thumbs.db
 .idea/
 .vscode/
+
+# Platform
+.venv/
+data/uploads/

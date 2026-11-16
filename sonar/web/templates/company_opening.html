@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}{{ o.title }} · Candidates{% endblock %}
+{% block main %}
+<div class="wrap">
+  <p class="small"><a href="/company">← Dashboard</a></p>
+  <h1>{{ o.title }}</h1>
+  <p class="lede">{{ cands|length }} students fit, best first. Invite with up to three slots (IST); they book from their chat.</p>
+  {% for c in cands %}
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap">
+      <div style="flex:1;min-width:260px">
+        <h2 style="margin:0">{{ c.first }} <span class="tag">{{ c.score }} fit</span></h2>
+        <p class="small muted" style="margin:2px 0 8px">{{ c.p.college or 'College not stated' }}{% if c.p.grad_year %} · {{ c.p.grad_year }}{% endif %}{% if c.p.degree %} · {{ c.p.degree }}{% endif %}</p>
+        {% if c.p.resume_summary %}<p class="small" style="margin:0 0 8px">{{ c.p.resume_summary }}</p>{% endif %}
+        <div class="why">{% for r in c.reasons %}<span class="tag">{{ r }}</span>{% endfor %}{% for s in c.p.skills[:8] %}<span class="tag">{{ s }}</span>{% endfor %}</div>
+      </div>
+      <div style="min-width:260px">
+        {% if c.invite %}
+          <p><span class="status {{ c.invite.status }}">{{ c.invite.status }}</span></p>
+        {% else %}
+          <details><summary class="btn btn-primary">Invite to interview</summary>
+            <form method="post" action="/company/openings/{{ o.id }}/invite" style="margin-top:10px">
+              <input type="hidden" name="student_id" value="{{ c.p.user_id }}">
+              {% for d in default_slots %}<div class="field" style="margin-bottom:8px"><label class="visually-hidden" for="slot-{{ c.p.user_id }}-{{ loop.index }}">Slot {{ loop.index }}</label><input id="slot-{{ c.p.user_id }}-{{ loop.index }}" type="datetime-local" name="slots" value="{{ d }}"></div>{% endfor %}
+              <div class="field"><label for="note-{{ c.p.user_id }}">Note</label><input id="note-{{ c.p.user_id }}" name="note" type="text" placeholder="30-min call with the growth lead"></div>
+              <div class="field"><label for="link-{{ c.p.user_id }}">Meeting link</label><input id="link-{{ c.p.user_id }}" name="meeting_link" type="url" placeholder="https://meet.google.com/…"></div>
+              <button class="btn btn-primary" type="submit">Send invite</button>
+            </form>
+          </details>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+  {% else %}
+  <div class="card"><p class="muted" style="margin:0">No students fit yet. Broader cities or skills bring more.</p></div>
+  {% endfor %}
+</div>
+{% endblock %}

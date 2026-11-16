@@ -1,0 +1,41 @@
+"""Periodic work. Only enqueues; workers do the work.
+
+Safe to run more than one copy: every periodic task uses a dedupe key, so a second
+scheduler can't create a duplicate while the first task is queued or running.
+"""
+
+from __future__ import annotations
+
+import logging
+import time
+
+from sonar.db import session_scope
+from sonar.queue import enqueue
+from sonar.settings import get_settings
+
+log = logging.getLogger("sonar.scheduler")
+
+
+def schedule() -> list[tuple[str, int, bool]]:
+    s = get_settings()
+    return [
+        # (task kind, every N seconds, enabled)
+        ("scrape_linkedin", 300, True),
+        ("scrape_x", 600, bool(s.x_bearer_token)),
+        ("scrape_hn", 3600, True),
+        ("followups_scan", 1800, True),
+        ("cleanup", 86400, True),
+    ]
+
+
+def run(tick: float = 10.0) -> None:
+    last: dict[str, float] = {}
+    log.info("scheduler started")
+    while True:
+        now = time.monotonic()
+        for kind, every, enabled in schedule():
+            if enabled and now - last.get(kind, -1e9) >= every:
+                with session_scope() as s:
+                    enqueue(s, kind, {}, dedupe_key=f"periodic:{kind}", max_attempts=2)
+                last[kind] = now
+        time.sleep(tick)

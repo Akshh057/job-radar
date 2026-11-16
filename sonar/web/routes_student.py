@@ -1,0 +1,261 @@
+from __future__ import annotations
+
+from typing import Optional
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import RedirectResponse
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from sonar import ai
+from sonar.ai import ROLE_CATEGORIES
+from sonar.channels.bot import connect_code
+from sonar.db import get_db
+from sonar.ingest import INDIAN_CITIES
+from sonar.models import (
+    Application, ChannelLink, InterviewInvite, Job, Match, Profile, ReferralRequest, User,
+)
+from sonar.queue import enqueue
+from sonar.resumes import pdf_text, store
+from sonar.services import actions, gmail
+from sonar.settings import get_settings
+from sonar.web.deps import flash, render, require_user
+
+router = APIRouter(prefix="/app")
+
+TRACKER_STATES = ["manual", "draft", "queued", "sent", "replied", "interview", "offer", "rejected", "failed"]
+
+
+def _profile(s: Session, user: User) -> Profile:
+    p = s.get(Profile, user.id)
+    if not p:
+        p = Profile(user_id=user.id, roles=[], cities=[], job_types=["internship", "full_time"], skills=[])
+        s.add(p)
+        s.flush()
+    return p
+
+
+def _ctx(s: Session, user: User, **kw) -> dict:
+    counts = dict(s.execute(select(Match.status, func.count()).where(Match.user_id == user.id)
+                            .group_by(Match.status)).all())
+    return {"user": user, "nav_counts": counts, **kw}
+
+
+@router.get("")
+def matches(request: Request, show: str = "open", user: User = Depends(require_user), s: Session = Depends(get_db)):
+    if user.role == "company":
+        return RedirectResponse("/company", 303)
+    p = _profile(s, user)
+    if not p.resume_text:
+        return RedirectResponse("/app/onboarding", 303)
+    statuses = {"open": ["new", "notified"], "applied": ["applied", "referral"], "skipped": ["skipped"]}.get(show, ["new", "notified"])
+    rows = s.execute(
+        select(Match, Job).join(Job, Job.id == Match.job_id)
+        .where(Match.user_id == user.id, Match.status.in_(statuses))
+        .order_by(Job.posted_at.desc()).limit(100)
+    ).all()
+    invites = s.scalars(select(InterviewInvite).where(InterviewInvite.user_id == user.id,
+                                                      InterviewInvite.status == "sent")).all()
+    has_chat = s.scalar(select(func.count()).select_from(ChannelLink).where(ChannelLink.user_id == user.id))
+    return render(request, "app_matches.html", _ctx(
+        s, user, rows=rows, show=show, invites=invites, has_chat=bool(has_chat),
+        gmail_ok=gmail.gmail_connected(s, user.id)))
+
+
+@router.get("/onboarding")
+def onboarding(request: Request, user: User = Depends(require_user), s: Session = Depends(get_db)):
+    p = _profile(s, user)
+    return render(request, "onboarding.html", _ctx(
+        s, user, p=p, roles=ROLE_CATEGORIES, cities=sorted(INDIAN_CITIES)))
+
+
+@router.post("/onboarding")
+async def onboarding_save(
+    request: Request,
+    resume: Optional[UploadFile] = File(None),
+    name: str = Form(""),
+    roles: list[str] = Form([]),
+    cities: list[str] = Form([]),
+    job_types: list[str] = Form([]),
+    remote_ok: bool = Form(False),
+    min_stipend: int = Form(0),
+    skills: str = Form(""),
+    apply_mode: str = Form("ask"),
+    visible_to_companies: bool = Form(False),
+    user: User = Depends(require_user),
+    s: Session = Depends(get_db),
+):
+    p = _profile(s, user)
+    if name.strip():
+        user.name = name.strip()[:200]
+    new_resume = False
+    if resume is not None and resume.filename:
+        data = await resume.read()
+        try:
+            path = store(user.id, data)
+            text = pdf_text(data)
+        except ValueError as e:
+            flash(request, str(e))
+            return RedirectResponse("/app/onboarding", 303)
+        if len(text) < 80:
+            flash(request, "Couldn't read text from that PDF. Export it from Word/Google Docs (not a scan) and try again.")
+            return RedirectResponse("/app/onboarding", 303)
+        p.resume_path, p.resume_text = path, text
+        new_resume = True
+    elif not p.resume_text:
+        flash(request, "Upload your resume (PDF) to continue.")
+        return RedirectResponse("/app/onboarding", 303)
+
+    p.roles = [r for r in roles if r in ROLE_CATEGORIES]
+    p.cities = [c for c in cities if c in INDIAN_CITIES]
+    p.job_types = [j for j in job_types if j in ("internship", "full_time")] or ["internship", "full_time"]
+    p.remote_ok = remote_ok
+    p.min_stipend = max(0, min_stipend)
+    p.skills = [x.strip().lower() for x in skills.split(",") if x.strip()][:25] or p.skills
+    p.apply_mode = "auto" if apply_mode == "auto" else "ask"
+    p.visible_to_companies = visible_to_companies
+    if new_resume:
+        enqueue(s, "parse_resume", {"user_id": user.id}, dedupe_key=f"parse_resume:{user.id}")
+    else:
+        enqueue(s, "match_user", {"user_id": user.id}, dedupe_key=f"match_user:{user.id}")
+    flash(request, "Saved. Matching you against fresh posts now.")
+    return RedirectResponse("/app", 303)
+
+
+@router.post("/jobs/{job_id}/apply")
+def apply(request: Request, job_id: str, send: bool = Form(False), user: User = Depends(require_user), s: Session = Depends(get_db)):
+    app, msg = actions.apply_now(s, user.id, job_id, approved=send)
+    if app.status == "manual":
+        flash(request, "No email in this post, so apply through the post. It's in your tracker.")
+    return RedirectResponse(f"/app/applications/{app.id}", 303)
+
+
+@router.post("/jobs/{job_id}/referral")
+def referral(request: Request, job_id: str, user: User = Depends(require_user), s: Session = Depends(get_db)):
+    flash(request, actions.request_referral(s, user.id, job_id))
+    return RedirectResponse("/app/referrals", 303)
+
+
+@router.post("/jobs/{job_id}/skip")
+def skip(job_id: str, user: User = Depends(require_user), s: Session = Depends(get_db)):
+    m = s.scalars(select(Match).where(Match.user_id == user.id, Match.job_id == job_id)).first()
+    if m:
+        m.status = "skipped"
+    return RedirectResponse("/app", 303)
+
+
+@router.get("/jobs/{job_id}/tailor")
+def tailor(request: Request, job_id: str, user: User = Depends(require_user), s: Session = Depends(get_db)):
+    job = s.get(Job, job_id) or _404()
+    tr = ai.tailor_resume(actions._student(s, user.id), actions._job(job))
+    return render(request, "tailor.html", _ctx(s, user, job=job, tr=tr))
+
+
+@router.get("/applications")
+def applications(request: Request, user: User = Depends(require_user), s: Session = Depends(get_db)):
+    apps = s.scalars(select(Application).where(Application.user_id == user.id)
+                     .order_by(Application.created_at.desc())).all()
+    by_state: dict[str, list] = {}
+    for a in apps:
+        by_state.setdefault(a.status, []).append(a)
+    sent = sum(len(by_state.get(k, [])) for k in ("sent", "replied", "interview", "offer", "rejected"))
+    replied = sum(len(by_state.get(k, [])) for k in ("replied", "interview", "offer"))
+    return render(request, "app_applications.html", _ctx(
+        s, user, apps=apps, by_state=by_state, states=TRACKER_STATES, sent=sent, replied=replied))
+
+
+@router.get("/applications/{app_id}")
+def application_detail(request: Request, app_id: int, user: User = Depends(require_user), s: Session = Depends(get_db)):
+    app = s.get(Application, app_id)
+    if not app or app.user_id != user.id:
+        _404()
+    return render(request, "app_application.html", _ctx(
+        s, user, app=app, gmail_ok=gmail.gmail_connected(s, user.id), states=TRACKER_STATES))
+
+
+@router.post("/applications/{app_id}/edit")
+def application_edit(request: Request, app_id: int, subject: str = Form(...), body: str = Form(...),
+                     action: str = Form("save"), user: User = Depends(require_user), s: Session = Depends(get_db)):
+    app = s.get(Application, app_id)
+    if not app or app.user_id != user.id:
+        _404()
+    if app.status in ("draft", "failed"):
+        app.subject, app.body = subject[:300], body
+        if app.status == "failed":
+            app.status = "draft"
+        if action == "send":
+            actions.approve_application(s, app.id, user.id)
+            flash(request, f"Sending to {app.to_email}. You'll get a message when it's out.")
+        else:
+            flash(request, "Draft saved.")
+    return RedirectResponse(f"/app/applications/{app_id}", 303)
+
+
+@router.post("/applications/{app_id}/status")
+def application_status(app_id: int, status: str = Form(...), user: User = Depends(require_user), s: Session = Depends(get_db)):
+    """Students record outcomes we can't see (an interview call, an offer)."""
+    app = s.get(Application, app_id)
+    if not app or app.user_id != user.id:
+        _404()
+    if status in ("sent", "replied", "interview", "offer", "rejected") and app.status not in ("queued", "sending"):
+        app.status = status
+        if status != "sent":
+            app.next_followup_at = None
+    return RedirectResponse("/app/applications", 303)
+
+
+@router.get("/referrals")
+def referrals(request: Request, user: User = Depends(require_user), s: Session = Depends(get_db)):
+    reqs = s.scalars(select(ReferralRequest).where(ReferralRequest.user_id == user.id)
+                     .order_by(ReferralRequest.created_at.desc())).all()
+    return render(request, "app_referrals.html", _ctx(s, user, reqs=reqs, gmail_ok=gmail.gmail_connected(s, user.id)))
+
+
+@router.post("/referrals/{req_id}/send")
+def referral_send(request: Request, req_id: int, user: User = Depends(require_user), s: Session = Depends(get_db)):
+    flash(request, actions.approve_referral(s, req_id, user.id))
+    return RedirectResponse("/app/referrals", 303)
+
+
+@router.get("/interviews/{invite_id}")
+def interview(request: Request, invite_id: int, user: User = Depends(require_user), s: Session = Depends(get_db)):
+    inv = s.get(InterviewInvite, invite_id)
+    if not inv or inv.user_id != user.id:
+        _404()
+    from datetime import timedelta, timezone
+
+    return render(request, "app_interview.html", _ctx(s, user, inv=inv, ist=timezone(timedelta(hours=5, minutes=30))))
+
+
+@router.post("/interviews/{invite_id}/book")
+def interview_book(request: Request, invite_id: int, slot: int = Form(...), user: User = Depends(require_user), s: Session = Depends(get_db)):
+    flash(request, actions.book_slot(s, invite_id, user.id, slot))
+    return RedirectResponse(f"/app/interviews/{invite_id}", 303)
+
+
+@router.post("/interviews/{invite_id}/decline")
+def interview_decline(invite_id: int, user: User = Depends(require_user), s: Session = Depends(get_db)):
+    inv = s.get(InterviewInvite, invite_id)
+    if inv and inv.user_id == user.id and inv.status == "sent":
+        inv.status = "declined"
+    return RedirectResponse("/app", 303)
+
+
+@router.get("/settings")
+def settings_page(request: Request, user: User = Depends(require_user), s: Session = Depends(get_db)):
+    st = get_settings()
+    chats = s.scalars(select(ChannelLink).where(ChannelLink.user_id == user.id)).all()
+    tg_url = f"https://t.me/{st.telegram_bot_username}?start={connect_code(user.id)}" if st.telegram_bot_username else ""
+    return render(request, "app_settings.html", _ctx(
+        s, user, chats=chats, tg_url=tg_url, gmail_ok=gmail.gmail_connected(s, user.id),
+        p=_profile(s, user)))
+
+
+@router.post("/settings/pause")
+def pause(paused: bool = Form(False), user: User = Depends(require_user), s: Session = Depends(get_db)):
+    s.get(User, user.id).alerts_paused = paused
+    return RedirectResponse("/app/settings", 303)
+
+
+def _404():
+    raise HTTPException(404, "Not found")

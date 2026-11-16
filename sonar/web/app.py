@@ -1,0 +1,72 @@
+"""FastAPI app: public site + SEO pages, student app, company portal, chat webhooks,
+and the v1 JSON API the existing board (web/static) still uses.
+
+Stateless: sessions live in a signed cookie and everything else in Postgres, so any
+number of copies can run behind a load balancer.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+from urllib.parse import quote, urlparse
+
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from starlette.middleware.sessions import SessionMiddleware
+
+from sonar.settings import get_settings
+from sonar.web.deps import LoginRequired
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def create_app() -> FastAPI:
+    s = get_settings()
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    app = FastAPI(title=s.app_name, docs_url=None if s.is_prod else "/docs", redoc_url=None)
+
+    @app.middleware("http")
+    async def same_origin_posts(request: Request, call_next):
+        # CSRF guard for cookie-authenticated form posts. Webhooks and the public
+        # JSON API authenticate differently and are exempt.
+        if request.method == "POST" and not request.url.path.startswith(("/webhooks/", "/api/")):
+            origin = request.headers.get("origin") or request.headers.get("referer") or ""
+            if origin and urlparse(origin).netloc != request.url.netloc:
+                return JSONResponse({"error": "cross-site request blocked"}, status_code=403)
+        return await call_next(request)
+
+    app.add_middleware(SessionMiddleware, secret_key=s.secret_key, session_cookie="hs_session",
+                       max_age=60 * 60 * 24 * 30, same_site="lax", https_only=s.is_prod)
+
+    @app.exception_handler(LoginRequired)
+    async def _login(request: Request, exc: LoginRequired):
+        return RedirectResponse(f"/login?next={quote(exc.next_url)}", status_code=303)
+
+    from sonar.web import routes_auth, routes_company, routes_public, routes_student, routes_webhooks
+
+    app.include_router(routes_webhooks.router)
+    app.include_router(routes_auth.router)
+    app.include_router(routes_student.router)
+    app.include_router(routes_company.router)
+    app.include_router(routes_public.router)
+
+    app.mount("/static", StaticFiles(directory=os.path.join(os.path.dirname(__file__), "static")), name="static")
+    # v1 board assets
+    app.mount("/board-assets", StaticFiles(directory=os.path.join(ROOT, "web", "static")), name="board")
+
+    @app.get("/healthz")
+    def healthz():
+        from sqlalchemy import text
+
+        from sonar.db import session_scope
+
+        with session_scope() as db:
+            db.execute(text("select 1"))
+        return {"ok": True}
+
+    return app
+
+
+app = create_app()

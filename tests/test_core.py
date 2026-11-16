@@ -1,0 +1,192 @@
+from datetime import datetime, timezone
+
+from sqlalchemy import func, select
+
+from sonar import matching
+from sonar.channels import bot
+from sonar.channels.base import Inbound
+from sonar.db import session_scope
+from sonar.ingest import save_job
+from sonar.models import Application, Job, Match, OutboxMessage, Task
+from sonar.queue import enqueue, handler, run_one
+from sonar.services import actions, gmail
+
+from tests.conftest import drain
+from tests.factories import make_job, make_student
+
+
+# ---------------------------------------------------------------- queue
+
+def test_dedupe_key_blocks_duplicate_while_active():
+    with session_scope() as s:
+        enqueue(s, "noop", {}, dedupe_key="k")
+        enqueue(s, "noop", {}, dedupe_key="k")
+    with session_scope() as s:
+        assert s.scalar(select(func.count()).select_from(Task)) == 1
+
+
+def test_failed_task_retries_then_dies():
+    calls = []
+
+    @handler("boom")
+    def _boom(payload):
+        calls.append(1)
+        raise RuntimeError("nope")
+
+    with session_scope() as s:
+        enqueue(s, "boom", {}, max_attempts=2)
+    drain()
+    with session_scope() as s:
+        t = s.scalars(select(Task)).one()
+        assert t.status == "dead" and t.attempts == 2 and "nope" in t.last_error
+    assert len(calls) == 2
+
+
+# ---------------------------------------------------------------- matching
+
+def test_score_explains_and_blocks():
+    from sonar.models import Profile
+
+    p = Profile(roles=["data"], cities=["Bengaluru"], job_types=["internship"], skills=["sql"], remote_ok=True, min_stipend=0)
+    good = Job(role_category="data", cities=["Bengaluru"], job_type="internship", level="intern", skills=["sql"], remote=False)
+    fit = matching.score(good, p)
+    assert fit.score >= 80 and "Bengaluru" in fit.reasons
+    senior = Job(role_category="data", cities=["Bengaluru"], job_type="internship", level="experienced", skills=[], remote=False)
+    assert matching.score(senior, p).blocked
+    elsewhere = Job(role_category="data", cities=["Chennai"], job_type="internship", level="intern", skills=[], remote=False)
+    assert matching.score(elsewhere, p).blocked == "not in your cities"
+
+
+def test_new_job_matches_student_and_sends_one_alert(sent_telegram):
+    uid = make_student()
+    make_student(email="b@x.com", chat="1002", roles=["design"], skills=["figma"])
+    with session_scope() as s:
+        job = s.get(Job, make_job())
+        payload = {c.name: getattr(job, c.name) for c in Job.__table__.columns if c.name != "search"}
+        s.delete(job)
+    save_job(payload)
+    drain()
+    with session_scope() as s:
+        matches = s.scalars(select(Match)).all()
+        assert [m.user_id for m in matches] == [uid]
+        assert matches[0].status == "notified"
+    assert len(sent_telegram) == 1
+    msg = sent_telegram[0]
+    assert "Swiggy is hiring: Product Analyst Intern" in msg["text"]
+    assert [b["label"] for b in msg["buttons"]] == ["Apply for me", "Get a referral", "Skip"]
+
+
+# ---------------------------------------------------------------- chat + apply
+
+def test_unknown_chat_gets_signup_link(sent_telegram):
+    bot.handle(Inbound("telegram", "999", "Aarav", text="hi"))
+    drain()
+    assert "sign in with Google" in sent_telegram[0]["text"]
+    assert "/start?t=" in sent_telegram[0]["links"][0]["url"]
+
+
+def test_apply_button_drafts_then_sends_once(sent_telegram, monkeypatch):
+    uid = make_student(gmail=True)
+    job_id = make_job()
+    sends = []
+    monkeypatch.setattr(gmail, "send", lambda s, *a, **k: sends.append(a) or gmail.Sent("m1", "t1"))
+
+    bot.handle(Inbound("telegram", "1001", data=f"a:{job_id}"))
+    drain()
+    draft_msg = sent_telegram[-1]
+    assert "hr@swiggy.in" in draft_msg["text"]
+    with session_scope() as s:
+        app = s.scalars(select(Application)).one()
+        assert app.status == "draft"
+
+    # Double tap on "Send it": still exactly one email.
+    bot.handle(Inbound("telegram", "1001", data=f"sa:{app.id}"))
+    bot.handle(Inbound("telegram", "1001", data=f"sa:{app.id}"))
+    drain()
+    assert len(sends) == 1
+    with session_scope() as s:
+        app = s.get(Application, app.id)
+        assert app.status == "sent" and app.gmail_thread_id == "t1" and app.next_followup_at
+    assert any("Applied to Product Analyst Intern" in m["text"] for m in sent_telegram)
+
+
+def test_send_without_gmail_asks_to_connect(sent_telegram):
+    uid = make_student(gmail=False)
+    job_id = make_job()
+    with session_scope() as s:
+        app, _ = actions.apply_now(s, uid, job_id, approved=True)
+    drain()
+    with session_scope() as s:
+        assert s.scalars(select(Application)).one().status == "draft"
+    assert any("Connect your Gmail" in m["text"] for m in sent_telegram)
+
+
+def test_interrupted_send_is_not_retried(sent_telegram, monkeypatch):
+    uid = make_student(gmail=True)
+    job_id = make_job()
+    with session_scope() as s:
+        app = actions.prepare_application(s, uid, job_id)
+        app.status = "sending"  # worker died after marking, before recording the result
+        app_id = app.id
+    monkeypatch.setattr(gmail, "send", lambda *a, **k: (_ for _ in ()).throw(AssertionError("must not send")))
+    actions.send_application(app_id)
+    with session_scope() as s:
+        assert s.get(Application, app_id).status == "failed"
+
+
+def test_daily_cap_defers_to_tomorrow(sent_telegram, monkeypatch):
+    from sonar.settings import get_settings
+
+    monkeypatch.setattr(get_settings(), "max_auto_applies_per_day", 0)
+    uid = make_student(gmail=True)
+    job_id = make_job()
+    with session_scope() as s:
+        actions.apply_now(s, uid, job_id, approved=True)
+    run_one()
+    with session_scope() as s:
+        assert s.scalars(select(Application)).one().status == "queued"
+        later = s.scalars(select(Task).where(Task.dedupe_key.like("send_app_later:%"))).one()
+        assert later.run_at > datetime.now(timezone.utc)
+
+
+def test_outbox_key_prevents_duplicate_messages(sent_telegram):
+    uid = make_student()
+    with session_scope() as s:
+        from sonar.services.outbox import notify
+
+        notify(s, uid, "same-key", "hello")
+        notify(s, uid, "same-key", "hello")
+    drain()
+    assert len(sent_telegram) == 1
+
+
+def test_interview_invite_and_booking(sent_telegram):
+    from sonar.models import Company, Opening
+
+    uid = make_student()
+    with session_scope() as s:
+        c = Company(owner_user_id=uid, name="Zepto")
+        s.add(c)
+        s.flush()
+        o = Opening(company_id=c.id, title="Growth Associate", role_category="growth")
+        s.add(o)
+        s.flush()
+        slots = [datetime(2026, 11, 20, 11, 0, tzinfo=timezone.utc), datetime(2026, 11, 20, 12, 0, tzinfo=timezone.utc)]
+        inv = actions.invite(s, o, uid, slots)
+        inv_id = inv.id
+    drain()
+    assert "Zepto picked you" in sent_telegram[0]["text"]
+    assert sent_telegram[0]["buttons"][1]["data"] == f"b:{inv_id}:1"
+    bot.handle(Inbound("telegram", "1001", data=f"b:{inv_id}:1"))
+    drain()
+    assert "Booked: Growth Associate at Zepto" in sent_telegram[-1]["text"]
+    bot.handle(Inbound("telegram", "1001", data=f"b:{inv_id}:0"))
+    drain()
+    assert "already booked" in sent_telegram[-1]["text"]
+
+
+def test_telegram_connect_code_round_trip():
+    code = bot.connect_code(42)
+    assert len(code) <= 64 and set(code) <= set("0123456789abcdef-")
+    assert bot.read_connect_code(code) == 42
+    assert bot.read_connect_code(code[:-1] + ("0" if code[-1] != "0" else "1")) is None
