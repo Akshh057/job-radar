@@ -1,5 +1,5 @@
 """
-Telegram Broadcaster for JobRadar.
+Telegram Broadcaster for HiringSonar.
 Formats rich markdown alerts with inline interactive buttons and cold pitch templates.
 """
 
@@ -133,7 +133,7 @@ def test_telegram_connection(bot_token: str, channel_id: str) -> Tuple[bool, str
         test_send_url = f"https://api.telegram.org/bot{bot_token}/sendMessage"
         send_resp = requests.post(test_send_url, json={
             "chat_id": channel_id,
-            "text": "🟢 *JobRadar Bot Connected Successfully!*\nReady to broadcast instant hiring alerts.",
+            "text": "🟢 *HiringSonar Bot Connected Successfully!*\nReady to broadcast instant hiring alerts.",
             "parse_mode": "Markdown"
         }, timeout=6)
         

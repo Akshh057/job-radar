@@ -14,7 +14,7 @@ Secondary: recruiters and founders who pay to pin a featured opening.
 
 ## Product Purpose
 
-JobRadar scans LinkedIn and Hacker News "Who is Hiring" for raw hiring posts from founders, engineering leads, and recruiters, and surfaces them within minutes. The job board's job is to let a visitor scan the freshest posts and apply or message the poster fast. Success is a visitor reaching the original post, a direct email, or a copied outreach pitch in as few steps as possible.
+HiringSonar scans LinkedIn and Hacker News "Who is Hiring" for raw hiring posts from founders, engineering leads, and recruiters, and surfaces them within minutes. The job board's job is to let a visitor scan the freshest posts and apply or message the poster fast. Success is a visitor reaching the original post, a direct email, or a copied outreach pitch in as few steps as possible.
 
 ## Positioning
 
@@ -38,7 +38,7 @@ Speed. Posts are detected minutes after publication, with true post age, poster 
 
 ## Brand Commitments
 
-- Name: JobRadar, by Somtech.
+- Name: HiringSonar, by Somtech.
 - Existing line: "Apply before the crowd shows up."
 
 ## Evidence on Hand

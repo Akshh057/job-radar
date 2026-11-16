@@ -1,5 +1,5 @@
 """
-Database layer for JobRadar.
+Database layer for HiringSonar.
 Manages job storage, deduplication, Telegram broadcast tracking, and featured listings.
 """
 

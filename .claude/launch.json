@@ -2,7 +2,7 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "jobradar-web",
+      "name": "hiringsonar-web",
       "runtimeExecutable": "python3",
       "runtimeArgs": ["run.py", "--serve"],
       "port": 5050

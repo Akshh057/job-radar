@@ -1,6 +1,6 @@
 {
-  "app_name": "JobRadar",
-  "tagline": "Real-time hiring radar for founder posts & hidden openings on LinkedIn",
+  "app_name": "HiringSonar",
+  "tagline": "Real-time hiring sonar for founder posts & hidden openings on LinkedIn",
   "website_url": "http://localhost:5050",
   "check_interval_seconds": 300,
   "max_post_age_days": 2.0,
@@ -27,14 +27,14 @@
     "bot_token": "",
     "channels": {
       "india": {
-        "channel_id": "@jobradar_india",
-        "invite_link": "https://t.me/jobradar_india",
-        "title": "🇮🇳 India Tech Radar"
+        "channel_id": "@hiringsonar_india",
+        "invite_link": "https://t.me/hiringsonar_india",
+        "title": "🇮🇳 HiringSonar India"
       },
       "global": {
-        "channel_id": "@jobradar_global",
-        "invite_link": "https://t.me/jobradar_global",
-        "title": "🌍 Global / Remote Radar"
+        "channel_id": "@hiringsonar_global",
+        "invite_link": "https://t.me/hiringsonar_global",
+        "title": "🌍 HiringSonar Global"
       }
     }
   },

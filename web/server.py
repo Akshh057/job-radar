@@ -1,5 +1,5 @@
 """
-Web Server for JobRadar.
+Web Server for HiringSonar.
 Lightweight, zero-dependency Python HTTP server delivering the Job Board web application
 and REST API endpoints for job browsing, statistics, and recruiter submissions.
 """
@@ -17,7 +17,7 @@ from database import (
 
 STATIC_DIR = os.path.join(os.path.dirname(__file__), "static")
 
-class JobRadarHandler(BaseHTTPRequestHandler):
+class HiringSonarHandler(BaseHTTPRequestHandler):
     def send_json(self, status_code: int, data: Any):
         body = json.dumps(data).encode("utf-8")
         self.send_response(status_code)
@@ -170,8 +170,8 @@ class JobRadarHandler(BaseHTTPRequestHandler):
 
 def run_server(host: str = "0.0.0.0", port: int = 5050):
     server_address = (host, port)
-    httpd = HTTPServer(server_address, JobRadarHandler)
-    print(f"\n🚀 JobRadar Website running at http://localhost:{port}")
+    httpd = HTTPServer(server_address, HiringSonarHandler)
+    print(f"\n🚀 HiringSonar Website running at http://localhost:{port}")
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:

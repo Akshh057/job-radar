@@ -1,5 +1,5 @@
 """
-LinkedIn Post Scraper for JobRadar.
+LinkedIn Post Scraper for HiringSonar.
 Monitors public LinkedIn founder & hiring posts via high-speed Google News indexing
 and resolves posts to full public OpenGraph metadata without requiring login or risking bans.
 Strictly enforces recency windows to eliminate stale or years-old posts.

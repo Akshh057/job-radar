@@ -1,5 +1,5 @@
 """
-AI & Heuristic Extractor for JobRadar.
+AI & Heuristic Extractor for HiringSonar.
 Converts unstructured LinkedIn feed posts into structured job records with tags,
 application channels, and auto-generated Cold DM outreach pitches.
 Strictly extracts the exact role and authentic company name from post headlines,

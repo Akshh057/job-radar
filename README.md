@@ -1,4 +1,4 @@
-# ⚡ JobRadar: Real-Time Tech Hiring Radar
+# ⚡ HiringSonar: Real-Time Tech Hiring Sonar
 
 > **Apply before the crowd shows up.** An automated system that scans LinkedIn and Hacker News for raw hiring posts from founders and engineering leads, broadcasts instant alerts to segmented Telegram channels, and renders a live, interactive Job Board with audio alerts and 1-click cold outreach.
 
@@ -11,7 +11,7 @@ When a startup founder or hiring manager posts on LinkedIn or Hacker News:
 - By hour 6, the poster's inbox is inundated with 400+ generic resumes and they stop reviewing.
 - Traditional job boards take 24–48 hours to crawl and index positions.
 
-**JobRadar bridges this gap** by detecting raw posts within minutes of publication, decoding authentic millisecond timestamps, classifying poster types (Founder vs In-House HR vs Agency), extracting direct contact emails, and arming job seekers with **1-click personalized Cold DMs and emails**.
+**HiringSonar bridges this gap** by detecting raw posts within minutes of publication, decoding authentic millisecond timestamps, classifying poster types (Founder vs In-House HR vs Agency), extracting direct contact emails, and arming job seekers with **1-click personalized Cold DMs and emails**.
 
 ---
 
@@ -43,8 +43,8 @@ LinkedIn Posts (Founders/Recruiters)        Hacker News "Who's Hiring" Thread
                  ┌───────────────────┴───────────────────┐
                  ▼                                       ▼
        Telegram Broadcasts                        Web Application
-• 🇮🇳 @jobradar_india (India tech)         • Live audio chime for sub-hour posts
-• 🌍 @jobradar_global (Global/US Remote)   • City filters (BLR, HYD, DEL, etc.)
+• 🇮🇳 @hiringsonar_india (India tech)         • Live audio chime for sub-hour posts
+• 🌍 @hiringsonar_global (Global/US Remote)   • City filters (BLR, HYD, DEL, etc.)
 • Instant markdown cards with direct apply • 1-Click Cold DM & Direct Email modal
                                            • VIP alert subscriptions & bookmarks
 ```
@@ -75,7 +75,7 @@ Open **`http://localhost:5050`** in your browser.
 
 1. Open Telegram, message `@BotFather`, and create a new bot (`/newbot`).
 2. Copy your **Bot Token** (e.g. `123456789:ABCdefGHI...`).
-3. Create your public or private Telegram channels (e.g. `@jobradar_india` and `@jobradar_global`).
+3. Create your public or private Telegram channels (e.g. `@hiringsonar_india` and `@hiringsonar_global`).
 4. **Add your bot as an Administrator** to both channels with permission to post messages.
 5. In `config.json`, configure:
 
@@ -85,14 +85,14 @@ Open **`http://localhost:5050`** in your browser.
   "bot_token": "YOUR_BOT_TOKEN_HERE",
   "channels": {
     "india": {
-      "channel_id": "@jobradar_india",
-      "invite_link": "https://t.me/jobradar_india",
-      "title": "🇮🇳 India Tech Radar"
+      "channel_id": "@hiringsonar_india",
+      "invite_link": "https://t.me/hiringsonar_india",
+      "title": "🇮🇳 HiringSonar India"
     },
     "global": {
-      "channel_id": "@jobradar_global",
-      "invite_link": "https://t.me/jobradar_global",
-      "title": "🌍 Global / Remote Radar"
+      "channel_id": "@hiringsonar_global",
+      "invite_link": "https://t.me/hiringsonar_global",
+      "title": "🌍 HiringSonar Global"
     }
   }
 }
@@ -117,7 +117,7 @@ To run continuous background monitoring (scans every 5 minutes):
 python3 run.py --daemon
 ```
 
-To run **both** the background radar daemon and the web server together:
+To run **both** the background sonar daemon and the web server together:
 ```bash
 python3 run.py --all
 ```
@@ -141,7 +141,7 @@ python3 run.py --all
 | Field | Description | Default |
 | :--- | :--- | :--- |
 | `website_url` | Base URL used in Telegram buttons | `http://localhost:5050` |
-| `check_interval_seconds` | Radar cycle interval | `300` (5 mins) |
+| `check_interval_seconds` | Sonar cycle interval | `300` (5 mins) |
 | `max_post_age_days` | Maximum age limit for posts | `2.0` (48 hours) |
 | `search_queries` | Targeted Google dork queries for LinkedIn | List of `site:linkedin.com/posts ...` |
 | `telegram.enabled` | Whether to broadcast to Telegram | `false` |
@@ -153,7 +153,7 @@ python3 run.py --all
 ## 🛡️ Anti-Ban Architecture
 
 LinkedIn actively bans accounts running headless browsers (Puppeteer/Selenium). 
-**JobRadar completely avoids this risk** by:
+**HiringSonar completely avoids this risk** by:
 1. Monitoring Google's public News RSS index of `site:linkedin.com/posts`.
 2. Resolving article tokens using `googlenewsdecoder`.
 3. Fetching public OpenGraph metadata (`og:title`, `og:description`) which LinkedIn serves openly to search crawlers without requiring login sessions.

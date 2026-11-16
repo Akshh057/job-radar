@@ -1,9 +1,9 @@
 version: '3.8'
 
 services:
-  job-radar:
+  hiringsonar:
     build: .
-    container_name: job-radar
+    container_name: hiringsonar
     restart: unless-stopped
     ports:
       - "5050:5050"

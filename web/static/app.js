@@ -1,4 +1,4 @@
-// JobRadar web client: a feed of hiring posts grouped by how fresh they are.
+// HiringSonar web client: a feed of hiring posts grouped by how fresh they are.
 
 const store = {
   read(key, fallback) {
@@ -18,9 +18,9 @@ const state = {
   remoteOnly: false,
   activePitchJob: null,
   activePitchTone: "portfolio",
-  soundEnabled: store.read("jobradar_sound", true),
-  savedJobIds: new Set(store.read("jobradar_saved_ids", [])),
-  appliedJobIds: new Set(store.read("jobradar_applied_ids", [])),
+  soundEnabled: store.read("hiringsonar_sound", true),
+  savedJobIds: new Set(store.read("hiringsonar_saved_ids", [])),
+  appliedJobIds: new Set(store.read("hiringsonar_applied_ids", [])),
   openId: null, // the one expanded post
   lastViewKey: null,
   newIds: new Set()
@@ -141,7 +141,7 @@ function showToast(message) {
 
 // ---------- Chime (Web Audio, no asset) ----------
 
-function playRadarChime() {
+function playSonarChime() {
   if (!state.soundEnabled) return;
   try {
     const ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -175,8 +175,8 @@ function renderSoundToggle() {
 function updateCounters() {
   $("saved-counter").textContent = state.savedJobIds.size;
   $("applied-counter").textContent = state.appliedJobIds.size;
-  store.write("jobradar_saved_ids", [...state.savedJobIds]);
-  store.write("jobradar_applied_ids", [...state.appliedJobIds]);
+  store.write("hiringsonar_saved_ids", [...state.savedJobIds]);
+  store.write("hiringsonar_applied_ids", [...state.appliedJobIds]);
 }
 
 function toggleInSet(set, jobId) {
@@ -252,7 +252,7 @@ async function fetchJobs({ silent = false } = {}) {
     if (state.lastViewKey === key) {
       const known = new Set(state.jobs.map((j) => j.id));
       jobs.forEach((j) => { if (!known.has(j.id)) state.newIds.add(j.id); });
-      if (jobs.some((j) => state.newIds.has(j.id) && minutesOld(j) < 60)) playRadarChime();
+      if (jobs.some((j) => state.newIds.has(j.id) && minutesOld(j) < 60)) playSonarChime();
     }
     const unchanged = silent && state.lastViewKey === key && state.newIds.size === 0 && jobs.length === state.jobs.length;
     state.lastViewKey = key;
@@ -509,9 +509,9 @@ window.addEventListener("keydown", (e) => {
 
 $("audio-toggle-btn").addEventListener("click", () => {
   state.soundEnabled = !state.soundEnabled;
-  store.write("jobradar_sound", state.soundEnabled);
+  store.write("hiringsonar_sound", state.soundEnabled);
   renderSoundToggle();
-  playRadarChime();
+  playSonarChime();
 });
 
 // ---------- Pitch composer ----------

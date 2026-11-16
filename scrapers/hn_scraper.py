@@ -1,5 +1,5 @@
 """
-Hacker News "Who's Hiring" Ingestor for JobRadar.
+Hacker News "Who's Hiring" Ingestor for HiringSonar.
 Queries the official Hacker News Firebase REST API to ingest direct founder and engineering lead
 openings from the monthly 'Ask HN: Who is hiring?' thread.
 """
@@ -48,7 +48,7 @@ def get_latest_who_is_hiring_thread() -> Optional[Dict[str, Any]]:
         return None
 
 def parse_hn_comment(comment: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    """Convert raw HN comment into JobRadar job schema."""
+    """Convert raw HN comment into HiringSonar job schema."""
     if not comment or comment.get("deleted") or comment.get("dead"):
         return None
         

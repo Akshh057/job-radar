@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-JobRadar - Master Orchestrator CLI.
+HiringSonar - Master Orchestrator CLI.
 Monitors LinkedIn for fresh founder hiring posts, saves to SQLite, broadcasts to Telegram,
 and serves the modern Job Board web app.
 Strictly filters out rants, discussion posts, and posts older than max_post_age_days.
@@ -126,29 +126,29 @@ def run_scrape_cycle(config: dict):
 def run_daemon(config: dict):
     """Continuous background loop scanning for openings."""
     interval = config.get("check_interval_seconds", 300)
-    print(f"🛰️ Running JobRadar in continuous radar mode (every {interval} seconds). Press Ctrl+C to stop.")
+    print(f"🛰️ Running HiringSonar in continuous sonar mode (every {interval} seconds). Press Ctrl+C to stop.")
     while True:
         try:
             run_scrape_cycle(config)
             print(f"⏳ Sleeping for {interval}s until next scan...\n")
             time.sleep(interval)
         except KeyboardInterrupt:
-            print("\nShutting down radar loop...")
+            print("\nShutting down sonar loop...")
             break
         except Exception as e:
             print(f"⚠️ Error during scan cycle: {e}")
             time.sleep(30)
 
 def main():
-    parser = argparse.ArgumentParser(description="JobRadar - LinkedIn Early Job Broadcaster & Web App")
+    parser = argparse.ArgumentParser(description="HiringSonar - LinkedIn Early Job Broadcaster & Web App")
     parser.add_argument("--seed", action="store_true", help="Seed database with realistic initial sample jobs")
     parser.add_argument("--purge", action="store_true", help="Purge stale (>3 days old) or invalid rant posts from database")
     parser.add_argument("--scrape", action="store_true", help="Run a single scrape cycle now")
     parser.add_argument("--hn", action="store_true", help="Ingest latest Hacker News Who is Hiring posts")
-    parser.add_argument("--daemon", action="store_true", help="Run continuous background scraping radar")
+    parser.add_argument("--daemon", action="store_true", help="Run continuous background scraping sonar")
     parser.add_argument("--serve", action="store_true", help="Start the Job Board web server")
     parser.add_argument("--test-telegram", action="store_true", help="Test Telegram bot token and channel connection")
-    parser.add_argument("--all", action="store_true", help="Seed, start background radar, and start web server")
+    parser.add_argument("--all", action="store_true", help="Seed, start background sonar, and start web server")
     
     args = parser.parse_args()
     config = load_config()
