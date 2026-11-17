@@ -12,8 +12,8 @@
   <link rel="stylesheet" href="/static/site.css">
   {% block head %}{% endblock %}
 </head>
-<body>
-<header class="bar">
+<body class="{% block body_class %}{% endblock %}">
+{% block header %}<header class="bar">
   <div class="wrap">
     <a class="brand" href="/"><span class="brand-dot" aria-hidden="true"></span>{{ settings().app_name }}</a>
     <nav class="nav" aria-label="Main">
@@ -36,14 +36,14 @@
       {% endif %}
     </nav>
   </div>
-</header>
+</header>{% endblock %}
 <main>
   <div class="wrap">
     {% if flash %}<div class="flash" role="status">{{ flash }}</div>{% endif %}
   </div>
   {% block main %}{% endblock %}
 </main>
-<footer>
+{% block footer %}<footer>
   <div class="wrap cols">
     <div>
       <strong>{{ settings().app_name }}</strong>
@@ -82,6 +82,6 @@
       <a href="/terms">Terms</a>
     </div>
   </div>
-</footer>
+</footer>{% endblock %}
 </body>
 </html>

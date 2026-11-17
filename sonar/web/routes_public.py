@@ -78,10 +78,32 @@ def _list(request: Request, s: Session, user, *, h1: str, title: str, descriptio
 
 @router.get("/")
 def home(request: Request, s: Session = Depends(get_db), user=Depends(current_user)):
-    latest = s.scalars(select(Job).order_by(Job.posted_at.desc()).limit(6)).all()
+    from sonar.web.deps import age_band
+
     week = s.scalar(select(func.count()).select_from(Job).where(_recent(7))) or 0
-    return render(request, "landing.html", {"user": user, "latest": latest, "week": week,
-                                             "bot": get_settings().telegram_bot_username})
+    recent = s.scalars(select(Job).where(_recent(7), Job.market == "india")
+                       .order_by(Job.posted_at.desc()).limit(40)).all()
+    # Hero: the freshest posts with the poster's own words, so the card reads like the real post.
+    hero = [j for j in recent if j.is_hidden and j.raw_text][:4] or recent[:4]
+    # Price list: grouped by freshness band, at most 5 per band, 16 in all.
+    bands = [("fresh", "Under an hour old"), ("early", "One to three hours"), ("today", "Picked today"),
+             ("old", "Earlier this week")]
+    groups, used = [], 0
+    for key, label in bands:
+        items = [j for j in recent if age_band(j.posted_at) == key][:5]
+        items = items[:max(0, 16 - used)]
+        if items:
+            groups.append((key, label, items))
+            used += len(items)
+    st = get_settings()
+    return render(request, "landing.html", {
+        "user": user, "week": week, "hero": hero, "groups": groups, "bot": st.telegram_bot_username,
+        "cities": ["Bengaluru", "Delhi", "Mumbai", "Hyderabad", "Pune", "Remote"],
+        "hero_json": json.dumps([{
+            "title": j.title, "company": j.company, "location": j.location or ("Remote" if j.remote else ""),
+            "posted_at": j.posted_at.isoformat(), "poster": j.poster_name, "text": (j.raw_text or j.summary)[:260],
+            "source": j.source, "url": f"/jobs/{j.id}/{slugify(j.title + ' ' + j.company)}",
+        } for j in hero]).replace("<", "\\u003c")})
 
 
 @router.get("/jobs")
