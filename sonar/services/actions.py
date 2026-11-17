@@ -22,6 +22,7 @@ from sonar.models import (
 )
 from sonar.queue import PermanentError, enqueue
 from sonar.services import gmail
+from sonar.services import plans
 from sonar.services.outbox import notify
 from sonar.settings import get_settings
 
@@ -83,8 +84,10 @@ def notify_matches(s, user_id: int, max_items: int = 3) -> int:
             + (f"Why you: {', '.join(m.reasons)}\n" if m.reasons else "")
             + f"\n{job.summary[:300]}"
         )
+        # WhatsApp shows the first three; Telegram shows all.
         buttons = [
-            {"label": "Apply for me", "data": f"a:{job.id}"},
+            {"label": "Apply for me", "data": f"af:{job.id}"},
+            {"label": "Apply with me", "data": f"a:{job.id}"},
             {"label": "Get a referral", "data": f"r:{job.id}"},
             {"label": "Skip", "data": f"s:{job.id}"},
         ]
@@ -172,11 +175,19 @@ def send_application(app_id: int) -> None:
                    "Connect your Gmail once so I can send applications from your own address.",
                    links=[{"label": "Connect Gmail", "url": f"{get_settings().base_url}/auth/gmail"}])
             return
-        if sent_today(s, app.user_id) >= get_settings().max_auto_applies_per_day:
+        owner = s.get(User, app.user_id)
+        if sent_today(s, app.user_id) >= plans.daily_limit(owner):
             tomorrow = (now() + timedelta(days=1)).replace(hour=3, minute=30, second=0, microsecond=0)
             app.status = "queued"
             enqueue(s, "send_application", {"application_id": app.id}, run_at=tomorrow,
                     dedupe_key=f"send_app_later:{app.id}")
+            if plans.effective_plan(owner) == "free":
+                buttons = None if owner.trial_used else [{"label": "Try unlimited free", "data": "tr:"}]
+                notify(s, app.user_id, f"allowance:{app.user_id}:{now():%Y%m%d}",
+                       f"That's today's {plans.daily_limit(owner)} free applications. The rest go out tomorrow morning."
+                       + ("" if owner.trial_used else
+                          f" Want unlimited for {get_settings().trial_days} days? No card, it just ends."),
+                       buttons)
             return
         app.status = "sending"
         user_id, to, subject, body = app.user_id, app.to_email, app.subject, app.body
@@ -428,3 +439,20 @@ def candidates_for_opening(s, opening: Opening, limit: int = 50) -> list[tuple[P
             out.append((p, fit.score, fit.reasons))
     out.sort(key=lambda t: -t[1])
     return out[:limit]
+
+
+def record_outcome(s, invite: InterviewInvite, outcome: str, feedback: str = "") -> None:
+    """Company marks a candidate after the interview. Not-selected students always get the reason."""
+    if outcome not in ("selected", "not_selected") or invite.outcome:
+        return
+    invite.outcome = outcome
+    invite.feedback = feedback.strip()[:2000]
+    opening = invite.opening
+    company = opening.company.name if opening.company else "The company"
+    if outcome == "selected":
+        text = f"Good news: {company} selected you for {opening.title}. They'll be in touch at your email."
+    else:
+        text = (f"{company} went with someone else for {opening.title}.\n\nWhat they told us: "
+                + (invite.feedback or "No reason given.")
+                + "\n\nThis doesn't count against you for other roles.")
+    notify(s, invite.user_id, f"outcome:{invite.id}", text)

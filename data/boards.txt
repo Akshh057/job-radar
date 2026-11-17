@@ -1,0 +1,27 @@
+# Company career boards to watch for listed (non-hidden) jobs.
+# One per line: greenhouse:<board token> | lever:<company> | ashby:<board name>
+# Only roles in India that look entry-level are kept. Add more any time.
+greenhouse:razorpaysoftwareprivatelimited
+greenhouse:groww
+greenhouse:druva
+greenhouse:inmobi
+greenhouse:rubrik
+greenhouse:databricks
+greenhouse:stripe
+greenhouse:slice
+greenhouse:coinbase
+greenhouse:airbnb
+greenhouse:twilio
+greenhouse:gitlab
+greenhouse:cloudflare
+lever:cred
+lever:meesho
+lever:paytm
+lever:fampay
+lever:zeta
+lever:palantir
+ashby:sarvam
+ashby:composio
+ashby:atlan
+ashby:notion
+ashby:openai

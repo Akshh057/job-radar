@@ -125,8 +125,8 @@ input[type=file] { font: inherit; }
 .table th { background: var(--surface-2); border-top: 0; color: var(--ink-3); font-weight: 600; font-size: 0.8125rem; }
 .table-wrap { overflow-x: auto; }
 .status { display: inline-block; font-size: 0.75rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--ground); color: var(--ink-2); text-transform: capitalize; }
-.status.sent, .status.queued { background: var(--shell); color: var(--shell-ink); }
-.status.replied, .status.interview, .status.offer, .status.booked { background: var(--ink); color: #fff; }
+.status.sent, .status.queued, .status.invited, .status.interviewing, .status.task_sent { background: var(--shell); color: var(--shell-ink); }
+.status.replied, .status.interview, .status.offer, .status.booked, .status.shortlisted { background: var(--ink); color: #fff; }
 .status.failed, .status.rejected { background: var(--danger-bg); color: var(--danger); }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-bottom: 20px; }
 .stat { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }
@@ -167,3 +167,19 @@ footer a:hover { color: var(--ink); text-decoration: underline; }
 .pager { display: flex; gap: 8px; justify-content: center; margin-top: 16px; }
 .post-text { white-space: pre-wrap; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 14px; font-size: 0.875rem; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* Content pages (about, help, legal, blog) */
+.prose { max-width: 720px; }
+.prose h2 { margin-top: 32px; }
+.prose p, .prose li { line-height: 1.65; }
+.prose table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.9rem; }
+.prose th, .prose td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.prose th { color: var(--ink-3); font-weight: 600; }
+.prose blockquote { margin: 16px 0; padding: 12px 16px; background: var(--surface-2); border-left: 3px solid var(--line); border-radius: 6px; }
+.prose blockquote p { margin: 0 0 8px; }
+.prose code { background: var(--surface-2); padding: 1px 5px; border-radius: 4px; font-size: 0.875em; }
+.table-wrap .table { min-width: 640px; }
+.links { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0 0 8px; }
+.tip-list li { margin-bottom: 6px; }
+.progress { height: 6px; background: var(--surface-2); border-radius: 99px; overflow: hidden; margin: 8px 0 16px; }
+.progress span { display: block; height: 100%; background: var(--ink); }

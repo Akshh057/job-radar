@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}New role · {{ settings().app_name }}{% endblock %}
+{% block main %}
+<div class="wrap" style="max-width:720px">
+  <h1>Tell us who you need</h1>
+  <p class="lede">Describe the role the way you'd say it to a colleague. No job description needed. We turn it into a role profile, interview questions and a scoring rubric for you to check before anyone is contacted.</p>
+  <form method="post" action="/company/openings/new" class="card">
+    <div class="field"><label for="brief">The role</label>
+      <textarea id="brief" name="brief" rows="9" required minlength="20" placeholder="We need a growth intern in Bengaluru for 6 months. They'll run Instagram and referral experiments, pull numbers in SQL and write up what worked. Stipend 25k. Should be scrappy and write clearly; marketing degree not needed."></textarea></div>
+    <label class="check"><input type="checkbox" name="assessment" value="true"> Also give candidates who pass a short work task from the real job</label>
+    <p class="small muted" style="margin:8px 0 16px">Takes about 10 seconds. You can edit everything on the next page.</p>
+    <button class="btn btn-primary" type="submit">Build the role profile</button>
+  </form>
+</div>
+{% endblock %}

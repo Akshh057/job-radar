@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}{{ doc.title }} · {{ settings().app_name }}{% endblock %}
+{% block description %}{{ doc.description }}{% endblock %}
+{% block canonical %}<link rel="canonical" href="{{ settings().base_url }}{{ canonical }}"><link rel="alternate" type="text/markdown" href="{{ canonical }}.md">{% endblock %}
+{% block main %}
+<div class="wrap prose">
+  <p class="small"><a href="/blog">← Blog</a>{% if doc.category %} · {{ doc.category }}{% endif %}{% if doc.date %} · {{ doc.date.strftime('%d %b %Y') }}{% endif %}</p>
+  <h1>{{ doc.title }}</h1>
+  {{ doc.html|safe }}
+  <div class="notice" style="margin-top:32px"><span>Get matching jobs on Telegram or WhatsApp minutes after they're posted, and apply in one tap.</span><a class="btn btn-primary" href="/login?ref=blog:{{ doc.slug }}">Get started free</a></div>
+</div>
+{% endblock %}

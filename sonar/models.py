@@ -48,6 +48,12 @@ class User(Base):
     role: Mapped[str] = mapped_column(String(20), default="student")  # student | company | admin
     google_sub: Mapped[Optional[str]] = mapped_column(String(64), unique=True)
     alerts_paused: Mapped[bool] = mapped_column(Boolean, default=False)
+    # free: daily apply allowance. trial / unlimited: no allowance until plan_until.
+    plan: Mapped[str] = mapped_column(String(20), default="free")
+    plan_until: Mapped[Optional[datetime]] = mapped_column(TS)
+    trial_used: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Which page or campaign brought them in (?ref=...), for growth reporting.
+    ref_source: Mapped[str] = mapped_column(String(100), default="")
     created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
 
     profile: Mapped[Optional["Profile"]] = relationship(back_populates="user", uselist=False)
@@ -271,9 +277,81 @@ class Opening(Base):
     stipend_min: Mapped[Optional[int]] = mapped_column(Integer)
     stipend_max: Mapped[Optional[int]] = mapped_column(Integer)
     status: Mapped[str] = mapped_column(String(20), default="open")  # open | closed
+    # AI recruiting: the company's brief in their own words, and the role profile the
+    # agent builds from it (must-haves, interview questions, rubric, work task), which
+    # the company confirms before anyone is contacted.
+    brief: Mapped[str] = mapped_column(Text, default="")
+    profile: Mapped[dict] = mapped_column(JSONB, default=dict)
+    profile_confirmed: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Pipeline steps the company chose: interview, assessment.
+    steps: Mapped[list[str]] = mapped_column(ARRAY(String), default=lambda: ["interview"])
+    pass_score: Mapped[int] = mapped_column(Integer, default=60)
     created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
 
     company: Mapped[Company] = relationship()
+
+
+class Screening(Base):
+    """One candidate in an opening's pipeline: sourced from our network or uploaded by
+    the company, then AI-interviewed, optionally given a work task, and ranked.
+
+    stage: sourced | invited | interviewing | interviewed | task_sent | task_submitted
+           | shortlisted | rejected
+    The token in the candidate's link is their only credential for the interview pages.
+    """
+
+    __tablename__ = "screenings"
+    __table_args__ = (
+        UniqueConstraint("opening_id", "user_id"),
+        Index("ix_screenings_opening_stage", "opening_id", "stage"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    opening_id: Mapped[int] = mapped_column(ForeignKey("openings.id", ondelete="CASCADE"))
+    user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    source: Mapped[str] = mapped_column(String(20), default="network")  # network | uploaded
+    name: Mapped[str] = mapped_column(String(200), default="")
+    email: Mapped[str] = mapped_column(String(320), default="")         # uploaded candidates only
+    token: Mapped[str] = mapped_column(String(64), unique=True)
+    stage: Mapped[str] = mapped_column(String(20), default="sourced")
+    fit_score: Mapped[Optional[int]] = mapped_column(Integer)
+    # Interview: [{"q": ..., "a": ..., "secs": int, "pasted": bool}]
+    answers: Mapped[list[dict]] = mapped_column(JSONB, default=list)
+    interview_started_at: Mapped[Optional[datetime]] = mapped_column(TS)
+    interview_done_at: Mapped[Optional[datetime]] = mapped_column(TS)
+    interview_score: Mapped[Optional[int]] = mapped_column(Integer)
+    # {"criteria": [{"name", "score", "evidence"}], "summary", "strengths", "improve", "red_flags"}
+    interview_report: Mapped[dict] = mapped_column(JSONB, default=dict)
+    task_answer: Mapped[str] = mapped_column(Text, default="")
+    task_submitted_at: Mapped[Optional[datetime]] = mapped_column(TS)
+    task_score: Mapped[Optional[int]] = mapped_column(Integer)
+    task_report: Mapped[dict] = mapped_column(JSONB, default=dict)
+    feedback: Mapped[str] = mapped_column(Text, default="")  # sent to the candidate if rejected
+    created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(TS, default=utcnow, onupdate=utcnow)
+
+    opening: Mapped[Opening] = relationship()
+    user: Mapped[Optional[User]] = relationship()
+
+    @property
+    def total_score(self) -> Optional[int]:
+        parts = [x for x in (self.interview_score, self.task_score) if x is not None]
+        return round(sum(parts) / len(parts)) if parts else None
+
+
+class CompanyLead(Base):
+    """'Talk to us' requests from the for-companies page."""
+
+    __tablename__ = "company_leads"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+    email: Mapped[str] = mapped_column(String(320))
+    company: Mapped[str] = mapped_column(String(200), default="")
+    need: Mapped[str] = mapped_column(String(40), default="")   # full_pipeline | source_more | screen_pile | ...
+    hires: Mapped[str] = mapped_column(String(40), default="")
+    message: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
 
 
 class InterviewInvite(Base):
@@ -286,6 +364,9 @@ class InterviewInvite(Base):
     opening_id: Mapped[int] = mapped_column(ForeignKey("openings.id", ondelete="CASCADE"), index=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     status: Mapped[str] = mapped_column(String(20), default="sent")  # sent | booked | declined | cancelled
+    # After the interview: selected | not_selected. Students who aren't picked get the reason.
+    outcome: Mapped[str] = mapped_column(String(20), default="")
+    feedback: Mapped[str] = mapped_column(Text, default="")
     slots: Mapped[list[str]] = mapped_column(JSONB, default=list)  # ISO datetimes
     booked_slot: Mapped[Optional[datetime]] = mapped_column(TS)
     note: Mapped[str] = mapped_column(Text, default="")
@@ -294,6 +375,33 @@ class InterviewInvite(Base):
 
     opening: Mapped[Opening] = relationship()
     user: Mapped[User] = relationship()
+
+
+class SavedJob(Base):
+    __tablename__ = "saved_jobs"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    job_id: Mapped[str] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
+
+    job: Mapped["Job"] = relationship()
+
+
+class ColdEmailStory(Base):
+    """A cold email a student sent that got a reply, shared (redacted) for the public wall."""
+
+    __tablename__ = "cold_email_stories"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    category: Mapped[str] = mapped_column(String(40), default="")  # tech, consulting, startup, ...
+    company: Mapped[str] = mapped_column(String(200), default="")
+    subject: Mapped[str] = mapped_column(String(300), default="")
+    body: Mapped[str] = mapped_column(Text, default="")
+    outcome: Mapped[str] = mapped_column(String(200), default="")  # "Got an interview", ...
+    credit: Mapped[str] = mapped_column(String(200), default="")   # name/college if they want credit
+    approved: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
 
 
 # ---------------------------------------------------------------- plumbing

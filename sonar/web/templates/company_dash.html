@@ -3,8 +3,8 @@
 {% block main %}
 <div class="wrap">
   <div style="display:flex;justify-content:space-between;align-items:end;gap:12px;flex-wrap:wrap;margin-bottom:16px">
-    <div><h1>{{ c.name }}</h1><p class="lede" style="margin:0">Post an opening, then invite the students who fit.</p></div>
-    <a class="btn btn-primary" href="/company/openings/new">New opening</a>
+    <div><h1>{{ c.name }}</h1><p class="lede" style="margin:0">Describe a role; we find, interview and rank candidates for you.</p></div>
+    <a class="btn btn-primary" href="/company/openings/new">Hire for a new role</a>
   </div>
   <div class="stats">
     <div class="stat"><b>{{ openings|length }}</b><span>openings</span></div>
@@ -15,7 +15,7 @@
     <div>
       <h2>Openings</h2>
       {% if openings %}<ul class="feed">{% for o in openings %}
-        <li class="row"><div class="row-main"><a class="row-title" href="/company/openings/{{ o.id }}">{{ o.title }}</a><div class="row-sub">{{ o.job_type.replace('_',' ') }} · {{ o.cities|join(', ') or ('Remote' if o.remote else 'Any city') }}</div></div><a class="btn" href="/company/openings/{{ o.id }}">Candidates</a></li>
+        <li class="row"><div class="row-main"><a class="row-title" href="/company/openings/{{ o.id }}">{{ o.title }}</a><div class="row-sub">{{ o.job_type.replace('_',' ') }} · {{ o.cities|join(', ') or ('Remote' if o.remote else 'Any city') }}</div></div><a class="btn" href="/company/openings/{{ o.id }}">Pipeline</a></li>
       {% endfor %}</ul>{% else %}<div class="card"><p class="muted" style="margin:0">No openings yet.</p></div>{% endif %}
     </div>
     <div>

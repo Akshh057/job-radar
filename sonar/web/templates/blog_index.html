@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Blog · {{ settings().app_name }}{% endblock %}
+{% block description %}Guides and hiring data for students and freshers in India.{% endblock %}
+{% block canonical %}<link rel="canonical" href="{{ settings().base_url }}/blog">{% endblock %}
+{% block main %}
+<div class="wrap" style="max-width:760px">
+  <h1>Blog</h1>
+  <p class="lede">Guides for getting hired as a student or fresher in India, and what our hiring data says. <a href="/reports/fresher-hiring">Live hiring report →</a></p>
+  {% for p in posts %}
+  <article class="card">
+    <p class="small muted" style="margin:0 0 4px">{{ p.category or 'Post' }}{% if p.date %} · {{ p.date.strftime('%d %b %Y') }}{% endif %}</p>
+    <h2 style="margin:0 0 6px"><a href="/blog/{{ p.slug }}">{{ p.title }}</a></h2>
+    <p class="muted" style="margin:0">{{ p.description }}</p>
+  </article>
+  {% else %}<p class="muted">No posts yet.</p>{% endfor %}
+</div>
+{% endblock %}

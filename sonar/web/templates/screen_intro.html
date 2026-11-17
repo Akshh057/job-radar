@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Interview: {{ o.title }} at {{ o.company.name }}{% endblock %}
+{% block head %}<meta name="robots" content="noindex">{% endblock %}
+{% block main %}
+<div class="wrap" style="max-width:640px">
+  <p class="small muted">{{ o.company.name }}</p>
+  <h1>{{ o.title }}</h1>
+  <p class="lede">{% if sc.source == 'network' %}{{ o.company.name }} picked you from {{ settings().app_name }}. You never applied.{% else %}{{ o.company.name }} would like to know you better.{% endif %} This is a short written interview.</p>
+  <div class="card">
+    <ul>
+      <li>{{ total }} questions, about 3 minutes each. One at a time; you can't go back.</li>
+      <li>Answer with real examples: what you did, and what happened.</li>
+      <li>Everyone gets the same questions and is scored on the same rubric.</li>
+      <li>Write in your own words. Time spent and pasted text are shown to the company.</li>
+      {% if 'assessment' in o.steps %}<li>If you pass, there's a short task from the real job next.</li>{% endif %}
+      <li>Whatever the result, you'll be told why.</li>
+    </ul>
+    {% if o.profile.get('must_haves') %}<p class="small muted">They're looking for: {{ o.profile.must_haves|join('; ') }}.</p>{% endif %}
+    <a class="btn btn-primary btn-lg" href="/screen/{{ token }}?start=1">Start the interview</a>
+  </div>
+</div>
+{% endblock %}

@@ -19,7 +19,7 @@ log = logging.getLogger("sonar.tasks")
 
 
 def _fan_out(posts: list[dict], source: str) -> int:
-    """One ingest task per post so Claude extraction runs in parallel across workers."""
+    """One ingest task per post so AI extraction runs in parallel across workers."""
     with session_scope() as s:
         for p in posts:
             p = dict(p)
@@ -34,6 +34,13 @@ def _fan_out(posts: list[dict], source: str) -> int:
 @handler("scrape_linkedin")
 def _scrape_linkedin(payload: dict) -> None:
     _fan_out(scrape.linkedin_posts(payload.get("queries")), "linkedin")
+
+
+@handler("scrape_boards")
+def _scrape_boards(payload: dict) -> None:
+    from sonar.sources.boards import board_posts
+
+    _fan_out(board_posts(), "boards")
 
 
 @handler("scrape_hn")
@@ -143,3 +150,17 @@ def _cleanup(payload: dict) -> None:
     with session_scope() as s:
         s.execute(text("DELETE FROM tasks WHERE status='done' AND finished_at < now() - interval '3 days'"))
         s.execute(text("DELETE FROM outbox WHERE status='sent' AND sent_at < now() - interval '30 days'"))
+
+
+@handler("grade_interview")
+def _grade_interview(payload: dict) -> None:
+    from sonar.services import recruiting
+
+    recruiting.grade_interview(payload["screening_id"])
+
+
+@handler("grade_task")
+def _grade_task(payload: dict) -> None:
+    from sonar.services import recruiting
+
+    recruiting.grade_task(payload["screening_id"])

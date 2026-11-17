@@ -18,18 +18,19 @@ class FakeClient:
     def __init__(self, parsed):
         self.parsed = parsed
         self.calls = []
-        self.messages = SimpleNamespace(parse=self._parse)
+        self.models = SimpleNamespace(generate_content=self._generate)
 
-    def _parse(self, **kw):
+    def _generate(self, **kw):
         self.calls.append(kw)
         if isinstance(self.parsed, Exception):
             raise self.parsed
-        return SimpleNamespace(stop_reason="end_turn", parsed_output=self.parsed)
+        return SimpleNamespace(parsed=self.parsed)
 
 
 @pytest.fixture
 def ai_on(monkeypatch):
-    monkeypatch.setattr(get_settings(), "anthropic_api_key", "test-key")
+    monkeypatch.setattr(get_settings(), "gemini_api_key", "test-key")
+    monkeypatch.setattr(get_settings(), "ai_rpm", 0)
     monkeypatch.setattr("extractor.is_post_fresh", lambda *a, **k: True)
     yield
     ai.set_client(None)
@@ -51,8 +52,8 @@ def test_ai_extraction_used_and_normalised(ai_on):
     assert job["cities"] == ["Bengaluru"] and job["skills"] == ["sql", "excel"]
     assert job["stipend_min"] == 30000 and job["apply_type"] == "email" and job["ai_extracted"]
     call = fake.calls[0]
-    assert call["model"] == get_settings().ai_model and call["output_format"] is ai.JobFields
-    assert call["output_config"] == {"effort": "low"}
+    assert call["model"] == get_settings().ai_model_fast
+    assert call["config"].response_schema is ai.JobFields
 
 
 def test_ai_says_not_an_opening(ai_on):

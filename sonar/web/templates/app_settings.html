@@ -4,6 +4,16 @@
 <div class="wrap" style="max-width:720px">
   <h1>Settings</h1>
   <div class="card">
+    <h2>Plan</h2>
+    <p>{{ plan_text }}. {{ sent_today }} of {{ daily_limit }} sent today.</p>
+    {% if plan == 'free' and not user.trial_used %}
+      <form method="post" action="/app/settings/trial"><button class="btn btn-primary" type="submit">Try unlimited free for {{ settings().trial_days }} days</button></form>
+      <p class="small muted" style="margin-top:8px">No card. It just ends; nothing renews.</p>
+    {% elif plan == 'free' %}
+      <p class="small muted">Everything else stays free: alerts, matches, referrals, tailoring and the tracker.</p>
+    {% endif %}
+  </div>
+  <div class="card">
     <h2>Gmail</h2>
     {% if gmail_ok %}
       <p>Connected. Applications and referral asks go out from your address. You can revoke access any time in your <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener">Google account</a>.</p>
@@ -32,6 +42,14 @@
     <h2>Profile</h2>
     <p class="muted">{{ p.roles|join(', ') or 'Any role' }} · {{ p.cities|join(', ') or 'Any city' }}{% if p.remote_ok %} + remote{% endif %} · {{ 'auto-apply on' if p.apply_mode == 'auto' else 'you approve each send' }}</p>
     <a class="btn" href="/app/onboarding">Edit profile and resume</a>
+  </div>
+  <div class="card">
+    <h2>Delete account</h2>
+    <p class="muted">Deletes your profile, resume, matches, applications, saved jobs and chat links right away. Emails already sent stay in your Gmail.</p>
+    <form method="post" action="/app/settings/delete" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end">
+      <div style="flex:1;min-width:180px"><label for="confirm">Type delete to confirm</label><input id="confirm" name="confirm" type="text" autocomplete="off"></div>
+      <button class="btn" type="submit">Delete my account</button>
+    </form>
   </div>
 </div>
 {% endblock %}

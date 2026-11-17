@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}{{ o.title }} at {{ o.company.name }}{% endblock %}
+{% block head %}<meta name="robots" content="noindex">{% endblock %}
+{% block main %}
+<div class="wrap" style="max-width:640px">
+  <p class="small muted">{{ o.company.name }} · {{ o.title }}</p>
+  {% if sc.stage == 'shortlisted' %}
+    <h1>You're on the shortlist.</h1>
+    <p class="lede">{{ o.company.name }} will reach out if they want to meet you{% if sc.user_id %}; slots will come to your chat{% endif %}.</p>
+  {% elif sc.stage == 'rejected' %}
+    <h1>They're not moving forward this time.</h1>
+    <div class="card"><h2>Feedback</h2><p>{{ sc.feedback }}</p></div>
+    <p class="muted">This doesn't count against you for other roles.</p>
+  {% else %}
+    <h1>Done. Thanks!</h1>
+    <p class="lede">{{ o.company.name }} will see your answers. Whatever the result, you'll hear back with the reason. You can come back to this link to check.</p>
+  {% endif %}
+  {% if sc.source == 'uploaded' %}<div class="notice"><span>Get matched with more roles like this, and apply in one tap.</span><a class="btn btn-primary" href="/login?ref=screen">Join {{ settings().app_name }}</a></div>{% endif %}
+</div>
+{% endblock %}

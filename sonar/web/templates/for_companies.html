@@ -1,13 +1,77 @@
 {% extends "base.html" %}
-{% block title %}Hire interns and freshers directly · {{ settings().app_name }}{% endblock %}
+{% block title %}Hire interns and freshers in days · {{ settings().app_name }}{% endblock %}
+{% block description %}An AI recruiting agent for early-career hiring in India. Describe the role; we find candidates, AI-interview every one on the same rubric, and hand you a ranked shortlist.{% endblock %}
+{% block canonical %}<link rel="canonical" href="{{ settings().base_url }}/for-companies">{% endblock %}
 {% block main %}
-<div class="wrap" style="max-width:820px">
-  <h1>Pick students. Skip the 900 applications.</h1>
-  <p class="lede">Post an opening and we show you the students whose resume and preferences fit it, ranked, with the reasons. Invite the ones you like with up to three slots; they book from WhatsApp or Telegram.</p>
-  <div class="grid-2">
-    <div class="card"><h2>What you see</h2><p class="muted">First name, college, graduation year, skills and a three-line summary of the resume. Email and resume unlock when a student books a slot.</p></div>
-    <div class="card"><h2>What students see</h2><p class="muted">"{Your company} picked you for an interview. You never applied." With your slots as buttons. Booked interviews show up on your dashboard.</p></div>
+<section class="hero">
+  <div class="wrap" style="max-width:900px">
+    <h1>Hire interns and freshers in days, not weeks.</h1>
+    <p>Tell us who you need, in your own words. We search our student network, interview every candidate with AI on the same rubric, and you meet only the best few.</p>
+    <p style="display:flex;gap:10px;flex-wrap:wrap;margin-top:24px">
+      <a class="btn btn-primary btn-lg" href="/login?role=company&next=/company/openings/new&ref=for-companies">Start hiring</a>
+      <a class="btn btn-lg" href="#talk">Talk to us</a>
+    </p>
+    {% if net.students >= 50 %}<p class="small" style="margin-top:12px">{{ net.students }} students{% if net.colleges %} from {{ net.colleges }} colleges{% endif %} across {{ net.cities }} cities, with resumes on file.</p>{% endif %}
   </div>
-  <p style="margin-top:20px"><a class="btn btn-primary btn-lg" href="/login?role=company&next=/company">Start hiring</a></p>
-</div>
+</section>
+
+<section class="section">
+  <div class="wrap">
+    <h2>How it works</h2>
+    <div class="steps">
+      <div class="card step"><h3>1 · Brief</h3><p class="muted">Describe the role like you would to a colleague. The agent works out what matters and gives you a role profile, questions and a scoring rubric to confirm.</p></div>
+      <div class="card step"><h3>2 · Search</h3><p class="muted">The profile runs across our network: role, city, skills, pay and what students actually want. You see who fits and why.</p></div>
+      <div class="card step"><h3>3 · AI interview</h3><p class="muted">Every candidate answers the same questions and is scored on the same rubric, with evidence for each score. Time taken and pasted answers are flagged.</p></div>
+      <div class="card step"><h3>4 · Shortlist</h3><p class="muted">The strong ones land with you, ranked, with their answers. Send slots for the final round; they book from their phone.</p></div>
+    </div>
+    <div class="card" style="margin-top:16px"><h3 style="margin-top:0">Go one step further: see their work first</h3>
+      <p class="muted" style="margin:0">Add a work task from the real job: a launch plan, a SQL analysis, a design critique. Candidates who pass the interview do it, we grade it against what you'd look for, and you see the work before anyone reaches your calendar.</p></div>
+  </div>
+</section>
+
+<section class="section" style="padding-top:0">
+  <div class="wrap">
+    <h2>Use it for</h2>
+    <div class="grid-2">
+      <div class="card"><h3 style="margin-top:0">"We haven't started hiring for this."</h3><p class="muted" style="margin:0">Full pipeline: brief, source, AI interview, shortlist.</p></div>
+      <div class="card"><h3 style="margin-top:0">"We have a few people, not the right ones."</h3><p class="muted" style="margin:0">We source wider, then interview yours and ours on the same bar.</p></div>
+      <div class="card"><h3 style="margin-top:0">"We have hundreds of applicants."</h3><p class="muted" style="margin:0">Paste the list. Everyone gets the AI interview in parallel and comes back ranked.</p></div>
+      <div class="card"><h3 style="margin-top:0">"We need to see them work."</h3><p class="muted" style="margin:0">Work tasks from the real job, graded and compared.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="section" style="padding-top:0">
+  <div class="wrap" style="max-width:760px">
+    <h2>Questions</h2>
+    <details><summary>Where do candidates come from?</summary><p>Students and fresh graduates in India who use {{ settings().app_name }} for job alerts and have uploaded a resume, plus any applicants you bring yourself.</p></details>
+    <details><summary>What do I see before the final round?</summary><p>For our network: first name, college, year, skills, scores and full interview answers. Email and resume unlock when the student books your final-round slot. Your own applicants are shown in full.</p></details>
+    <details><summary>Is the AI interview fair?</summary><p>Every candidate for a role gets the same questions, locked once anyone starts, and the same rubric. Each score comes with the evidence from the answer. You can always read the answers and score by hand.</p></details>
+    <details><summary>What happens to people we don't pick?</summary><p>They get feedback: yours, or a kind, specific draft from their own scores that you can edit. It's part of why good students answer our invites.</p></details>
+    <details><summary>How much of my time does it take?</summary><p>About five minutes for the brief and profile, then reading a shortlist.</p></details>
+    <details><summary>What if we don't have a job description?</summary><p>That's fine. Describe the role the way you'd tell a colleague.</p></details>
+    <details><summary>How is it priced?</summary><p>Free while we're in early access. Tell us about your hiring below and we'll set something up that fits.</p></details>
+    <details><summary>Do you hire outside India?</summary><p>Not yet. The network is students and freshers in India; remote roles are fine.</p></details>
+  </div>
+</section>
+
+<section class="section" style="padding-top:0" id="talk">
+  <div class="wrap" style="max-width:760px">
+    <h2>Talk to us</h2>
+    <form method="post" action="/for-companies/talk" class="card">
+      <div class="grid-2">
+        <div class="field"><label for="ln">Your name</label><input id="ln" name="name" required></div>
+        <div class="field"><label for="le">Work email</label><input id="le" name="email" type="email" required></div>
+        <div class="field"><label for="lc">Company</label><input id="lc" name="company" required></div>
+        <div class="field"><label for="lh">How many hires</label><select id="lh" name="hires"><option>1</option><option>2–5</option><option>6–20</option><option>20+</option><option>Campus / bulk</option></select></div>
+      </div>
+      <div class="field"><label for="lneed">What you need</label><select id="lneed" name="need">
+        <option value="full_pipeline">Full pipeline</option><option value="source_more">More good candidates</option>
+        <option value="screen_pile">Screen our applicants</option><option value="ai_interviews">AI interviews only</option>
+        <option value="assessments">Work tasks / assessments</option><option value="other">Something else</option></select></div>
+      <div class="field"><label for="lm">Anything else</label><textarea id="lm" name="message" rows="3"></textarea></div>
+      <button class="btn btn-primary" type="submit">Send</button>
+    </form>
+  </div>
+</section>
 {% endblock %}

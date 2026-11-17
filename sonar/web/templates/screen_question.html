@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Question {{ idx + 1 }} of {{ total }} · {{ o.title }}{% endblock %}
+{% block head %}<meta name="robots" content="noindex">{% endblock %}
+{% block main %}
+<div class="wrap" style="max-width:640px">
+  <p class="small muted">{{ o.company.name }} · {{ o.title }} · question {{ idx + 1 }} of {{ total }}</p>
+  <div class="progress" aria-hidden="true"><span style="width:{{ (100 * idx / total)|round|int }}%"></span></div>
+  <form method="post" action="/screen/{{ token }}/answer" id="qform" class="card">
+    <h1 style="font-size:1.35rem">{{ question }}</h1>
+    <input type="hidden" name="idx" value="{{ idx }}">
+    <input type="hidden" name="secs" id="secs" value="0">
+    <input type="hidden" name="pasted" id="pasted" value="">
+    <div class="field"><label for="answer" class="visually-hidden">Your answer</label>
+      <textarea id="answer" name="answer" rows="10" required minlength="20" maxlength="4000" placeholder="A real example: what you did, and what happened."></textarea></div>
+    <button class="btn btn-primary" type="submit">{% if idx + 1 == total %}Finish{% else %}Next question{% endif %}</button>
+  </form>
+</div>
+<script>
+const t0 = Date.now();
+document.getElementById("answer").addEventListener("paste", () => document.getElementById("pasted").value = "true");
+document.getElementById("qform").addEventListener("submit", () => {
+  document.getElementById("secs").value = Math.round((Date.now() - t0) / 1000);
+});
+</script>
+{% endblock %}

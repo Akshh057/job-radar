@@ -73,7 +73,7 @@ def test_new_job_matches_student_and_sends_one_alert(sent_telegram):
     assert len(sent_telegram) == 1
     msg = sent_telegram[0]
     assert "Swiggy is hiring: Product Analyst Intern" in msg["text"]
-    assert [b["label"] for b in msg["buttons"]] == ["Apply for me", "Get a referral", "Skip"]
+    assert [b["label"] for b in msg["buttons"]] == ["Apply for me", "Apply with me", "Get a referral", "Skip"]
 
 
 # ---------------------------------------------------------------- chat + apply

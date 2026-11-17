@@ -17,6 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 
 from sonar import ai
+from sonar.scam import scam_reasons
 from sonar.db import session_scope
 from sonar.models import Job
 from sonar.queue import enqueue
@@ -56,14 +57,16 @@ def _posted_at(post_url: str, fallback: Optional[datetime]) -> datetime:
     return dt or fallback or datetime.now(timezone.utc)
 
 
-def build_job(raw: dict, max_age_days: float) -> Optional[dict]:
+def _build_job(raw: dict, max_age_days: float) -> Optional[dict]:
     """raw: {raw_text, post_url, poster_name, poster_headline, poster_url, source, posted_at?}"""
     text = raw.get("raw_text", "")
     url = raw["post_url"]
-    if raw.get("source", "linkedin") == "linkedin" and not heuristics.is_post_fresh(url, max_age_days):
-        return None
-    if heuristics.is_rant_or_discussion(text) or not heuristics.is_hiring_post(text):
-        return None
+    listed = bool(raw.get("listed"))  # from a company career board, not a social post
+    if not listed:
+        if raw.get("source", "linkedin") == "linkedin" and not heuristics.is_post_fresh(url, max_age_days):
+            return None
+        if heuristics.is_rant_or_discussion(text) or not heuristics.is_hiring_post(text):
+            return None
 
     base = {
         "id": job_id_for(url),
@@ -74,7 +77,8 @@ def build_job(raw: dict, max_age_days: float) -> Optional[dict]:
         "poster_url": raw.get("poster_url", ""),
         "source": raw.get("source", "linkedin"),
         "posted_at": _posted_at(url, raw.get("posted_at")),
-        "poster_type": heuristics.classify_poster_type(raw.get("poster_headline", ""), "", text),
+        "poster_type": "company" if listed else heuristics.classify_poster_type(raw.get("poster_headline", ""), "", text),
+        "is_hidden": not listed,
     }
 
     fields = None
@@ -86,12 +90,19 @@ def build_job(raw: dict, max_age_days: float) -> Optional[dict]:
     if fields is not None:
         if not fields.is_job_opening:
             return None
+        if fields.scam_signals:
+            log.info("dropped as scam (%s): %s", "; ".join(fields.scam_signals), url)
+            return None
         cities = [canonical_city(c) for c in fields.cities][:6]
-        email = fields.apply_email or heuristics.extract_direct_email(text)
+        # Career-board postings are applied to through the board; any email in the
+        # description is usually an accommodations or privacy address, never an inbox
+        # for applications.
+        email = "" if listed else (fields.apply_email or heuristics.extract_direct_email(text))
         return {
             **base,
             "title": fields.title[:300],
-            "company": fields.company[:200] or base["poster_name"],
+            "company": (raw.get("company") if listed else fields.company or base["poster_name"])[:200],
+            **({"title": raw["title"][:300]} if listed else {}),
             "role_category": fields.role_category,
             "job_type": "" if fields.job_type == "unknown" else fields.job_type,
             "level": "" if fields.level == "unknown" else fields.level,
@@ -107,10 +118,13 @@ def build_job(raw: dict, max_age_days: float) -> Optional[dict]:
             "salary_range": fields.pay_text[:100],
             "summary": fields.summary,
             "direct_email": email,
-            "apply_type": "email" if email else ("link" if fields.apply_link else "dm"),
-            "apply_contact": email or fields.apply_link,
+            "apply_type": "email" if email else ("link" if fields.apply_link or listed else "dm"),
+            "apply_contact": email or fields.apply_link or (url if listed else ""),
             "ai_extracted": True,
         }
+
+    if listed:
+        return _listed_fallback(base, raw)
 
     # Heuristic fallback (v1 extractor; tech roles only).
     parsed = heuristics.parse_job_post(
@@ -143,6 +157,62 @@ def build_job(raw: dict, max_age_days: float) -> Optional[dict]:
         "poster_name": base["poster_name"] or parsed.get("poster_name", ""),
         "ai_extracted": False,
     }
+
+
+_ROLE_WORDS = [
+    ("data", r"\b(data|analyst|analytics|machine learning|ml|ai)\b"),
+    ("software", r"\b(software|engineer|developer|sde|backend|frontend|full ?stack|devops|qa|test)\b"),
+    ("product", r"\bproduct\b"),
+    ("design", r"\b(design|designer|ux|ui)\b"),
+    ("marketing", r"\b(marketing|brand|seo|social media)\b"),
+    ("growth", r"\bgrowth\b"),
+    ("sales", r"\b(sales|business development|bd|account executive)\b"),
+    ("finance", r"\b(finance|accounting|accountant|audit|tax)\b"),
+    ("operations", r"\b(operations|ops|supply chain|logistics)\b"),
+    ("hr", r"\b(hr|talent|recruit|people)\b"),
+    ("content", r"\b(content|writer|editor|copy)\b"),
+    ("consulting", r"\b(consult|strategy)\b"),
+]
+
+
+def _listed_fallback(base: dict, raw: dict) -> dict:
+    """No AI: a career-board posting already has a clean title, company and location."""
+    title = raw.get("title", "")
+    low = title.lower()
+    role = next((r for r, rx in _ROLE_WORDS if re.search(rx, low)), "other")
+    location = raw.get("location", "")
+    cities = [canonical_city(c) for c in re.split(r"[,/;|-]", location) if canonical_city(c) in INDIAN_CITIES][:6]
+    return {
+        **base,
+        "title": title[:300],
+        "company": raw.get("company", "")[:200],
+        "role_category": role,
+        "job_type": "internship" if "intern" in low else "full_time",
+        "level": "intern" if "intern" in low else "fresher",
+        "cities": cities,
+        "remote": "remote" in location.lower(),
+        "location": location[:200],
+        "market": "india",
+        "skills": [],
+        "tags": [],
+        "summary": f"{title} at {raw.get('company', '')}, {location}.",
+        "direct_email": "",
+        "apply_type": "link",
+        "apply_contact": base["post_url"],
+        "ai_extracted": False,
+    }
+
+
+def build_job(raw: dict, max_age_days: float) -> Optional[dict]:
+    """Turn a raw post into a job row, or None if it isn't a real, safe opening."""
+    job = _build_job(raw, max_age_days)
+    if job is None:
+        return None
+    reasons = scam_reasons(job["raw_text"], job.get("company", ""), job.get("direct_email", ""))
+    if reasons:
+        log.info("dropped as scam (%s): %s", "; ".join(reasons), job["post_url"])
+        return None
+    return job
 
 
 def save_job(job: dict) -> bool:

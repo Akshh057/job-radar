@@ -82,7 +82,8 @@ def google_callback(request: Request, code: str = "", state: str = "", error: st
     user = s.scalars(select(User).where(User.google_sub == info["sub"])).first() \
         or s.scalars(select(User).where(User.email == info["email"].lower())).first()
     if not user:
-        user = User(email=info["email"].lower(), name=info.get("name", ""), role=flow.get("role", "student"))
+        user = User(email=info["email"].lower(), name=info.get("name", ""), role=flow.get("role", "student"),
+                    ref_source=request.session.get("ref", ""))
         s.add(user)
     user.google_sub = info["sub"]
     s.flush()
@@ -114,7 +115,8 @@ def dev_login(request: Request, email: str = Form(...), name: str = Form(""), ro
     user = s.scalars(select(User).where(User.email == email)).first()
     if not user:
         user = User(email=email, name=name.strip() or email.split("@")[0].title(),
-                    role=role if role in ("student", "company") else "student")
+                    role=role if role in ("student", "company") else "student",
+                    ref_source=request.session.get("ref", ""))
         s.add(user)
         s.flush()
     _link_pending_chat(request, s, user, request.session.get("chat_link"))

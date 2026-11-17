@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Role profile · {{ o.title }}{% endblock %}
+{% block main %}
+<div class="wrap" style="max-width:760px">
+  <p class="small"><a href="/company">← Dashboard</a></p>
+  <h1>Check the role profile</h1>
+  <p class="lede">This is what we'll look for, what every candidate will be asked, and how they're scored. Everyone gets the same questions and rubric, so scores compare fairly.</p>
+  {% if o.brief %}<details class="card"><summary>Your brief</summary><div class="post-text" style="margin-top:10px">{{ o.brief }}</div></details>{% endif %}
+  {% set pr = o.profile or {} %}
+  <form method="post" action="/company/openings/{{ o.id }}/profile" class="card">
+    <div class="field"><label for="title">Title</label><input id="title" name="title" value="{{ o.title }}" required></div>
+    <div class="grid-2">
+      <div class="field"><label for="role_category">Role type</label><select id="role_category" name="role_category">{% for r in roles %}<option value="{{ r }}" {% if o.role_category == r %}selected{% endif %}>{{ r|capitalize }}</option>{% endfor %}</select></div>
+      <div class="field"><label for="job_type">Type</label><select id="job_type" name="job_type"><option value="internship" {% if o.job_type=='internship' %}selected{% endif %}>Internship</option><option value="full_time" {% if o.job_type=='full_time' %}selected{% endif %}>Full-time</option></select></div>
+    </div>
+    <fieldset class="field" style="border:0;padding:0;margin:0 0 18px"><legend style="font-weight:600;font-size:.875rem;margin-bottom:6px">Cities</legend>
+      <div class="choices">{% for c in cities %}<label class="choice"><input type="checkbox" name="cities" value="{{ c }}" {% if c in o.cities %}checked{% endif %}><span>{{ c }}</span></label>{% endfor %}</div>
+      <label class="check" style="margin-top:10px"><input type="checkbox" name="remote" value="true" {% if o.remote %}checked{% endif %}> Remote</label></fieldset>
+    <div class="field"><label for="skills">Skills (comma separated)</label><input id="skills" name="skills" value="{{ o.skills|join(', ') }}"></div>
+    <div class="grid-2"><div class="field"><label for="smin">Stipend / salary from (₹/month)</label><input id="smin" name="stipend_min" type="number" min="0" step="1000" value="{{ o.stipend_min or '' }}"></div>
+      <div class="field"><label for="smax">to</label><input id="smax" name="stipend_max" type="number" min="0" step="1000" value="{{ o.stipend_max or '' }}"></div></div>
+    <div class="field"><label for="must">Must-haves (one per line)</label><textarea id="must" name="must_haves" rows="4">{{ pr.get('must_haves', [])|join('\n') }}</textarea></div>
+    <div class="field"><label for="nice">Nice to have (one per line)</label><textarea id="nice" name="nice_to_haves" rows="3">{{ pr.get('nice_to_haves', [])|join('\n') }}</textarea></div>
+    <div class="field"><label for="qs">Interview questions (one per line)</label><textarea id="qs" name="questions" rows="7">{{ pr.get('questions', [])|join('\n') }}</textarea></div>
+    <div class="field"><label for="rubric">Scoring rubric (one per line, "Criterion: what good looks like")</label><textarea id="rubric" name="rubric" rows="5">{% for r in pr.get('rubric', []) %}{{ r.name }}: {{ r.good }}
+{% endfor %}</textarea></div>
+    {% set task = pr.get('task', {}) %}
+    <label class="check" style="margin-bottom:10px"><input type="checkbox" name="assessment" value="true" {% if 'assessment' in o.steps %}checked{% endif %}> Give candidates who pass a work task</label>
+    <div class="field"><label for="tt">Work task title</label><input id="tt" name="task_title" value="{{ task.get('title', '') }}"></div>
+    <div class="field"><label for="tp">The task, as the candidate sees it</label><textarea id="tp" name="task_prompt" rows="4">{{ task.get('prompt', '') }}</textarea></div>
+    <div class="field"><label for="tl">What a strong submission includes</label><textarea id="tl" name="task_look_for" rows="2">{{ task.get('look_for', '') }}</textarea></div>
+    <div class="field"><label for="pass">Pass mark (0–100): candidates at or above move on automatically</label><input id="pass" name="pass_score" type="number" min="0" max="100" value="{{ o.pass_score }}"></div>
+    <button class="btn btn-primary" type="submit">Looks right, find candidates</button>
+  </form>
+</div>
+{% endblock %}

@@ -21,23 +21,45 @@
       {% for s in job.skills %}<span class="tag">{{ s }}</span>{% endfor %}
     </div>
     <p>{{ job.summary }}</p>
+    {% set src = {'linkedin':'LinkedIn','x':'X','hn':'Hacker News','greenhouse':'the company careers page','lever':'the company careers page','ashby':'the company careers page'}.get(job.source, job.source) %}
+    {% if job.is_hidden %}
     <h2>The original post</h2>
-    <p class="small muted">Posted by {{ job.poster_name or 'someone on the team' }}{% if job.poster_title %} ({{ job.poster_title[:120] }}){% endif %} on {{ {'linkedin':'LinkedIn','x':'X','hn':'Hacker News'}.get(job.source, job.source) }}.</p>
+    <p class="small muted">Posted by {{ job.poster_name or 'someone on the team' }}{% if job.poster_title %} ({{ job.poster_title[:120] }}){% endif %} on {{ src }}. Not listed on any job portal.</p>
+    {% else %}
+    <h2>The listing</h2>
+    <p class="small muted">From {{ src }}.</p>
+    {% endif %}
     <div class="post-text">{{ job.raw_text }}</div>
+    <h2>Interview advice</h2>
+    <p class="small muted">Going for this role{% if job.company %} at {{ job.company }}{% endif %}? A few things that help freshers walk in prepared:</p>
+    <ul class="tip-list">{% for t in tips %}<li>{{ t }}</li>{% endfor %}</ul>
   </article>
   <aside>
     <div class="card">
       <h2>Apply</h2>
       {% if user and user.role == 'student' %}
-        <form method="post" action="/app/jobs/{{ job.id }}/apply"><button class="btn btn-primary" style="width:100%" type="submit">{% if job.direct_email %}Apply for me{% else %}Track & apply{% endif %}</button></form>
+        {% if job.direct_email %}
+        <form method="post" action="/app/jobs/{{ job.id }}/apply"><input type="hidden" name="send" value="true"><button class="btn btn-primary" style="width:100%" type="submit">Apply for me</button></form>
+        <form method="post" action="/app/jobs/{{ job.id }}/apply" style="margin-top:8px"><button class="btn" style="width:100%" type="submit">Apply with me (review first)</button></form>
+        {% else %}
+        <form method="post" action="/app/jobs/{{ job.id }}/apply"><button class="btn btn-primary" style="width:100%" type="submit">Track & apply</button></form>
+        {% endif %}
+        <form method="post" action="/app/jobs/{{ job.id }}/save" style="margin-top:8px"><input type="hidden" name="back" value="/jobs/{{ job.id }}"><button class="btn btn-ghost" style="width:100%" type="submit">{% if saved %}Saved ✓{% else %}Save for later{% endif %}</button></form>
         <form method="post" action="/app/jobs/{{ job.id }}/referral" style="margin-top:8px"><button class="btn" style="width:100%" type="submit">Get a referral</button></form>
         <a class="btn btn-ghost" style="width:100%;margin-top:8px" href="/app/jobs/{{ job.id }}/tailor">Tailor my resume</a>
       {% else %}
         <p class="small muted">Sign in to apply from your Gmail in one tap and get referrals.</p>
-        <a class="btn btn-primary" style="width:100%" href="/login?next=/jobs/{{ job.id }}">Apply for me</a>
+        <a class="btn btn-primary" style="width:100%" href="/login?next=/jobs/{{ job.id }}&ref=job:{{ job.role_category or 'other' }}">Apply for me</a>
       {% endif %}
-      <a class="btn" style="width:100%;margin-top:8px" href="{{ job.post_url }}" rel="nofollow noopener" target="_blank">Open original post</a>
+      <a class="btn" style="width:100%;margin-top:8px" href="{{ job.post_url }}" rel="nofollow noopener" target="_blank">{% if job.is_hidden %}Open original post{% else %}Open listing{% endif %}</a>
     </div>
+    {% if not user %}
+    <div class="card"><h2>Get jobs like this</h2>
+      <p class="small muted">New openings like this land in your chat the minute they're posted. Free for students. Reply stop any time.</p>
+      {% if bot %}<a class="btn" style="width:100%" href="https://t.me/{{ bot }}?start=ref-job">Chat on Telegram</a>{% endif %}
+      <a class="btn" style="width:100%;margin-top:8px" href="/login?ref=job-alerts">Sign up free</a>
+    </div>
+    {% endif %}
     {% if similar %}
     <div class="card"><h2>Similar, this fortnight</h2>
       {% for s in similar %}<p class="small" style="margin:0 0 8px"><a href="/jobs/{{ s.id }}/{{ (s.title ~ ' ' ~ s.company)|slug }}">{{ s.title }}</a><br><span class="muted">{{ s.company }} · {{ s.posted_at|age }} ago</span></p>{% endfor %}

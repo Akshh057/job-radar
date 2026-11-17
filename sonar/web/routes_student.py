@@ -4,7 +4,8 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import RedirectResponse
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from sonar import ai
@@ -13,11 +14,11 @@ from sonar.channels.bot import connect_code
 from sonar.db import get_db
 from sonar.ingest import INDIAN_CITIES
 from sonar.models import (
-    Application, ChannelLink, InterviewInvite, Job, Match, Profile, ReferralRequest, User,
+    Application, ChannelLink, InterviewInvite, Job, Match, Profile, ReferralRequest, SavedJob, Screening, User,
 )
 from sonar.queue import enqueue
 from sonar.resumes import pdf_text, store
-from sonar.services import actions, gmail
+from sonar.services import actions, gmail, plans
 from sonar.settings import get_settings
 from sonar.web.deps import flash, render, require_user
 
@@ -48,17 +49,27 @@ def matches(request: Request, show: str = "open", user: User = Depends(require_u
     p = _profile(s, user)
     if not p.resume_text:
         return RedirectResponse("/app/onboarding", 303)
-    statuses = {"open": ["new", "notified"], "applied": ["applied", "referral"], "skipped": ["skipped"]}.get(show, ["new", "notified"])
-    rows = s.execute(
-        select(Match, Job).join(Job, Job.id == Match.job_id)
-        .where(Match.user_id == user.id, Match.status.in_(statuses))
-        .order_by(Job.posted_at.desc()).limit(100)
-    ).all()
+    saved_ids = set(s.scalars(select(SavedJob.job_id).where(SavedJob.user_id == user.id)))
+    if show == "saved":
+        rows = s.execute(
+            select(Match, Job).join(SavedJob, SavedJob.job_id == Job.id)
+            .outerjoin(Match, (Match.job_id == Job.id) & (Match.user_id == user.id))
+            .where(SavedJob.user_id == user.id).order_by(SavedJob.created_at.desc()).limit(100)
+        ).all()
+    else:
+        statuses = {"open": ["new", "notified"], "applied": ["applied", "referral"], "skipped": ["skipped"]}.get(show, ["new", "notified"])
+        rows = s.execute(
+            select(Match, Job).join(Job, Job.id == Match.job_id)
+            .where(Match.user_id == user.id, Match.status.in_(statuses))
+            .order_by(Job.posted_at.desc()).limit(100)
+        ).all()
     invites = s.scalars(select(InterviewInvite).where(InterviewInvite.user_id == user.id,
                                                       InterviewInvite.status == "sent")).all()
+    screenings = s.scalars(select(Screening).where(Screening.user_id == user.id,
+                                                   Screening.stage.in_(["invited", "interviewing", "task_sent"]))).all()
     has_chat = s.scalar(select(func.count()).select_from(ChannelLink).where(ChannelLink.user_id == user.id))
     return render(request, "app_matches.html", _ctx(
-        s, user, rows=rows, show=show, invites=invites, has_chat=bool(has_chat),
+        s, user, rows=rows, show=show, invites=invites, screenings=screenings, has_chat=bool(has_chat), saved_ids=saved_ids,
         gmail_ok=gmail.gmail_connected(s, user.id)))
 
 
@@ -128,6 +139,19 @@ def apply(request: Request, job_id: str, send: bool = Form(False), user: User = 
     if app.status == "manual":
         flash(request, "No email in this post, so apply through the post. It's in your tracker.")
     return RedirectResponse(f"/app/applications/{app.id}", 303)
+
+
+@router.post("/jobs/{job_id}/save")
+def save_job(request: Request, job_id: str, back: str = Form("/app"), user: User = Depends(require_user),
+             s: Session = Depends(get_db)):
+    if not s.get(Job, job_id):
+        _404()
+    exists = s.get(SavedJob, (user.id, job_id))
+    if exists:
+        s.delete(exists)
+    else:
+        s.execute(insert(SavedJob).values(user_id=user.id, job_id=job_id).on_conflict_do_nothing())
+    return RedirectResponse(back if back.startswith("/") and not back.startswith("//") else "/app", 303)
 
 
 @router.post("/jobs/{job_id}/referral")
@@ -248,7 +272,37 @@ def settings_page(request: Request, user: User = Depends(require_user), s: Sessi
     tg_url = f"https://t.me/{st.telegram_bot_username}?start={connect_code(user.id)}" if st.telegram_bot_username else ""
     return render(request, "app_settings.html", _ctx(
         s, user, chats=chats, tg_url=tg_url, gmail_ok=gmail.gmail_connected(s, user.id),
-        p=_profile(s, user)))
+        p=_profile(s, user), plan=plans.effective_plan(user), plan_text=plans.describe(user),
+        sent_today=actions.sent_today(s, user.id), daily_limit=plans.daily_limit(user)))
+
+
+@router.post("/settings/trial")
+def start_trial(request: Request, user: User = Depends(require_user), s: Session = Depends(get_db)):
+    flash(request, plans.start_trial(s.get(User, user.id)))
+    return RedirectResponse("/app/settings", 303)
+
+
+@router.post("/settings/delete")
+def delete_account(request: Request, confirm: str = Form(""), user: User = Depends(require_user),
+                   s: Session = Depends(get_db)):
+    """Self-serve deletion: profile, resume file, matches, applications, tokens, chats.
+    Rows cascade from users; the resume file is removed from disk."""
+    if confirm.strip().lower() != "delete":
+        flash(request, "Type delete to confirm.")
+        return RedirectResponse("/app/settings", 303)
+    p = s.get(Profile, user.id)
+    path = p.resume_path if p else ""
+    s.execute(delete(User).where(User.id == user.id))
+    s.flush()
+    if path:
+        import os
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+    request.session.clear()
+    flash(request, "Your account and data are deleted.")
+    return RedirectResponse("/", 303)
 
 
 @router.post("/settings/pause")

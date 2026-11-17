@@ -1,38 +1,63 @@
 {% extends "base.html" %}
-{% block title %}{{ o.title }} · Candidates{% endblock %}
+{% block title %}{{ o.title }} · Pipeline{% endblock %}
 {% block main %}
 <div class="wrap">
-  <p class="small"><a href="/company">← Dashboard</a></p>
+  <p class="small"><a href="/company">← Dashboard</a> · <a href="/company/openings/{{ o.id }}/profile">Edit role profile</a></p>
   <h1>{{ o.title }}</h1>
-  <p class="lede">{{ cands|length }} students fit, best first. Invite with up to three slots (IST); they book from their chat.</p>
-  {% for c in cands %}
-  <div class="card">
-    <div style="display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap">
-      <div style="flex:1;min-width:260px">
-        <h2 style="margin:0">{{ c.first }} <span class="tag">{{ c.score }} fit</span></h2>
-        <p class="small muted" style="margin:2px 0 8px">{{ c.p.college or 'College not stated' }}{% if c.p.grad_year %} · {{ c.p.grad_year }}{% endif %}{% if c.p.degree %} · {{ c.p.degree }}{% endif %}</p>
-        {% if c.p.resume_summary %}<p class="small" style="margin:0 0 8px">{{ c.p.resume_summary }}</p>{% endif %}
-        <div class="why">{% for r in c.reasons %}<span class="tag">{{ r }}</span>{% endfor %}{% for s in c.p.skills[:8] %}<span class="tag">{{ s }}</span>{% endfor %}</div>
-      </div>
-      <div style="min-width:260px">
-        {% if c.invite %}
-          <p><span class="status {{ c.invite.status }}">{{ c.invite.status }}</span></p>
-        {% else %}
-          <details><summary class="btn btn-primary">Invite to interview</summary>
-            <form method="post" action="/company/openings/{{ o.id }}/invite" style="margin-top:10px">
-              <input type="hidden" name="student_id" value="{{ c.p.user_id }}">
-              {% for d in default_slots %}<div class="field" style="margin-bottom:8px"><label class="visually-hidden" for="slot-{{ c.p.user_id }}-{{ loop.index }}">Slot {{ loop.index }}</label><input id="slot-{{ c.p.user_id }}-{{ loop.index }}" type="datetime-local" name="slots" value="{{ d }}"></div>{% endfor %}
-              <div class="field"><label for="note-{{ c.p.user_id }}">Note</label><input id="note-{{ c.p.user_id }}" name="note" type="text" placeholder="30-min call with the growth lead"></div>
-              <div class="field"><label for="link-{{ c.p.user_id }}">Meeting link</label><input id="link-{{ c.p.user_id }}" name="meeting_link" type="url" placeholder="https://meet.google.com/…"></div>
-              <button class="btn btn-primary" type="submit">Send invite</button>
-            </form>
-          </details>
-        {% endif %}
-      </div>
-    </div>
+  <p class="lede">{{ o.profile.get('questions', [])|length }}-question AI interview{% if 'assessment' in o.steps %} + work task{% endif %} · pass mark {{ o.pass_score }} · {{ o.cities|join(', ') or ('Remote' if o.remote else 'Any city') }}</p>
+  <div class="stats">
+    <div class="stat"><b>{{ pipeline|length }}</b><span>in pipeline</span></div>
+    <div class="stat"><b>{{ counts.interviewed + counts.task_sent + counts.task_submitted }}</b><span>interviewed</span></div>
+    <div class="stat"><b>{{ counts.shortlisted }}</b><span>shortlisted</span></div>
+    <div class="stat"><b>{{ cands|length }}</b><span>more who fit</span></div>
   </div>
-  {% else %}
-  <div class="card"><p class="muted" style="margin:0">No students fit yet. Broader cities or skills bring more.</p></div>
-  {% endfor %}
+
+  <h2>Pipeline, best first</h2>
+  {% if pipeline %}
+  <div class="table-wrap"><table class="table">
+    <thead><tr><th>Candidate</th><th>Stage</th><th>Interview</th>{% if 'assessment' in o.steps %}<th>Task</th>{% endif %}<th>Overall</th><th></th></tr></thead>
+    <tbody>{% for sc in pipeline %}<tr>
+      <td>{{ sc.name if sc.source == 'uploaded' else first_name(sc) }}<br><span class="small muted">{{ 'your applicant' if sc.source == 'uploaded' else 'from our network' }}{% if sc.answers|selectattr('pasted')|list %} · pasted answers{% endif %}</span></td>
+      <td><span class="status {{ sc.stage }}">{{ sc.stage|replace('_', ' ') }}</span></td>
+      <td>{{ sc.interview_score if sc.interview_score is not none else ('…' if sc.stage == 'interviewed' else '–') }}</td>
+      {% if 'assessment' in o.steps %}<td>{{ sc.task_score if sc.task_score is not none else '–' }}</td>{% endif %}
+      <td><strong>{{ sc.total_score if sc.total_score is not none else '–' }}</strong></td>
+      <td><a class="btn" href="/company/screenings/{{ sc.id }}">Report</a></td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<div class="card"><p class="muted" style="margin:0">No one yet. Send the AI interview to students below, or add your own applicants.</p></div>{% endif %}
+
+  <h2 style="margin-top:28px">Students who fit, from our network</h2>
+  {% if cands %}
+  <form method="post" action="/company/openings/{{ o.id }}/screen">
+    <p class="small muted">First name, college and skills only. Email and resume unlock when a student books your final round.</p>
+    {% for c in cands %}
+    <div class="card" style="display:flex;gap:12px;align-items:flex-start">
+      <input type="checkbox" name="student_ids" value="{{ c.p.user_id }}" id="st-{{ c.p.user_id }}" {% if loop.index <= 10 %}checked{% endif %} style="margin-top:6px">
+      <label for="st-{{ c.p.user_id }}" style="flex:1;font-weight:400">
+        <strong>{{ c.first }}</strong> <span class="tag">{{ c.score }} fit</span>
+        <span class="small muted">{{ c.p.college or 'College not stated' }}{% if c.p.grad_year %} · {{ c.p.grad_year }}{% endif %}</span>
+        {% if c.p.resume_summary %}<br><span class="small">{{ c.p.resume_summary }}</span>{% endif %}
+        <span class="why" style="display:block;margin-top:6px">{% for r in c.reasons %}<span class="tag">{{ r }}</span>{% endfor %}</span>
+      </label>
+    </div>
+    {% endfor %}
+    <button class="btn btn-primary" type="submit">Send the AI interview to selected</button>
+  </form>
+  {% else %}<div class="card"><p class="muted" style="margin:0">No more students fit right now. Wider cities or fewer must-have skills bring more.</p></div>{% endif %}
+
+  <h2 style="margin-top:28px" id="uploaded">Your own applicants</h2>
+  <div class="card">
+    <p class="muted">From a job post, a campus drive or referrals. Paste one per line as <code>name, email</code>. Each gets a private interview link; everyone is scored on the same rubric as our candidates.</p>
+    <form method="post" action="/company/openings/{{ o.id }}/upload">
+      <div class="field"><label for="cands">Applicants</label><textarea id="cands" name="candidates" rows="5" placeholder="Asha Rao, asha@example.com"></textarea></div>
+      <button class="btn" type="submit">Add applicants</button>
+      <a class="btn btn-ghost" href="/company/openings/{{ o.id }}/links.csv">Download all links (CSV)</a>
+    </form>
+    {% if uploaded %}
+    <h3 style="margin-top:16px">Links to send ({{ uploaded|length }} not started)</h3>
+    <ul class="small">{% for sc in uploaded %}<li>{{ sc.name or sc.email }} · {{ sc.email }} · <code>{{ link(sc) }}</code></li>{% endfor %}</ul>
+    {% endif %}
+  </div>
 </div>
 {% endblock %}

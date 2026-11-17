@@ -44,6 +44,21 @@ def client():
     return TestClient(create_app())
 
 
+def make_opening(client, title="Growth Associate", assessment=False):
+    """Brief -> AI profile (template without a key) -> confirm with known fields."""
+    r = client.post("/company/openings/new", data={"brief": f"{title} intern in Bengaluru who knows SQL",
+                                                   "assessment": "true" if assessment else ""},
+                    follow_redirects=False)
+    oid = int(r.headers["location"].split("/")[3])
+    data = {"title": title, "role_category": "data", "job_type": "internship", "cities": ["Bengaluru"],
+            "skills": "sql", "must_haves": "SQL\nClear writing",
+            "questions": "Tell us about a project.\nWhy this role?",
+            "rubric": "Evidence: concrete examples\nCommunication: clear answers",
+            "task_title": "Mini analysis", "task_prompt": "Write three SQL queries.", "task_look_for": "Correct joins",
+            "assessment": "true" if assessment else "", "pass_score": "60"}
+    return client.post(f"/company/openings/{oid}/profile", data=data, follow_redirects=False)
+
+
 def login(client, email, role="student", name="Test User"):
     r = client.post("/auth/dev", data={"email": email, "name": name, "role": role, "next": "/app"}, follow_redirects=False)
     assert r.status_code == 303
@@ -147,9 +162,7 @@ def test_company_invites_student_who_books_from_chat(client, sent_telegram):
     login(client, "hr@zepto.example", role="company", name="Zepto HR")
     assert client.get("/company", follow_redirects=False).headers["location"] == "/company/setup"
     client.post("/company/setup", data={"name": "Zepto"})
-    r = client.post("/company/openings/new", data={"title": "Growth Associate", "role_category": "data",
-                                                   "job_type": "internship", "cities": ["Bengaluru"], "skills": "sql"},
-                    follow_redirects=False)
+    r = make_opening(client)
     opening_url = r.headers["location"]
     page = client.get(opening_url)
     assert "Riya" in page.text and "riya@example.com" not in page.text  # privacy before booking

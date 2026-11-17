@@ -6,8 +6,8 @@ import statistics
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
+from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
@@ -132,15 +132,6 @@ def hidden_jobs(request: Request, s: Session = Depends(get_db), user=Depends(cur
                  extra=Job.is_hidden.is_(True))
 
 
-@router.get("/off-campus-drives")
-def off_campus(request: Request, s: Session = Depends(get_db), user=Depends(current_user)):
-    return _list(request, s, user, h1="Off-campus drives 2026", title="Off-campus drives 2026 for freshers",
-                 description="Off-campus hiring drives and batch hiring announcements for 2025 and 2026 graduates.",
-                 canonical="/off-campus-drives",
-                 extra=or_(Job.raw_text.ilike("%off campus%"), Job.raw_text.ilike("%off-campus%"),
-                           Job.raw_text.ilike("%2026 batch%"), Job.raw_text.ilike("%2025 batch%")))
-
-
 @router.get("/jobs/{job_id}/{slug}")
 @router.get("/jobs/{job_id}")
 def job_page(request: Request, job_id: str, slug: str = "", s: Session = Depends(get_db), user=Depends(current_user)):
@@ -171,7 +162,13 @@ def job_page(request: Request, job_id: str, slug: str = "", s: Session = Depends
     # Scraped text goes into a <script> block: escape HTML-significant characters so a
     # post can't close the tag or start a comment/escape sequence.
     ld_json = json.dumps(ld).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+    from sonar.models import SavedJob
+    from sonar.tips import tips_for
+
+    saved = bool(user and s.get(SavedJob, (user.id, job.id)))
     return render(request, "job_detail.html", {"user": user, "job": job, "ld": ld_json, "similar": similar,
+                                                "tips": tips_for(job.role_category), "saved": saved,
+                                                "bot": get_settings().telegram_bot_username,
                                                 "canonical": f"/jobs/{job.id}/{slugify(job.title + ' ' + job.company)}"})
 
 
@@ -207,20 +204,57 @@ def report(request: Request, s: Session = Depends(get_db), user=Depends(current_
 
 
 @router.get("/for-companies")
-def for_companies(request: Request, user=Depends(current_user)):
-    return render(request, "for_companies.html", {"user": user})
+def for_companies(request: Request, s: Session = Depends(get_db), user=Depends(current_user)):
+    from sonar.models import Profile
+
+    visible = and_(Profile.visible_to_companies.is_(True), Profile.resume_text != "")
+    city_rows = select(func.unnest(Profile.cities).label("c")).where(visible).subquery()
+    net = {
+        "students": s.scalar(select(func.count()).select_from(Profile).where(visible)) or 0,
+        "colleges": s.scalar(select(func.count(func.distinct(func.lower(Profile.college))))
+                             .where(visible, Profile.college != "")) or 0,
+        "cities": s.scalar(select(func.count(func.distinct(city_rows.c.c)))) or 0,
+    }
+    return render(request, "for_companies.html", {"user": user, "net": net})
+
+
+@router.post("/for-companies/talk")
+def for_companies_talk(request: Request, name: str = Form(...), email: str = Form(...), company: str = Form(""),
+                       hires: str = Form(""), need: str = Form(""), message: str = Form(""),
+                       s: Session = Depends(get_db)):
+    from sonar.models import CompanyLead
+    from sonar.web.deps import flash
+
+    if "@" not in email:
+        flash(request, "Add a valid work email.")
+        return RedirectResponse("/for-companies#talk", 303)
+    s.add(CompanyLead(name=name.strip()[:200], email=email.strip().lower()[:320], company=company.strip()[:200],
+                      hires=hires[:40], need=need[:40], message=message.strip()[:4000]))
+    flash(request, "Thanks. We'll email you within a working day.")
+    return RedirectResponse("/for-companies", 303)
+
+
+AI_BOTS = ["GPTBot", "OAI-SearchBot", "ChatGPT-User", "PerplexityBot", "ClaudeBot", "Claude-SearchBot",
+           "Google-Extended", "CCBot", "Applebot-Extended", "Meta-ExternalAgent"]
 
 
 @router.get("/robots.txt", response_class=PlainTextResponse)
 def robots():
-    return f"User-agent: *\nDisallow: /app\nDisallow: /company\nDisallow: /auth\nSitemap: {get_settings().base_url}/sitemap.xml\n"
+    private = "Disallow: /app\nDisallow: /company\nDisallow: /auth\nDisallow: /screen\n"
+    ai = "".join(f"User-agent: {b}\nAllow: /\n{private}\n" for b in AI_BOTS)
+    return f"User-agent: *\n{private}\n{ai}Sitemap: {get_settings().base_url}/sitemap.xml\n"
 
 
 @router.get("/sitemap.xml")
 def sitemap(s: Session = Depends(get_db)):
     base = get_settings().base_url
     urls = ["/", "/jobs", "/hidden-jobs", "/fresher-jobs", "/remote-internships", "/off-campus-drives",
-            "/tools/stipend-calculator", "/reports/fresher-hiring", "/for-companies"]
+            "/tools/stipend-calculator", "/reports/fresher-hiring", "/for-companies", "/browse", "/blog",
+            "/cold-emails", "/about", "/help", "/pricing", "/contact", "/privacy", "/terms", "/docs"]
+    from sonar import content
+    from sonar.web.routes_content import TOP_CITIES, TOP_ROLES
+    urls += [f"/blog/{d.slug}" for d in content.posts()]
+    urls += [f"/roles/{r}-jobs-in-{slugify(c)}" for r in TOP_ROLES for c in TOP_CITIES]
     urls += [f"/internships/{slugify(c)}" for c in sorted(INDIAN_CITIES)]
     urls += [f"/fresher-jobs/{slugify(c)}" for c in sorted(INDIAN_CITIES)]
     for jid, title, company in s.execute(select(Job.id, Job.title, Job.company).where(_recent(30))

@@ -5,7 +5,8 @@ the webhook returns fast and Telegram/Meta never retry because we were slow.
 Replies go through the outbox like every other message.
 
 Button payloads (short, to fit Telegram's 64-byte limit):
-  a:<job>  apply (shows draft)      sa:<app>  send application
+  af:<job> apply for me (send now)  a:<job>  apply with me (show draft)  sa:<app> send it
+  tr:      start the free trial     sv:<job>  save for later
   r:<job>  find referral            sr:<req>  send referral ask   xr:<req> drop it
   s:<job>  skip                     b:<invite>:<i>  book interview slot
   t:<job>  tailor my resume for this
@@ -23,10 +24,10 @@ from sqlalchemy.dialects.postgresql import insert
 from sonar import ai
 from sonar.channels.base import Inbound
 from sonar.db import session_scope
-from sonar.models import Application, ChannelLink, Job, Match, Profile, ReferralRequest, User
+from sonar.models import Application, ChannelLink, Job, Match, Profile, ReferralRequest, SavedJob, User
 from sonar.queue import enqueue
 from sonar.security import sign, unsign
-from sonar.services import actions
+from sonar.services import actions, plans
 from sonar.services.outbox import notify
 from sonar.settings import get_settings
 
@@ -34,9 +35,9 @@ log = logging.getLogger("sonar.bot")
 
 HELP = (
     "I watch LinkedIn, X and HN for hiring posts and message you the ones that fit, minutes after they go up.\n\n"
-    "Tap Apply for me and I send your resume from your own Gmail. Tap Get a referral and I find someone at the "
-    "company who offers referrals.\n\n"
-    "Commands: jobs · status · pause · resume · help"
+    "Apply for me sends your resume from your own Gmail right away. Apply with me shows you the email first. "
+    "Get a referral finds someone at the company who offers referrals.\n\n"
+    "Commands: jobs · status · plan · trial · pause · resume · help"
 )
 
 
@@ -143,7 +144,15 @@ def process(payload: dict) -> None:
 
 def _handle_button(s, link, uid: int, data: str, key: str) -> None:
     kind, _, arg = data.partition(":")
-    if kind == "a":
+    if kind == "af":
+        app, msg = actions.apply_now(s, uid, arg, approved=True)
+        _reply(s, link, key, msg)
+    elif kind == "tr":
+        _reply(s, link, key, plans.start_trial(s.get(User, uid)))
+    elif kind == "sv":
+        s.execute(insert(SavedJob).values(user_id=uid, job_id=arg).on_conflict_do_nothing())
+        _reply(s, link, key, "Saved. Find it under Saved on your dashboard.")
+    elif kind == "a":
         app, msg = actions.apply_now(s, uid, arg, approved=False)
         buttons = [{"label": "Send it", "data": f"sa:{app.id}"}] if app.status == "draft" else None
         if app.status == "draft":
@@ -209,5 +218,9 @@ def _handle_text(s, link, uid: int, text: str, key: str) -> None:
         lines = [f"{k}: {v}" for k, v in sorted(counts.items())]
         _reply(s, link, key, "Your applications\n" + "\n".join(lines),
                links=[{"label": "Open tracker", "url": f"{get_settings().base_url}/app/applications"}])
+    elif text in ("plan", "/plan"):
+        _reply(s, link, key, plans.describe(user))
+    elif text in ("trial", "/trial", "unlimited"):
+        _reply(s, link, key, plans.start_trial(user))
     else:
         _reply(s, link, key, HELP)

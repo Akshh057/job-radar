@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}{{ first }} · {{ o.title }}{% endblock %}
+{% block main %}
+<div class="wrap split">
+  <article>
+    <p class="small"><a href="/company/openings/{{ o.id }}">← {{ o.title }}</a></p>
+    <h1 style="margin-bottom:4px">{% if show_identity %}{{ sc.name or sc.email }}{% else %}{{ first }}{% endif %}</h1>
+    <p class="muted" style="margin-top:0">{% if show_identity and (sc.email or sc.user) %}{{ sc.email or sc.user.email }} · {% endif %}{% if p %}{{ p.college or 'College not stated' }}{% if p.grad_year %} · {{ p.grad_year }}{% endif %}{% endif %} · <span class="status {{ sc.stage }}">{{ sc.stage|replace('_', ' ') }}</span></p>
+
+    {% set r = sc.interview_report or {} %}
+    <div class="stats">
+      <div class="stat"><b>{{ sc.interview_score if sc.interview_score is not none else '–' }}</b><span>interview</span></div>
+      {% if 'assessment' in o.steps %}<div class="stat"><b>{{ sc.task_score if sc.task_score is not none else '–' }}</b><span>work task</span></div>{% endif %}
+      <div class="stat"><b>{{ sc.total_score if sc.total_score is not none else '–' }}</b><span>overall</span></div>
+      {% if sc.fit_score %}<div class="stat"><b>{{ sc.fit_score }}</b><span>profile fit</span></div>{% endif %}
+    </div>
+    {% if r.get('summary') %}<p>{{ r.summary }}</p>{% endif %}
+    {% if r.get('criteria') %}
+    <div class="table-wrap"><table class="table"><thead><tr><th>Criterion</th><th>Score</th><th>Evidence</th></tr></thead><tbody>
+      {% for c in r.criteria %}<tr><td>{{ c.name }}</td><td>{{ c.score }}/5</td><td>{{ c.evidence }}</td></tr>{% endfor %}
+    </tbody></table></div>
+    {% endif %}
+    {% if r.get('strengths') %}<p><strong>Strengths:</strong> {{ r.strengths|join('; ') }}</p>{% endif %}
+    {% if r.get('red_flags') %}<p class="notice"><span><strong>Watch out:</strong> {{ r.red_flags|join('; ') }}</span></p>{% endif %}
+
+    <h2>Interview answers</h2>
+    {% for a in sc.answers %}
+      <div class="card"><p class="small muted" style="margin:0 0 6px">Q{{ loop.index }} · {{ (a.secs // 60) }}m {{ a.secs % 60 }}s{% if a.pasted %} · <strong>pasted</strong>{% endif %}</p>
+        <p style="margin:0 0 8px"><strong>{{ a.q }}</strong></p><div class="post-text">{{ a.a }}</div></div>
+    {% else %}<p class="muted">Hasn't started yet. Their link: <code>{{ link }}</code></p>{% endfor %}
+
+    {% if sc.task_submitted_at %}
+    {% set t = sc.task_report or {} %}
+    <h2>Work task: {{ o.profile.get('task', {}).get('title', '') }}</h2>
+    {% if t.get('summary') %}<p>{{ t.summary }}</p>{% endif %}
+    <div class="post-text">{{ sc.task_answer }}</div>
+    {% endif %}
+  </article>
+  <aside>
+    <div class="card">
+      <h2>Decide</h2>
+      {% if sc.stage in ('interviewed', 'task_sent', 'task_submitted') %}
+      <form method="post" action="/company/screenings/{{ sc.id }}/decide"><input type="hidden" name="decision" value="shortlist"><button class="btn btn-primary" style="width:100%" type="submit">Shortlist</button></form>
+      {% endif %}
+      {% if sc.stage != 'rejected' %}
+      <details style="margin-top:8px"><summary class="btn" style="width:100%">Not moving forward</summary>
+        <form method="post" action="/company/screenings/{{ sc.id }}/decide" style="margin-top:10px">
+          <input type="hidden" name="decision" value="reject">
+          <div class="field"><label for="fb">Feedback the candidate will see</label><textarea id="fb" name="feedback" rows="5">{{ draft }}</textarea></div>
+          <button class="btn" type="submit">Send feedback</button>
+        </form>
+      </details>
+      {% else %}<p class="small"><strong>Feedback sent:</strong> {{ sc.feedback }}</p>{% endif %}
+    </div>
+    {% if sc.stage == 'shortlisted' and sc.user_id %}
+    <div class="card"><h2>Final round</h2>
+      {% if invite %}<p><span class="status {{ invite.status }}">{{ invite.status }}</span></p>
+      {% else %}
+      <form method="post" action="/company/openings/{{ o.id }}/invite">
+        <input type="hidden" name="student_id" value="{{ sc.user_id }}">
+        {% for d in default_slots %}<div class="field" style="margin-bottom:8px"><label class="visually-hidden" for="slot-{{ loop.index }}">Slot {{ loop.index }}</label><input id="slot-{{ loop.index }}" type="datetime-local" name="slots" value="{{ d }}"></div>{% endfor %}
+        <div class="field"><label for="ml">Meeting link</label><input id="ml" name="meeting_link" type="url" placeholder="https://meet.google.com/…"></div>
+        <button class="btn btn-primary" type="submit">Send slots</button>
+        <p class="small muted" style="margin-top:8px">They pick a slot from their chat. Email and resume unlock when they book.</p>
+      </form>{% endif %}
+    </div>
+    {% elif sc.stage == 'shortlisted' %}
+    <div class="card"><h2>Final round</h2><p class="small">Your applicant: email <a href="mailto:{{ sc.email }}">{{ sc.email }}</a> to set up the final round.</p></div>
+    {% endif %}
+    <div class="card"><h2>Score by hand</h2>
+      <form method="post" action="/company/screenings/{{ sc.id }}/decide">
+        <input type="hidden" name="decision" value="score">
+        <div class="field"><label for="is">Interview (0–100)</label><input id="is" name="interview_score" type="number" min="0" max="100"></div>
+        {% if 'assessment' in o.steps %}<div class="field"><label for="ts">Task (0–100)</label><input id="ts" name="task_score" type="number" min="0" max="100"></div>{% endif %}
+        <button class="btn" type="submit">Save scores</button>
+      </form>
+    </div>
+  </aside>
+</div>
+{% endblock %}

@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Cold emails that got a reply · {{ settings().app_name }}{% endblock %}
+{% block description %}Real cold emails students sent for internships and jobs, and got answers to. Copy the structure, not the words.{% endblock %}
+{% block canonical %}<link rel="canonical" href="{{ settings().base_url }}/cold-emails">{% endblock %}
+{% block main %}
+<div class="wrap">
+  <h1>Cold emails that got a reply</h1>
+  <p class="lede">Real emails students sent, shared with personal details removed. Copy the structure, not the words. <a href="/blog/cold-email-for-internship">How to write one →</a></p>
+  <nav class="tabs" aria-label="Filter by area">
+    <a href="/cold-emails" {% if not category %}aria-current="page"{% endif %}>All</a>
+    {% for c in categories %}<a href="/cold-emails?category={{ c|urlencode }}" {% if category == c %}aria-current="page"{% endif %}>{{ c }}</a>{% endfor %}
+  </nav>
+  {% for st in stories %}
+  <article class="card">
+    <p class="small muted" style="margin:0 0 6px">{{ st.category or 'General' }} · to {{ st.company }}{% if st.outcome %} · <strong>{{ st.outcome }}</strong>{% endif %}{% if st.credit %} · by {{ st.credit }}{% endif %}</p>
+    {% if st.subject %}<h2 style="margin:0 0 8px">{{ st.subject }}</h2>{% endif %}
+    <div class="post-text">{{ st.body }}</div>
+  </article>
+  {% else %}<div class="card"><p class="muted" style="margin:0">No emails in this area yet. Be the first to share one.</p></div>{% endfor %}
+
+  {% if pending %}
+  <h2>Waiting for review</h2>
+  {% for st in pending %}<div class="card"><p class="small muted">{{ st.category }} · {{ st.company }} · {{ st.outcome }}</p><div class="post-text">{{ st.body }}</div>
+    <form class="inline" method="post" action="/cold-emails/{{ st.id }}/review"><input type="hidden" name="approve" value="true"><button class="btn btn-primary" type="submit">Publish</button></form>
+    <form class="inline" method="post" action="/cold-emails/{{ st.id }}/review"><button class="btn" type="submit">Delete</button></form></div>{% endfor %}
+  {% endif %}
+
+  <div class="card" id="share" style="margin-top:24px">
+    <h2>Got a reply? Share your email</h2>
+    {% if user %}
+    <form method="post" action="/cold-emails">
+      <p class="small muted">Remove phone numbers, emails and anything else personal first. We check every one before it goes up.</p>
+      <div class="grid-2">
+        <div class="field"><label for="ce-company">Company</label><input id="ce-company" name="company" required></div>
+        <div class="field"><label for="ce-cat">Area</label><select id="ce-cat" name="category">{% for c in categories %}<option>{{ c }}</option>{% endfor %}</select></div>
+      </div>
+      <div class="field"><label for="ce-subject">Subject line</label><input id="ce-subject" name="subject"></div>
+      <div class="field"><label for="ce-body">The email</label><textarea id="ce-body" name="body" rows="8" required minlength="40"></textarea></div>
+      <div class="grid-2">
+        <div class="field"><label for="ce-outcome">What happened</label><input id="ce-outcome" name="outcome" placeholder="Got an interview"></div>
+        <div class="field"><label for="ce-credit">Credit (optional)</label><input id="ce-credit" name="credit" placeholder="Riya, Gargi College"></div>
+      </div>
+      <button class="btn btn-primary" type="submit">Submit for review</button>
+    </form>
+    {% else %}<p class="muted">Sign in to share one.</p><a class="btn" href="/login?next=/cold-emails&ref=cold-emails">Sign in</a>{% endif %}
+  </div>
+</div>
+{% endblock %}

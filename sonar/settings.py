@@ -23,9 +23,15 @@ class Settings(BaseSettings):
     # Fernet key (urlsafe base64, 32 bytes) used to encrypt OAuth tokens at rest.
     encryption_key: str = ""
 
-    # Claude
-    anthropic_api_key: str = ""
-    ai_model: str = "claude-opus-5-5"
+    # Gemini (Google AI Studio key). Free tier for now: requests are rate-limited,
+    # and on the free tier Google may use prompts to improve its products.
+    gemini_api_key: str = ""
+    # Cheap, high-limit model for reading posts and resumes.
+    ai_model_fast: str = "gemini-2.5-flash-lite"
+    # Better writer for application emails, referral asks and tailoring.
+    ai_model_writer: str = "gemini-2.5-flash"
+    # Requests per minute this process allows itself (stay under the free-tier limit).
+    ai_rpm: int = 10
 
     # Google OAuth (sign-in + Gmail send)
     google_client_id: str = ""
@@ -54,8 +60,16 @@ class Settings(BaseSettings):
     max_post_age_days: float = 2.0
     scraper_proxy: str = ""
 
-    # Sending limits (protect students' Gmail accounts from looking like spam)
-    max_auto_applies_per_day: int = 15
+    # Public pages (about, contact, legal). Fill these in before launch.
+    support_email: str = "help@example.com"
+    legal_entity: str = "HiringSonar (company name pending)"
+    legal_city: str = "India"
+
+    # Plans. Free students get this many applications a day; trial/unlimited lift it.
+    free_applies_per_day: int = 10
+    trial_days: int = 7
+    # Hard safety cap for every plan, so a student's Gmail never looks like a spammer.
+    max_auto_applies_per_day: int = 40
     followup_after_days: int = 5
 
     @property
@@ -64,7 +78,7 @@ class Settings(BaseSettings):
 
     @property
     def ai_enabled(self) -> bool:
-        return bool(self.anthropic_api_key)
+        return bool(self.gemini_api_key)
 
     @property
     def google_enabled(self) -> bool:

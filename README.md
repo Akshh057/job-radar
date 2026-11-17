@@ -7,7 +7,7 @@ Finds hiring posts on LinkedIn, X and Hacker News minutes after they go up, mess
 ### Architecture
 
 ```
- sources (LinkedIn, X, HN) ─► ingest_post ─► Claude extraction ─► jobs ─► match_job ─► matches
+ sources (LinkedIn, X, HN) ─► ingest_post ─► Gemini extraction ─► jobs ─► match_job ─► matches
                                                                                 │
  Telegram / WhatsApp webhooks ─► chat_event ─► bot engine ─┐                     ▼
  web app (FastAPI) ────────────────────────────────────────┼─► actions ─► outbox ─► deliver
@@ -18,7 +18,7 @@ Finds hiring posts on LinkedIn, X and Hacker News minutes after they go up, mess
 - **Processes** (one image, `python -m sonar <role>`): `api` (stateless, scale out), `worker` (scale out, optionally `--kinds` per pool), `scheduler` (safe to run twice), `migrate`.
 - **Queue** lives in Postgres (`sonar/queue.py`): enqueue happens in the same transaction as the data change; retries with backoff; dead tasks keep their error.
 - **No double sends**: outbox rows have unique idempotency keys; Gmail sends are at-most-once (`sending` marker committed before the API call; an interrupted send is flagged for the student, never retried blindly). Covered by tests.
-- **AI cost scales with jobs, not jobs × students**: Claude reads each post and each resume once; matching is SQL + an explainable score (`sonar/matching.py`). Without `ANTHROPIC_API_KEY` everything still runs on the v1 regex extractor and email templates.
+- **AI cost scales with jobs, not jobs × students**: Gemini reads each post and each resume once; matching is SQL + an explainable score (`sonar/matching.py`). Without `GEMINI_API_KEY` everything still runs on the v1 regex extractor and email templates.
 
 ### Run locally
 
@@ -41,7 +41,7 @@ Docker: `docker compose up -d --scale worker=3`.
 
 | Feature | Needs | Notes |
 |---|---|---|
-| Clean extraction, AI emails, resume parsing, tailoring | `ANTHROPIC_API_KEY` | Model set by `AI_MODEL` |
+| Clean extraction, AI emails, resume parsing, tailoring | `GEMINI_API_KEY` (free tier) | Models set by `AI_MODEL_FAST` / `AI_MODEL_WRITER`; `AI_RPM` keeps each process under the free rate limit |
 | Sign-in + Gmail sending | Google OAuth client, Gmail API enabled | `gmail.send` and `gmail.metadata` are restricted scopes: 100 test users until Google verification + CASA assessment |
 | Telegram chat | Bot from @BotFather, then `python -m sonar telegram-webhook` | |
 | WhatsApp chat | Meta business verification, WhatsApp Cloud API number, an approved `job_alert` template | Free-form messages only within 24h of the student's last message; the template is used outside it |

@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Off-campus drives 2026: {{ rows|length }} companies hiring freshers now · {{ settings().app_name }}{% endblock %}
+{% block description %}{{ rows|length }} companies have {{ total }} off-campus openings for freshers in India right now. Rebuilt all day from live postings.{% endblock %}
+{% block canonical %}<link rel="canonical" href="{{ settings().base_url }}/off-campus-drives">{% endblock %}
+{% block main %}
+<div class="wrap">
+  <h1>Off-campus drives open right now</h1>
+  <p class="lede">{{ rows|length }} companies have {{ total }} openings for freshers across {{ cities }} places{% if today %}; {{ today }} started today{% endif %}. Rebuilt from live postings, {{ updated.strftime('%d %b %Y') }}.</p>
+  {% if not user %}<div class="notice"><span>Never pay a registration fee for a drive. Every listing here passed our scam check.</span><a class="btn btn-primary" href="/login?ref=off-campus-drives">Apply to these for me</a></div>{% endif %}
+  {% if rows %}
+  <div class="table-wrap"><table class="table">
+    <thead><tr><th>Company</th><th>Roles</th><th>Where</th><th>Batch</th><th>Latest</th><th>Openings</th></tr></thead>
+    <tbody>{% for r in rows %}<tr id="{{ r.company|slug }}">
+      <td><a href="/jobs/{{ r.job_id }}">{{ r.company }}</a></td>
+      <td>{{ r.roles|join('; ') }}{% if r.more %} +{{ r.more }} more{% endif %}</td>
+      <td>{{ r.where }}</td><td>{{ r.batch or 'not stated' }}</td>
+      <td>{{ r.latest|age }} ago</td><td>{{ r.count }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<div class="card"><p class="muted" style="margin:0">No drives found in the last 30 days yet.</p></div>{% endif %}
+</div>
+{% endblock %}

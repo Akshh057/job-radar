@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Work task · {{ o.title }}{% endblock %}
+{% block head %}<meta name="robots" content="noindex">{% endblock %}
+{% block main %}
+{% set task = o.profile.get('task', {}) %}
+<div class="wrap" style="max-width:700px">
+  <p class="small muted">{{ o.company.name }} · {{ o.title }}</p>
+  <h1>You passed the interview. One task to go.</h1>
+  <div class="card">
+    <h2>{{ task.get('title', 'Work task') }}</h2>
+    <div class="post-text">{{ task.get('prompt', '') }}</div>
+    <p class="small muted" style="margin-top:10px">Real day-one work, 30–60 minutes. Use whatever tools you'd use on the job, including AI, but the thinking should be yours. You can paste a link (Google Doc, Figma, GitHub) or write it here.</p>
+    <form method="post" action="/screen/{{ token }}/task">
+      <div class="field"><label for="task">Your work</label><textarea id="task" name="answer" rows="14" required minlength="40"></textarea></div>
+      <button class="btn btn-primary" type="submit">Submit</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

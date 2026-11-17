@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 from urllib.parse import quote, urlparse
 
 from fastapi import FastAPI, Request
@@ -35,6 +36,10 @@ def create_app() -> FastAPI:
             origin = request.headers.get("origin") or request.headers.get("referer") or ""
             if origin and urlparse(origin).netloc != request.url.netloc:
                 return JSONResponse({"error": "cross-site request blocked"}, status_code=403)
+        # Remember the first page/campaign that brought a visitor (?ref=...), for signup attribution.
+        ref = request.query_params.get("ref")
+        if ref and request.method == "GET" and "ref" not in request.session:
+            request.session["ref"] = re.sub(r"[^a-zA-Z0-9_:./-]", "", ref)[:100]
         return await call_next(request)
 
     app.add_middleware(SessionMiddleware, secret_key=s.secret_key, session_cookie="hs_session",
@@ -44,12 +49,17 @@ def create_app() -> FastAPI:
     async def _login(request: Request, exc: LoginRequired):
         return RedirectResponse(f"/login?next={quote(exc.next_url)}", status_code=303)
 
-    from sonar.web import routes_auth, routes_company, routes_public, routes_student, routes_webhooks
+    from sonar.web import (
+        routes_auth, routes_company, routes_content, routes_public, routes_screen, routes_student,
+        routes_webhooks,
+    )
 
     app.include_router(routes_webhooks.router)
     app.include_router(routes_auth.router)
     app.include_router(routes_student.router)
     app.include_router(routes_company.router)
+    app.include_router(routes_screen.router)
+    app.include_router(routes_content.router)
     app.include_router(routes_public.router)
 
     app.mount("/static", StaticFiles(directory=os.path.join(os.path.dirname(__file__), "static")), name="static")

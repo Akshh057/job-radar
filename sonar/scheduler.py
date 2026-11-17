@@ -23,6 +23,7 @@ def schedule() -> list[tuple[str, int, bool]]:
         ("scrape_linkedin", 300, True),
         ("scrape_x", 600, bool(s.x_bearer_token)),
         ("scrape_hn", 3600, True),
+        ("scrape_boards", 3 * 3600, True),  # company career pages change slowly
         ("followups_scan", 1800, True),
         ("cleanup", 86400, True),
     ]
