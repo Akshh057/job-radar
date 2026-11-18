@@ -38,6 +38,8 @@ def score(job: Job, p: Profile) -> Fit:
         return Fit(0, blocked=f"needs {job.min_years}+ years")
     if job.level == "experienced":
         return Fit(0, blocked="experienced hires only")
+    if job.market and job.market != "india" and not job.remote:
+        return Fit(0, blocked="outside India")
     if p.min_stipend and job.stipend_max and job.stipend_max < p.min_stipend:
         return Fit(0, blocked="pays below your minimum")
     if p.job_types and job.job_type and job.job_type not in p.job_types:

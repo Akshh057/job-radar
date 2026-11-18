@@ -94,8 +94,7 @@ def main() -> None:
 
         st = get_settings()
         problems = st.launch_problems()
-        optional = [name for name, ok in (("GEMINI_API_KEY (AI emails, resume review)", st.ai_enabled),
-                                          ("TELEGRAM_BOT_TOKEN (chat alerts)", bool(st.telegram_bot_token)),
+        optional = [name for name, ok in (("TELEGRAM_BOT_TOKEN (chat alerts)", bool(st.telegram_bot_token)),
                                           ("WHATSAPP_TOKEN (WhatsApp alerts)", bool(st.whatsapp_token)),
                                           ("X_BEARER_TOKEN (X as a source)", bool(st.x_bearer_token))) if not ok]
         print("Required for launch:" if problems else "Required for launch: all set.")

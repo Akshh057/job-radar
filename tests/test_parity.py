@@ -151,5 +151,25 @@ def test_launch_checks_and_database_url():
     assert any("SECRET_KEY" in p for p in dev.launch_problems())
     assert Settings(_env_file=None, database_url="postgres://u:p@h/db").database_url == "postgresql+psycopg://u:p@h/db"
     ready = Settings(_env_file=None, secret_key="x" * 48, encryption_key="k", base_url="https://hiringsonar.in",
-                     google_client_id="id", google_client_secret="secret", support_email="help@hiringsonar.in")
+                     google_client_id="id", google_client_secret="secret", support_email="help@hiringsonar.in",
+                     gemini_api_key="g")
     assert ready.launch_problems() == []
+
+
+def test_board_and_matching_stay_in_india(client):
+    from sonar import matching
+
+    make_job(url="https://x.com/us/status/1", title="Marketing Intern Austin", market="global", cities=[],
+             location="Austin, TX", remote=False)
+    make_job(url="https://x.com/sr/status/1", title="Staff Engineer Bengaluru", level="experienced")
+    make_job(url="https://x.com/in/status/1", title="Growth Intern Pune", cities=["Pune"], location="Pune")
+    page = client.get("/jobs").text
+    assert "Growth Intern Pune" in page
+    assert "Marketing Intern Austin" not in page and "Staff Engineer Bengaluru" not in page
+
+    uid = make_student(email="riya@example.com", cities=[])
+    with session_scope() as s:
+        p = s.get(Profile, uid)
+        from sonar.models import Job
+        us = s.scalar(select(Job).where(Job.title == "Marketing Intern Austin"))
+        assert matching.score(us, p).blocked == "outside India"

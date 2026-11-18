@@ -40,7 +40,8 @@ def _recent(days: int = 30):
 
 def _query_jobs(s: Session, q: str = "", city: str = "", job_type: str = "", role: str = "",
                 level: str = "", remote: bool = False, page: int = 1, days: int = 30, extra=None):
-    conds = [_recent(days)]
+    # The board is for students in India: no jobs from other markets, no experienced-only roles.
+    conds = [_recent(days), Job.market == "india", or_(Job.level.is_(None), Job.level != "experienced")]
     if q:
         conds.append(Job.search.op("@@")(func.websearch_to_tsquery("english", q)))
     if city:

@@ -17,7 +17,7 @@ python -m sonar check
 | Secret key | Run `python -c "import secrets; print(secrets.token_urlsafe(48))"` | `SECRET_KEY` |
 | Encryption key | Run `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` | `ENCRYPTION_KEY` (keep a copy: losing it logs every student out of Gmail) |
 | Google sign-in and Gmail | console.cloud.google.com → new project → enable **Gmail API** → OAuth consent screen (External) → Credentials → OAuth client (Web). Redirect URI: `https://yourdomain.com/auth/google/callback` | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
-| AI | aistudio.google.com/apikey (free tier) | `GEMINI_API_KEY` |
+| AI (required: without it job titles and companies are read by regex and often come out wrong) | aistudio.google.com/apikey (free tier) | `GEMINI_API_KEY` |
 | Telegram alerts | Message @BotFather → `/newbot` | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, then run `python -m sonar telegram-webhook` once after deploy |
 | Company name for legal pages | Your registered entity | `LEGAL_ENTITY`, `LEGAL_CITY` |
 

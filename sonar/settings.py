@@ -105,6 +105,8 @@ class Settings(BaseSettings):
             problems.append("BASE_URL: your public https:// address")
         if not self.google_enabled:
             problems.append("GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET: needed for sign-in (dev sign-in is off in prod)")
+        if not self.ai_enabled:
+            problems.append("GEMINI_API_KEY: without it job titles and companies are read by regex and often come out wrong")
         if self.support_email.endswith("@example.com"):
             problems.append("SUPPORT_EMAIL: a real inbox, shown on legal and help pages")
         return problems
