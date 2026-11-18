@@ -10,9 +10,9 @@ These need your accounts, so only you can do them. Step-by-step instructions are
 
 | # | What | Why it blocks | Where |
 |---|---|---|---|
-| 1 | **Gemini API key** | Without it, job titles and companies come out garbled (for example "Indianairforce Afcat2026 Hiringfreshers", or the poster's name as the company). Production refuses to start without it. | aistudio.google.com/apikey |
-| 2 | **Google Cloud project**: OAuth client plus Gmail API | No one can sign in, and Apply for me can't send. Dev sign-in is off in production. | console.cloud.google.com |
-| 3 | **Domain and HTTPS** | Google sign-in needs a public `https://` address. | Any registrar |
+| 1 | ✅ **Gemini API key** (done 18 Nov; the code now uses `gemini-3.5-flash-lite` / `gemini-3.5-flash`, because 2.5 is closed to new keys) | Without it, job titles and companies come out garbled (for example "Indianairforce Afcat2026 Hiringfreshers", or the poster's name as the company). Production refuses to start without it. | aistudio.google.com/apikey |
+| 2 | ✅ **Google Cloud project**: OAuth client plus Gmail API (done 18 Nov, project `hiringsonar`, in Testing mode; add `https://<domain>/auth/google/callback` once the domain is bought) | No one can sign in, and Apply for me can't send. Dev sign-in is off in production. | console.cloud.google.com |
+| 3 | **Domain and HTTPS** (pick: hiringsonar.com was unregistered on 18 Nov) | Google sign-in needs a public `https://` address. | Any registrar |
 | 4 | **Support inbox** on that domain | It's shown on the legal, help and contact pages. Right now it reads `help@example.com`. | Google Workspace / Zoho |
 | 5 | **`SECRET_KEY` and `ENCRYPTION_KEY`** | Sessions and stored Gmail tokens depend on them. | Commands in DEPLOY.md |
 | 6 | **Company name and city** (`LEGAL_ENTITY`, `LEGAL_CITY`) | The privacy policy and terms say "company name pending". | Your registered entity |
@@ -22,7 +22,7 @@ These need your accounts, so only you can do them. Step-by-step instructions are
 
 Test each one on a staging address before inviting students.
 
-- [ ] Google sign-in, then connecting Gmail, then **sending one real application from your own Gmail** with the resume attached.
+- [x] Google sign-in, then connecting Gmail, then **sending one real application from your own Gmail** with the resume attached. Tested on localhost on 18 Nov 2026: the email arrived with the PDF attached.
 - [ ] A follow-up email five days later, and the follow-up stopping once someone replies (needs the `gmail.metadata` scope).
 - [ ] Referral ask sent from Gmail.
 - [ ] Gemini extraction on a day of real posts: check titles, companies, cities and the scam filter by eye.

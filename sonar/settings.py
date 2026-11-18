@@ -28,9 +28,9 @@ class Settings(BaseSettings):
     # and on the free tier Google may use prompts to improve its products.
     gemini_api_key: str = ""
     # Cheap, high-limit model for reading posts and resumes.
-    ai_model_fast: str = "gemini-2.5-flash-lite"
+    ai_model_fast: str = "gemini-3.5-flash-lite"
     # Better writer for application emails, referral asks and tailoring.
-    ai_model_writer: str = "gemini-2.5-flash"
+    ai_model_writer: str = "gemini-3.5-flash"
     # Requests per minute this process allows itself (stay under the free-tier limit).
     ai_rpm: int = 10
 

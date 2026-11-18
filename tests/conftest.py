@@ -1,7 +1,10 @@
 import os
 
 os.environ.setdefault("DATABASE_URL", "postgresql+psycopg://localhost/hiringsonar_test")
-os.environ["ANTHROPIC_API_KEY"] = ""  # tests never call the real API
+# Tests never call real Google APIs, even when a developer's .env holds real keys.
+os.environ["GEMINI_API_KEY"] = ""
+os.environ["GOOGLE_CLIENT_ID"] = ""
+os.environ["GOOGLE_CLIENT_SECRET"] = ""
 os.environ["TELEGRAM_BOT_TOKEN"] = "test"
 os.environ["UPLOAD_DIR"] = "/tmp/hiringsonar-test-uploads"
 
