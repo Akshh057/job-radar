@@ -1,9 +1,9 @@
 ---
 title: Pricing
-description: {app} is free for students. The only limit on the free plan is how many applications we send for you each day.
+description: {app} is free to use. The only limit on the free plan is how many applications we send for you each day.
 ---
 
-{app} is **free for students**. Nothing is hidden behind a paywall except volume.
+{app} is **free to use**. Nothing is hidden behind a paywall except volume.
 
 | | Free | Trial | Unlimited |
 | --- | --- | --- | --- |

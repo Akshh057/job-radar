@@ -1,8 +1,8 @@
 /* HiringSonar service worker: makes the site installable and shows a friendly page when offline.
    Pages always come from the network (job lists change by the minute); only the shell assets
    and the offline page are cached. */
-const CACHE = "hs-shell-v1";
-const SHELL = ["/offline", "/static/site.css?v=8", "/static/site.js?v=6", "/static/icons/icon-192.png"];
+const CACHE = "hs-shell-v2";
+const SHELL = ["/offline", "/static/site.css?v=9", "/static/site.js?v=7", "/static/icons/icon-192.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -17,7 +17,10 @@ self.addEventListener("fetch", (e) => {
   const req = e.request;
   if (req.method !== "GET" || new URL(req.url).origin !== location.origin) return;
   if (req.mode === "navigate") {
-    e.respondWith(fetch(req).catch(() => caches.match("/offline")));
+    // A page load can fail for a moment (a deploy restarting the server, a flaky mobile network).
+    // Retry once before showing the fallback page, so a brief blip never looks like "offline".
+    e.respondWith(fetch(req).catch(() => new Promise((r) => setTimeout(r, 1500)).then(() => fetch(req)))
+      .catch(() => caches.match("/offline")));
     return;
   }
   if (new URL(req.url).pathname.startsWith("/static/")) {

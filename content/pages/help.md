@@ -25,7 +25,7 @@ An opening someone posted on LinkedIn or X ("we're hiring, DM me") instead of a 
 
 ## What about jobs on company career pages?
 
-We also watch company career pages for entry-level roles in India. Those are applied to through the company's own page; we link you straight there and track it.
+We also watch company career pages for entry-level roles. Those are applied to through the company's own page; we link you straight there and track it.
 
 ## How is my match score worked out?
 

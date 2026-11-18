@@ -46,7 +46,18 @@ def inr(n: Optional[int]) -> str:
     return f"₹{n:,}"
 
 
-templates.env.filters.update(age=age_label, band=age_band, slug=slugify, inr=inr)
+_EMOJI = re.compile("[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\uFE0F\u200D\u20E3]+")
+
+
+def clean_text(s: Optional[str], n: int = 300) -> str:
+    """Post text for display: no emoji, no hashtag runs, no line breaks, no runs of spaces, cut at a word."""
+    s = _EMOJI.sub(" ", s or "")
+    s = re.sub(r"(?:#\w+[\s|,.]*){2,}", " ", s)  # "#hiring #techjobs #fresher" adds nothing to a quote
+    s = re.sub(r"\s+", " ", s).strip()
+    return s if len(s) <= n else s[:n].rsplit(" ", 1)[0] + "…"
+
+
+templates.env.filters.update(age=age_label, band=age_band, slug=slugify, inr=inr, clean=clean_text)
 templates.env.globals.update(settings=get_settings)
 
 

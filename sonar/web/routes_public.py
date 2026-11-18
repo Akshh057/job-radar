@@ -79,32 +79,32 @@ def _list(request: Request, s: Session, user, *, h1: str, title: str, descriptio
 
 @router.get("/")
 def home(request: Request, s: Session = Depends(get_db), user=Depends(current_user)):
-    from sonar.web.deps import age_band
+    from sonar.sources.boards import load_boards
 
-    week = s.scalar(select(func.count()).select_from(Job).where(_recent(7))) or 0
-    recent = s.scalars(select(Job).where(_recent(7), Job.market == "india")
-                       .order_by(Job.posted_at.desc()).limit(40)).all()
-    # Hero: the freshest posts with the poster's own words, so the card reads like the real post.
-    hero = [j for j in recent if j.is_hidden and j.raw_text][:4] or recent[:4]
-    # Price list: grouped by freshness band, at most 5 per band, 16 in all.
-    bands = [("fresh", "Under an hour old"), ("early", "One to three hours"), ("today", "Picked today"),
-             ("old", "Earlier this week")]
-    groups, used = [], 0
-    for key, label in bands:
-        items = [j for j in recent if age_band(j.posted_at) == key][:5]
-        items = items[:max(0, 16 - used)]
-        if items:
-            groups.append((key, label, items))
-            used += len(items)
-    st = get_settings()
+    entry = or_(Job.level.is_(None), Job.level != "experienced")
+    week = s.scalar(select(func.count()).select_from(Job).where(_recent(7), entry)) or 0
+    recent = s.scalars(select(Job).where(_recent(7), entry).order_by(Job.posted_at.desc()).limit(60)).all()
+    # Hero: the freshest posts that carry the poster's own words, so the panel reads like the real post.
+    hero = [j for j in recent if j.is_hidden and j.raw_text][:6] or recent[:6]
+    # This week, by day (UTC dates), newest day first; at most 8 roles shown per day.
+    days: dict = {}
+    for j in recent:
+        if j.posted_at:
+            days.setdefault(j.posted_at.date(), []).append(j)
+    today = datetime.now(timezone.utc).date()
+    day_tabs = [{
+        "key": d.isoformat(),
+        "name": "Today" if d == today else "Yesterday" if d == today - timedelta(days=1) else d.strftime("%A"),
+        "date": d.strftime("%-d %b"), "jobs": items[:8], "count": len(items),
+    } for d, items in sorted(days.items(), reverse=True)[:5]]
+    # Three real roles with an email address, for the email the page writes live.
+    mail_jobs = [j for j in recent if j.direct_email and j.company][:3] or recent[:3]
     return render(request, "landing.html", {
-        "user": user, "week": week, "hero": hero, "groups": groups, "feed": recent[:12], "bot": st.telegram_bot_username,
-        "cities": ["Bengaluru", "Delhi", "Mumbai", "Hyderabad", "Pune", "Remote"],
-        "hero_json": json.dumps([{
-            "title": j.title, "company": j.company, "location": j.location or ("Remote" if j.remote else ""),
-            "posted_at": j.posted_at.isoformat(), "poster": j.poster_name, "text": (j.raw_text or j.summary)[:260],
-            "source": j.source, "url": f"/jobs/{j.id}/{slugify(j.title + ' ' + j.company)}",
-        } for j in hero]).replace("<", "\\u003c")})
+        "user": user, "week": week, "hero": hero, "day_tabs": day_tabs, "mail_jobs": mail_jobs,
+        # The panel lists the hero posts first, then the rest of the week (hidden until the filter needs them).
+        "panel": hero + [j for j in recent if j not in hero],
+        "boards": len(load_boards()),
+    })
 
 
 @router.get("/jobs")
@@ -322,9 +322,9 @@ def manifest():
     st = get_settings()
     return JSONResponse({
         "name": st.app_name, "short_name": st.app_name,
-        "description": "Hidden jobs and internships for students in India, minutes after they're posted.",
+        "description": "Hidden jobs and internships for students, minutes after they’re posted.",
         "start_url": "/app?source=pwa", "scope": "/", "display": "standalone",
-        "background_color": "#f7f7fb", "theme_color": "#3633e8", "lang": "en-IN", "categories": ["business", "education"],
+        "background_color": "#ffffff", "theme_color": "#1f2b4d", "lang": "en", "categories": ["business", "education"],
         "icons": [
             {"src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
             {"src": "/static/icons/icon-512.png", "sizes": "512x512", "type": "image/png"},

@@ -1,5 +1,7 @@
 # Design
 
+> **Homepage (2026-11-19): option C, "Clean gradient"** (owner picked it from four picture mockups in `design-options/`). `sonar/web/templates/landing.html` + `sonar/web/static/home.css`: white page, one soft conic gradient glow in violet and peach (`#7c4dff` + `#ff8a5c`), Manrope 800 headlines, black 10px-radius buttons, product UI on white cards with soft shadows, green "new" badges, violet eyebrows. The rest of this file describes the older board and is kept for reference.
+
 The board borrows from grocery date and markdown stickers: age is printed big, and colour means freshness. Everything else stays quiet so the stickers are the only saturated thing on the page.
 
 Source of truth for values is `web/static/styles.css` (`:root`). This file explains the rules behind them.

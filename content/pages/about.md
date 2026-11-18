@@ -1,9 +1,9 @@
 ---
 title: About {app}
-description: {app} is a job agent for Indian college students and freshers. It finds hiring posts early, applies from your Gmail, gets you referrals and interviews.
+description: {app} is a job agent for college students and new graduates. It finds hiring posts early, applies from your Gmail, gets you referrals and interviews.
 ---
 
-{app} is a job agent for college students and freshers in India. It works in a chat (Telegram or WhatsApp) and on the web.
+{app} is a job agent for college students and new graduates, wherever they are. It works in a chat (Telegram or WhatsApp) and on the web.
 
 ## What it does
 
@@ -16,11 +16,11 @@ description: {app} is a job agent for Indian college students and freshers. It f
 
 ## Who it's for
 
-Final-year students, recent graduates and students looking for internships in India, especially people whose resume lists projects rather than job titles.
+Final-year students, recent graduates and students looking for internships, especially people whose resume lists projects rather than job titles.
 
 ## Price
 
-Free for students. The free plan includes {free_applies} applications a day sent through us; everything else has no limit. See [pricing](/pricing).
+The free plan includes {free_applies} applications a day sent through us; everything else has no limit. See [pricing](/pricing).
 
 ## Open data
 
