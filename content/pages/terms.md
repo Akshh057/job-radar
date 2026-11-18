@@ -5,7 +5,7 @@ description: The rules for using {app}.
 
 *Draft — to be reviewed by a lawyer before launch.*
 
-By using {app}, run by {legal_entity}, you agree to these terms.
+By using {app}, you agree to these terms.
 
 1. **Who can use it.** Students, freshers and early-career candidates. Under 18s need a parent's or guardian's consent.
 2. **What we are.** A tool that finds jobs and helps you apply. We are not an employer or recruiter and can't promise replies, interviews or offers.

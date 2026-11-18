@@ -15,7 +15,7 @@ These need your accounts, so only you can do them. Step-by-step instructions are
 | 3 | ✅ **Domain and HTTPS** (done 18 Nov: hiringsonar.com via BigRock, DNS on Cloudflare, HTTPS by Caddy) | Google sign-in needs a public `https://` address. | Any registrar |
 | 4 | ✅ **Support inbox** (done 18 Nov: help@hiringsonar.com forwards to Gmail via Cloudflare Email Routing) | It's shown on the legal, help and contact pages. Right now it reads `help@example.com`. | Google Workspace / Zoho |
 | 5 | **`SECRET_KEY` and `ENCRYPTION_KEY`** | Sessions and stored Gmail tokens depend on them. | Commands in DEPLOY.md |
-| 6 | **Company name and city** (`LEGAL_ENTITY`, `LEGAL_CITY`) | The privacy policy and terms say "company name pending". | Your registered entity |
+| 6 | ✅ **Company name** (18 Nov: legal pages say "HiringSonar"; no company registered yet. Free Udyam registration is an option later, e.g. for Meta verification.) | | |
 | 7 | ✅ **Hosting** (done 18 Nov: Oracle Always Free micro VM, Postgres on the VM, systemd + Caddy; files in deploy/oracle, update with `sh deploy/oracle/update.sh`) | There's nowhere to run it yet. | DEPLOY.md, step 2 |
 
 ## 2. Never tested, because it needs the keys above

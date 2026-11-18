@@ -63,7 +63,7 @@ class Settings(BaseSettings):
 
     # Public pages (about, contact, legal). Fill these in before launch.
     support_email: str = "help@example.com"
-    legal_entity: str = "HiringSonar (company name pending)"
+    legal_entity: str = "HiringSonar"
     legal_city: str = "India"
 
     # Comma-separated emails that can open /admin (signups, sends, failures, job supply).

@@ -5,7 +5,7 @@ description: What {app} collects, why, who it's shared with, and how to delete i
 
 *Draft — to be reviewed by a lawyer before launch.*
 
-{legal_entity} ("we") runs {app}. This page explains what we collect and why.
+This page explains what {legal_entity} ("we") collects and why.
 
 ## What we collect
 
