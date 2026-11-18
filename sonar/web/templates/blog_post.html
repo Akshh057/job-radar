@@ -1,5 +1,4 @@
 {% extends "base.html" %}
-{% from "_macros.html" import ph_photo %}
 {% block title %}{{ doc.title }} · {{ settings().app_name }}{% endblock %}
 {% block description %}{{ doc.description }}{% endblock %}
 {% block canonical %}<link rel="canonical" href="{{ settings().base_url }}{{ canonical }}"><link rel="alternate" type="text/markdown" href="{{ canonical }}.md">{% endblock %}
@@ -10,13 +9,12 @@
   <p class="lede">{{ doc.description }}</p>
   <p class="ph-meta"><a href="/blog">Blog</a>{% if doc.category %} · {{ doc.category }}{% endif %}{% if doc.date %} · {{ doc.date.strftime('%d %B %Y') }}{% endif %}</p>
   </div>
-  {{ ph_photo('mysore') }}
 </div>
 {% endblock %}
 {% block main %}
 <div class="wrap doc"><div class="prose">
   {{ doc.html|safe }}
-  <div class="notice" style="margin-top:32px"><span>Get matching jobs on Telegram or WhatsApp minutes after they're posted, and apply in one tap.</span><a class="btn btn-primary" href="/login?ref=blog:{{ doc.slug }}">Get fresh jobs, free</a></div>
+  <div class="notice" style="margin-top:32px"><span>Get matching jobs on Telegram or WhatsApp minutes after they're posted, and apply in one tap.</span><a class="btn btn-primary" href="/login?ref=blog:{{ doc.slug }}">Get started free</a></div>
 </div>
   <aside class="doc-side">
     {% if doc.toc|length > 1 %}<nav class="doc-toc" aria-label="In this post"><h2>In this post</h2>

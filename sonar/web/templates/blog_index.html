@@ -1,5 +1,4 @@
 {% extends "base.html" %}
-{% from "_macros.html" import ph_photo %}
 {% block title %}Blog · {{ settings().app_name }}{% endblock %}
 {% block description %}Guides and hiring data for students and freshers in India.{% endblock %}
 {% block canonical %}<link rel="canonical" href="{{ settings().base_url }}/blog">{% endblock %}
@@ -9,7 +8,6 @@
   <h1>Blog</h1>
   <p class="lede">Guides for getting hired as a student or fresher in India, and what our hiring data says. <a href="/reports/fresher-hiring">Live hiring report →</a></p>
   </div>
-  {{ ph_photo('brinjal') }}
 </div>
 {% endblock %}
 {% block main %}

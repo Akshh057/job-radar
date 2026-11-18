@@ -25,7 +25,7 @@
     <h2>{{ total }} found in the last 30 days</h2>
     <p class="legend" aria-label="What the sticker colours mean"><span class="sticker fresh">38m</span> under an hour <span class="sticker early">2h</span> one to three hours <span class="sticker today">9h</span> today <span class="sticker old">2d</span> older</p>
   </div>
-  {% if not user %}<div class="notice"><span>Get these on WhatsApp or Telegram the minute they're posted, and apply in one tap from your Gmail.</span><a class="btn btn-primary" href="/login?ref={{ canonical|replace('/', '') or 'jobs' }}">Get fresh jobs, free</a></div>{% endif %}
+  {% if not user %}<div class="notice"><span>Get these on WhatsApp or Telegram the minute they're posted, and apply in one tap from your Gmail.</span><a class="btn btn-primary" href="/login?ref={{ canonical|replace('/', '') or 'jobs' }}">Get started free</a></div>{% endif %}
   {% if jobs %}
     <ul class="feed">{% for j in jobs %}{{ job_row(j) }}{% endfor %}</ul>
     {% if pages > 1 %}
@@ -36,7 +36,7 @@
     </nav>
     {% endif %}
   {% else %}
-    <div class="card empty"><h3>Nothing here from the last 30 days yet</h3><p class="muted">We pick new posts every five minutes. Sign up and we'll message you the moment one fits.</p><a class="btn btn-primary" href="/login?ref=empty-list">Get fresh jobs, free</a></div>
+    <div class="card empty"><h3>Nothing here from the last 30 days yet</h3><p class="muted">We pick new posts every five minutes. Sign up and we'll message you the moment one fits.</p><a class="btn btn-primary" href="/login?ref=empty-list">Get started free</a></div>
   {% endif %}
 </div>
 {% endblock %}

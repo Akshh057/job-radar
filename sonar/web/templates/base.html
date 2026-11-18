@@ -3,13 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}{{ settings().app_name }}: hidden jobs and internships, minutes after they're posted{% endblock %}</title>
+  <title>{% block title %}{{ settings().app_name }}: hidden jobs and internships, minutes after they’re posted{% endblock %}</title>
   <meta name="description" content="{% block description %}{{ settings().app_name }} finds jobs and internships in LinkedIn and X hiring posts minutes after they go up, applies from your own Gmail, and gets you referrals.{% endblock %}">
   {% block canonical %}{% endblock %}
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/site.css?v=5">
+  <link rel="preconnect" href="https://api.fontshare.com" crossorigin>
+  <link href="https://api.fontshare.com/v2/css?f[]=cabinet-grotesk@500,700,800&f[]=switzer@400,500,600,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/site.css?v=6">
   {% block head %}{% endblock %}
 </head>
 <body id="top" class="{% block body_class %}{% endblock %}">

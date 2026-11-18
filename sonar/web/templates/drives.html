@@ -1,5 +1,4 @@
 {% extends "base.html" %}
-{% from "_macros.html" import ph_photo %}
 {% block title %}Off-campus drives 2026: {{ rows|length }} companies hiring freshers now · {{ settings().app_name }}{% endblock %}
 {% block description %}{{ rows|length }} companies have {{ total }} off-campus openings for freshers in India right now. Rebuilt all day from live postings.{% endblock %}
 {% block canonical %}<link rel="canonical" href="{{ settings().base_url }}/off-campus-drives">{% endblock %}
@@ -9,7 +8,6 @@
   <h1>Off-campus drives open right now</h1>
   <p class="lede">{{ rows|length }} companies have {{ total }} openings for freshers across {{ cities }} places{% if today %}; {{ today }} started today{% endif %}. Rebuilt from live postings, {{ updated.strftime('%d %b %Y') }}.</p>
   </div>
-  {{ ph_photo('street') }}
 </div>
 {% endblock %}
 {% block main %}
