@@ -10,7 +10,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from sqlalchemy import select
@@ -215,9 +215,54 @@ def build_job(raw: dict, max_age_days: float) -> Optional[dict]:
     return job
 
 
+DUPLICATE_WINDOW = timedelta(hours=48)
+_TITLE_NOISE = re.compile(r"\b(19|20)\d{2}\b|\b(batch|hiring|urgent|urgently|immediate|immediately|freshers?|"
+                          r"opening|openings|role|position|vacancy|vacancies|wanted|we're|we are|is)\b", re.I)
+
+
+def dedupe_key(company: str, title: str) -> str:
+    """'<company>|<title>' with legal suffixes, years and hiring filler removed; '' if either is blank."""
+    co = ai.normalise_company(company)
+    t = re.sub(r"[^a-z0-9]+", "", _TITLE_NOISE.sub(" ", (title or "").lower()))
+    return f"{co}|{t}" if co and t else ""
+
+
+def find_duplicate(s, job: dict) -> Optional[Job]:
+    """An existing job for the same opening (same company and title) posted within 48 hours.
+
+    Two career-board listings never count as duplicates of each other: each has its own
+    posting on the company's board (often one per city). Only social posts get merged,
+    with each other or with the board listing they repeat.
+    """
+    key = job.get("dedupe_key") or ""
+    if not key:
+        return None
+    at = job.get("posted_at") or datetime.now(timezone.utc)
+    q = select(Job).where(
+        Job.dedupe_key == key, Job.id != job["id"],
+        Job.posted_at.between(at - DUPLICATE_WINDOW, at + DUPLICATE_WINDOW),
+    )
+    if job.get("is_hidden") is False:  # a board listing: only match social posts
+        q = q.where(Job.is_hidden.is_(True))
+    return s.scalars(q.order_by(Job.posted_at).limit(1)).first()
+
+
 def save_job(job: dict) -> bool:
-    """Insert once; returns True if the row is new. New jobs get a matching task."""
+    """Insert once; returns True if the row is new. New jobs get a matching task.
+
+    A repost of an opening we already have (same company and title within 48 hours) is
+    not saved again. If the repost has an apply email and the original doesn't, the
+    original gains it, so students can still apply by email.
+    """
+    job = {**job, "dedupe_key": job.get("dedupe_key") or dedupe_key(job.get("company", ""), job.get("title", ""))}
     with session_scope() as s:
+        dup = find_duplicate(s, job)
+        if dup is not None:
+            if job.get("direct_email") and not dup.direct_email:
+                dup.direct_email = job["direct_email"]
+                dup.apply_type, dup.apply_contact = "email", job["direct_email"]
+            log.info("duplicate of %s, not saved: %s", dup.id, job.get("post_url"))
+            return False
         res = s.execute(insert(Job).values(**job).on_conflict_do_nothing())
         if not res.rowcount:
             return False

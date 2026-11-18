@@ -1,27 +1,85 @@
 # Company career boards to watch for listed (non-hidden) jobs.
-# One per line: greenhouse:<board token> | lever:<company> | ashby:<board name>
+# One per line: greenhouse:<board token> | lever:<company> | ashby:<board name> | smartrecruiters:<company id>
 # Only roles in India that look entry-level are kept. Add more any time.
-greenhouse:razorpaysoftwareprivatelimited
-greenhouse:groww
-greenhouse:druva
-greenhouse:inmobi
-greenhouse:rubrik
-greenhouse:databricks
-greenhouse:stripe
-greenhouse:slice
-greenhouse:coinbase
-greenhouse:airbnb
-greenhouse:twilio
-greenhouse:gitlab
-greenhouse:cloudflare
-lever:cred
-lever:meesho
-lever:paytm
-lever:fampay
-lever:zeta
-lever:palantir
-ashby:sarvam
-ashby:composio
-ashby:atlan
-ashby:notion
-ashby:openai
+# Every board below had open roles in India when checked on 18 Nov 2026 (count in brackets).
+
+# Indian companies
+greenhouse:razorpaysoftwareprivatelimited  # Razorpay (23)
+greenhouse:groww                           # (9)
+greenhouse:inmobi                          # (40)
+greenhouse:glance                          # InMobi's Glance (15)
+greenhouse:druva                           # (11)
+greenhouse:highradius                      # (45)
+greenhouse:hackerrank                      # (18)
+greenhouse:devrev                          # (6)
+greenhouse:observeai                       # (5)
+greenhouse:sigmoid                         # (38)
+greenhouse:pubmatic                        # (30)
+lever:paytm                                # (166)
+lever:meesho                               # (46)
+lever:zeta                                 # (25)
+lever:cred                                 # (12)
+lever:fampay                               # (14)
+lever:hevodata                             # (39)
+lever:mindtickle                           # (17)
+lever:acceldata                            # (16)
+lever:pocketfm                             # (2)
+ashby:sarvam                               # (48)
+ashby:tekion                               # (63)
+ashby:spotdraft                            # (13)
+ashby:atlan                                # (4)
+ashby:composio                             # (4)
+smartrecruiters:Swiggy                     # (186)
+smartrecruiters:Freshworks                 # (25)
+smartrecruiters:Unacademy                  # (3)
+
+# Global companies with offices in India
+greenhouse:databricks                      # (79)
+greenhouse:stripe                          # (45)
+greenhouse:okta                            # (103)
+greenhouse:zscaler                         # (90)
+greenhouse:mongodb                         # (71)
+greenhouse:coupang                         # (40)
+greenhouse:rubrik                          # (39)
+greenhouse:gitlab                          # (33)
+greenhouse:payoneer                        # (31)
+greenhouse:netskope                        # (19)
+greenhouse:toast                           # (19)
+greenhouse:truecaller                      # (17)
+greenhouse:elastic                         # (17)
+greenhouse:imc                             # IMC Trading (15)
+greenhouse:harnessinc                      # Harness (14)
+greenhouse:twilio                          # (13)
+greenhouse:airbnb                          # (12)
+greenhouse:agoda                           # (12)
+greenhouse:sumologic                       # (12)
+greenhouse:coinbase                        # (10)
+greenhouse:datadog                         # (9)
+greenhouse:bitgo                           # (9)
+greenhouse:anthropic                       # (6)
+greenhouse:singlestore                     # (6)
+greenhouse:yugabyte                        # (5)
+greenhouse:newrelic                        # (4)
+greenhouse:samsara                         # (4)
+greenhouse:adyen                           # (3)
+greenhouse:figma                           # (2)
+greenhouse:grafanalabs                     # (2)
+greenhouse:vercel                          # (1)
+greenhouse:cockroachlabs                   # (1)
+greenhouse:duolingo                        # (1)
+greenhouse:scaleai                         # (1)
+lever:nium                                 # (14)
+ashby:airwallex                            # (12)
+ashby:snowflake                            # (12)
+ashby:kong                                 # (12)
+ashby:clickhouse                           # (8)
+ashby:openai                               # (8)
+ashby:notion                               # (2)
+ashby:redis                                # (2)
+ashby:temporal                             # (2)
+ashby:thoughtworks                         # (2)
+smartrecruiters:BoschGroup                 # (652)
+smartrecruiters:ServiceNow                 # (88)
+smartrecruiters:Wabtec                     # (82)
+smartrecruiters:NielsenIQ                  # (75)
+smartrecruiters:Continental                # (12)

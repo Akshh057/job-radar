@@ -72,6 +72,13 @@ def require_company(user: User = Depends(require_user)) -> User:
     return user
 
 
+def require_admin(user: User = Depends(require_user)) -> User:
+    """Founders only (ADMIN_EMAILS or role=admin). Everyone else gets a plain 404."""
+    if user.role != "admin" and (user.email or "").lower() not in get_settings().admin_email_set:
+        raise HTTPException(404)
+    return user
+
+
 def render(request: Request, name: str, ctx: dict | None = None, status_code: int = 200):
     ctx = dict(ctx or {})
     ctx.setdefault("user", None)

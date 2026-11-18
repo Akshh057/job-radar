@@ -46,7 +46,7 @@ Until Google verifies the app, only **100 test users** can sign in, and they see
 | Gap | Hopin has | Effort | Suggestion |
 |---|---|---|---|
 | **Payments** (unlimited auto-apply) | Weekly, monthly and quarterly prepaid plans via Razorpay, no auto-renew | Medium | You said later. The plan and trial logic already exists, so only checkout and webhooks are missing. |
-| **Job supply** | About 24,000 live listings from job boards and career pages | Medium | **Biggest risk.** We get roughly 30–60 relevant posts a day. Add more company career pages to `data/boards.txt` (Greenhouse, Lever and Ashby already work), and consider more public sources. |
+| **Job supply** | About 24,000 live listings from job boards and career pages | Medium | **Biggest risk.** We get roughly 30–60 relevant posts a day. On 18 Nov `data/boards.txt` grew from 24 to 77 checked boards, and SmartRecruiters was added (Swiggy, Bosch, Freshworks, ServiceNow); one run now finds ~138 entry-level India roles, up from ~45. Many Indian startups use Workday, Darwinbox or Keka, which we don't read yet. |
 | **WhatsApp** | WhatsApp is their main channel | Medium, mostly Meta paperwork | Code exists. It needs Meta business verification and an approved `job_alert` template. Start the paperwork now, because approval is slow. |
 | Native mobile app | iOS and Android | Large | The PWA covers most of it. Build a native app only if students ask. |
 | Q&A pages (~108) | `/answers/...`, programmatic pages with live counts | Small–medium | Good for Google traffic. Write 20 good ones rather than 100 thin ones. |
@@ -60,15 +60,15 @@ Until Google verifies the app, only **100 test users** can sign in, and they see
 ## 5. Engineering work before scaling
 
 - **Error alerts.** Errors only reach the logs now. Add Sentry (free tier) so you hear about failures before students do.
-- **Backups.** Render's database includes them. On a single server, set up a daily `pg_dump` to off-site storage.
+- **Backups.** Use a managed Postgres (Neon, as PrepAngel does, or Render's paid database): both keep restore history, so no script is needed. Only Postgres running inside Docker on your own VPS needs a daily `pg_dump` to off-site storage.
 - **Uptime check.** Point a free monitor (UptimeRobot, Better Stack) at `/healthz`.
 - **Worker count.** A LinkedIn scrape takes several minutes and holds a worker the whole time. Run at least 2 workers (the deploy setup already does), or give scraping its own worker with `--kinds`.
 - **Gemini free-tier limits.** `AI_RPM=10` per process. At around 200 posts a day plus resumes and emails, that's fine. With thousands of students, move to the paid tier.
-- **Duplicate jobs.** The same opening reposted by different people shows up twice (TCS appeared twice in the live run). Merge jobs with the same company and title posted within 48 hours.
+- ✅ **Duplicate jobs.** Done 18 Nov: a social repost of the same company and title within 48 hours is saved once (and passes on its apply email). Separate career-board listings are never merged.
 - **Scraper fragility.** LinkedIn posts are found through Google News search. If Google changes or rate-limits it, supply drops to zero. Watch the daily job count and alert when it falls.
-- **Admin view.** There's no screen for you to see signups, applications sent, failures or company leads. Build a small `/admin` before the first 100 users.
+- ✅ **Admin view.** Done 18 Nov: `/admin` for emails in `ADMIN_EMAILS` shows signups and sources, Gmail connections, sends, failures, dead tasks, company leads and daily job supply with a low-supply warning.
 - **Analytics.** Signup sources are recorded (`?ref=`), but no dashboard shows them. Add privacy-friendly analytics (Plausible, Umami) to the public pages.
-- **Rate limiting** on sign-in, the cold-email submission form and the company contact form, to stop abuse.
+- **Rate limiting.** Sign-in is done (18 Nov: 120 requests per 10 minutes per address, shared across processes through Postgres). Still to do: the cold-email submission form and the company contact form, which can reuse `sonar.web.ratelimit.limit`.
 - **Load test** the jobs list and matching with about 10,000 jobs and about 1,000 students before a public launch.
 
 ## 6. Content and trust

@@ -140,9 +140,13 @@ class Job(Base):
         Index("ix_jobs_posted", "posted_at"),
         Index("ix_jobs_search", "search", postgresql_using="gin"),
         Index("ix_jobs_cities", "cities", postgresql_using="gin"),
+        Index("ix_jobs_dedupe", "dedupe_key", "posted_at"),
     )
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    # "<company>|<title>", normalised. The same opening reposted by different people within
+    # 48 hours shares this key and is saved once (see sonar.ingest.find_duplicate).
+    dedupe_key: Mapped[str] = mapped_column(String(300), default="")
     title: Mapped[str] = mapped_column(String(300))
     company: Mapped[str] = mapped_column(String(200), default="")
     location: Mapped[str] = mapped_column(String(200), default="")
@@ -498,3 +502,13 @@ class FeaturedSubmission(Base):
     tags: Mapped[list[str]] = mapped_column(ARRAY(String), default=list)
     status: Mapped[str] = mapped_column(String(30), default="pending_payment")
     created_at: Mapped[datetime] = mapped_column(TS, server_default=func.now())
+
+
+class RateLimit(Base):
+    """Fixed-window request counters shared by every web process (see sonar.web.ratelimit)."""
+
+    __tablename__ = "rate_limits"
+
+    key: Mapped[str] = mapped_column(String(200), primary_key=True)
+    window_start: Mapped[datetime] = mapped_column(TS, primary_key=True)
+    count: Mapped[int] = mapped_column(Integer, default=0)

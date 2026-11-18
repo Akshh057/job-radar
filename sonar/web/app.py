@@ -18,7 +18,8 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
 from sonar.settings import get_settings
-from sonar.web.deps import LoginRequired
+from sonar.web.deps import LoginRequired, render
+from sonar.web.ratelimit import RateLimited
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -47,17 +48,24 @@ def create_app() -> FastAPI:
     app.add_middleware(SessionMiddleware, secret_key=s.secret_key, session_cookie="hs_session",
                        max_age=60 * 60 * 24 * 30, same_site="lax", https_only=s.is_prod)
 
+    @app.exception_handler(RateLimited)
+    async def _limited(request: Request, exc: RateLimited):
+        resp = render(request, "rate_limited.html", {"minutes": max(1, round(exc.retry_after / 60))}, status_code=429)
+        resp.headers["Retry-After"] = str(exc.retry_after)
+        return resp
+
     @app.exception_handler(LoginRequired)
     async def _login(request: Request, exc: LoginRequired):
         return RedirectResponse(f"/login?next={quote(exc.next_url)}", status_code=303)
 
     from sonar.web import (
-        routes_auth, routes_company, routes_content, routes_public, routes_screen, routes_student,
+        routes_admin, routes_auth, routes_company, routes_content, routes_public, routes_screen, routes_student,
         routes_webhooks,
     )
 
     app.include_router(routes_webhooks.router)
     app.include_router(routes_auth.router)
+    app.include_router(routes_admin.router)
     app.include_router(routes_student.router)
     app.include_router(routes_company.router)
     app.include_router(routes_screen.router)

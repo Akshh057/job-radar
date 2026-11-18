@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Admin · {{ settings().app_name }}{% endblock %}
+{% block head %}<meta name="robots" content="noindex">{% endblock %}
+{% block main %}
+<div class="wrap">
+  <h1>Admin</h1>
+  <p class="lede">Signups, sends, failures and job supply. Days and times are India time.</p>
+
+  {% if stats.jobs_today < low_supply %}
+  <div class="card card-dark" style="margin-bottom:1rem"><p style="margin:0"><strong>Low job supply today:</strong> {{ stats.jobs_today }} new jobs so far (alert below {{ low_supply }}). If this stays low, check the scraper and board logs.</p></div>
+  {% endif %}
+
+  <div class="stats">
+    <div class="stat"><b>{{ stats.signups_today }}</b><span>signups today ({{ stats.signups_week }} this week, {{ stats.users_total }} total)</span></div>
+    <div class="stat"><b>{{ stats.gmail_connected }}</b><span>Gmail connected</span></div>
+    <div class="stat"><b>{{ stats.sent_today }}</b><span>applications sent today ({{ stats.sent_week }} this week)</span></div>
+    <div class="stat"><b>{{ stats.failed_week }}</b><span>failed applications this week</span></div>
+    <div class="stat"><b>{{ stats.jobs_today }}</b><span>new jobs today</span></div>
+    <div class="stat"><b>{{ stats.dead_tasks + stats.dead_outbox }}</b><span>dead tasks and messages, last 24h</span></div>
+  </div>
+
+  <h2>Job supply, last 7 days</h2>
+  <div class="table-wrap"><table class="table"><thead><tr><th>Day</th>{% for src in sources %}<th>{{ src }}</th>{% endfor %}<th>Total</th></tr></thead><tbody>
+    {% for d in days %}{% set row = supply[d] %}<tr><td>{{ d.strftime('%a %d %b') }}</td>{% for src in sources %}<td>{{ row[src] }}</td>{% endfor %}<td><strong>{{ row.values()|sum }}</strong></td></tr>{% endfor %}
+  </tbody></table></div>
+
+  <div class="grid-2" style="margin-top:1.5rem">
+    <div>
+      <h2>Recent signups</h2>
+      {% if signups %}<div class="table-wrap"><table class="table"><thead><tr><th>Who</th><th>Role</th><th>Came from</th><th>When</th></tr></thead><tbody>
+        {% for u in signups %}<tr><td>{{ u.name }}<br><span class="small muted">{{ u.email }}</span></td><td>{{ u.role }}</td><td>{{ u.ref_source or '(direct)' }}</td><td>{{ u.created_at.astimezone(ist).strftime('%d %b %H:%M') }}</td></tr>{% endfor %}
+      </tbody></table></div>{% else %}<div class="card"><p class="muted" style="margin:0">No signups yet.</p></div>{% endif %}
+    </div>
+    <div>
+      <h2>Signup sources, this week</h2>
+      {% if refs %}<div class="table-wrap"><table class="table"><thead><tr><th>Source (?ref=)</th><th>Signups</th></tr></thead><tbody>
+        {% for r, n in refs %}<tr><td>{{ r }}</td><td>{{ n }}</td></tr>{% endfor %}
+      </tbody></table></div>{% else %}<div class="card"><p class="muted" style="margin:0">No signups this week.</p></div>{% endif %}
+    </div>
+  </div>
+
+  <h2 style="margin-top:1.5rem">Failed applications</h2>
+  {% if failed %}<div class="table-wrap"><table class="table"><thead><tr><th>Student</th><th>Job</th><th>Error</th><th>When</th></tr></thead><tbody>
+    {% for a, email, title, company in failed %}<tr><td>{{ email }}</td><td>{{ title }}<br><span class="small muted">{{ company }}</span></td><td class="small">{{ a.error[:300] }}</td><td>{{ a.created_at.astimezone(ist).strftime('%d %b %H:%M') }}</td></tr>{% endfor %}
+  </tbody></table></div>{% else %}<div class="card"><p class="muted" style="margin:0">No failed applications.</p></div>{% endif %}
+
+  <h2 style="margin-top:1.5rem">Dead background tasks</h2>
+  {% if dead %}<div class="table-wrap"><table class="table"><thead><tr><th>Kind</th><th>Error</th><th>Attempts</th><th>When</th></tr></thead><tbody>
+    {% for t in dead %}<tr><td>{{ t.kind }}</td><td class="small">{{ t.last_error[:300] }}</td><td>{{ t.attempts }}</td><td>{{ t.finished_at.astimezone(ist).strftime('%d %b %H:%M') if t.finished_at else '' }}</td></tr>{% endfor %}
+  </tbody></table></div>{% else %}<div class="card"><p class="muted" style="margin:0">No dead tasks.</p></div>{% endif %}
+
+  <h2 style="margin-top:1.5rem">Company leads</h2>
+  {% if leads %}<div class="table-wrap"><table class="table"><thead><tr><th>Who</th><th>Company</th><th>Need</th><th>Message</th><th>When</th></tr></thead><tbody>
+    {% for l in leads %}<tr><td>{{ l.name }}<br><span class="small muted">{{ l.email }}</span></td><td>{{ l.company }}</td><td>{{ l.need }}{% if l.hires %} · {{ l.hires }}{% endif %}</td><td class="small">{{ l.message[:300] }}</td><td>{{ l.created_at.astimezone(ist).strftime('%d %b %H:%M') }}</td></tr>{% endfor %}
+  </tbody></table></div>{% else %}<div class="card"><p class="muted" style="margin:0">No company leads yet.</p></div>{% endif %}
+</div>
+{% endblock %}

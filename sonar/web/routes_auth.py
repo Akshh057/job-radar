@@ -14,6 +14,7 @@ from sonar.models import ChannelLink, User
 from sonar.services import gmail
 from sonar.settings import get_settings
 from sonar.web.deps import current_user, flash, render, require_user
+from sonar.web.ratelimit import signin_limit
 
 router = APIRouter()
 
@@ -48,7 +49,7 @@ def start_from_chat(request: Request, t: str):
     return RedirectResponse("/login?next=/app/onboarding", 303)
 
 
-@router.get("/auth/google")
+@router.get("/auth/google", dependencies=[Depends(signin_limit)])
 def google_start(request: Request, next: str = "/app", role: str = "student"):
     st = get_settings()
     if not st.google_enabled:
@@ -58,7 +59,7 @@ def google_start(request: Request, next: str = "/app", role: str = "student"):
     return RedirectResponse(gmail.auth_url(state), 303)
 
 
-@router.get("/auth/gmail")
+@router.get("/auth/gmail", dependencies=[Depends(signin_limit)])
 def gmail_start(request: Request, user: User = Depends(require_user)):
     """Second consent: send mail + read thread metadata (reply tracking)."""
     if not get_settings().google_enabled:
@@ -69,7 +70,7 @@ def gmail_start(request: Request, user: User = Depends(require_user)):
     return RedirectResponse(gmail.auth_url(state, gmail=True, login_hint=user.email or ""), 303)
 
 
-@router.get("/auth/google/callback")
+@router.get("/auth/google/callback", dependencies=[Depends(signin_limit)])
 def google_callback(request: Request, code: str = "", state: str = "", error: str = "", s: Session = Depends(get_db)):
     flow = request.session.pop("oauth", None)
     if error or not flow or not secrets.compare_digest(flow["state"], state):
@@ -105,7 +106,7 @@ def dev_login_page(request: Request, next: str = "/app", role: str = "student"):
     return render(request, "dev_login.html", {"next": _safe_next(next), "role": role})
 
 
-@router.post("/auth/dev")
+@router.post("/auth/dev", dependencies=[Depends(signin_limit)])
 def dev_login(request: Request, email: str = Form(...), name: str = Form(""), role: str = Form("student"),
               next: str = Form("/app"), s: Session = Depends(get_db)):
     """Development only: sign in as any email without Google."""

@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Too many attempts · {{ settings().app_name }}{% endblock %}
+{% block main %}
+<div class="wrap" style="max-width:640px">
+  <h1>Too many sign-in attempts</h1>
+  <p class="lede">We've had a lot of sign-in attempts from your network. Wait {{ minutes }} minute{{ "s" if minutes != 1 }} and try again.</p>
+  <a class="btn" href="/">Back to the home page</a>
+</div>
+{% endblock %}

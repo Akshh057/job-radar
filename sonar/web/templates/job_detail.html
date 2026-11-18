@@ -3,7 +3,7 @@
 {% block description %}{{ job.summary[:155] }}{% endblock %}
 {% block canonical %}<link rel="canonical" href="{{ settings().base_url }}{{ canonical }}">{% endblock %}
 {% block head %}<script type="application/ld+json">{{ ld|safe }}</script>{% endblock %}
-{% set src = {'linkedin':'LinkedIn','x':'X','hn':'Hacker News','greenhouse':'the company careers page','lever':'the company careers page','ashby':'the company careers page'}.get(job.source, job.source) %}
+{% set src = {'linkedin':'LinkedIn','x':'X','hn':'Hacker News','greenhouse':'the company careers page','lever':'the company careers page','ashby':'the company careers page','smartrecruiters':'the company careers page'}.get(job.source, job.source) %}
 {% block page_head %}
   <div class="jd-head">
     <span class="sticker jd-sticker {{ job.posted_at|band }}"><span>{{ job.posted_at|age }}</span><small>old</small></span>

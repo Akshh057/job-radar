@@ -66,6 +66,9 @@ class Settings(BaseSettings):
     legal_entity: str = "HiringSonar (company name pending)"
     legal_city: str = "India"
 
+    # Comma-separated emails that can open /admin (signups, sends, failures, job supply).
+    admin_emails: str = ""
+
     # Plans. Free students get this many applications a day; trial/unlimited lift it.
     free_applies_per_day: int = 10
     trial_days: int = 7
@@ -80,6 +83,10 @@ class Settings(BaseSettings):
     @property
     def ai_enabled(self) -> bool:
         return bool(self.gemini_api_key)
+
+    @property
+    def admin_email_set(self) -> set[str]:
+        return {e.strip().lower() for e in self.admin_emails.split(",") if e.strip()}
 
     @property
     def google_enabled(self) -> bool:

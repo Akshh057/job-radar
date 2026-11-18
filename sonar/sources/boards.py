@@ -1,6 +1,6 @@
 """Listed jobs: companies' own career pages on public applicant-tracking boards.
 
-Greenhouse, Lever and Ashby publish every open role as public JSON meant for
+Greenhouse, Lever, Ashby and SmartRecruiters publish every open role as public JSON meant for
 embedding on job sites, so no login and no scraping tricks. We keep only roles
 in India (or remote) that look entry-level, before any AI call, so the free
 Gemini quota goes to jobs a student could actually get.
@@ -9,6 +9,7 @@ Boards to watch come from data/boards.txt, one per line:
     greenhouse:<board token>     e.g. greenhouse:razorpaysoftwareprivatelimited
     lever:<company>              e.g. lever:cred
     ashby:<board name>           e.g. ashby:zepto
+    smartrecruiters:<company id> e.g. smartrecruiters:Swiggy (case as in jobs.smartrecruiters.com URLs)
 """
 
 from __future__ import annotations
@@ -44,7 +45,7 @@ def load_boards(path: Path = BOARDS_FILE) -> list[tuple[str, str]]:
         line = line.split("#", 1)[0].strip()
         if ":" in line:
             kind, _, name = line.partition(":")
-            if kind in ("greenhouse", "lever", "ashby") and name.strip():
+            if kind in FETCHERS and name.strip():
                 out.append((kind, name.strip()))
     return out
 
@@ -141,7 +142,43 @@ def ashby(name: str, client: httpx.Client) -> list[dict]:
     return out
 
 
-FETCHERS = {"greenhouse": greenhouse, "lever": lever, "ashby": ashby}
+SR_ENTRY_LEVELS = {"internship", "entry_level"}
+
+
+def smartrecruiters(name: str, client: httpx.Client) -> list[dict]:
+    """SmartRecruiters lists India roles server-side; descriptions need one call per kept role."""
+    base = f"https://api.smartrecruiters.com/v1/companies/{name}/postings"
+    out, offset = [], 0
+    while offset < 2000:  # Bosch has ~650 India roles; stop well before anything runaway
+        r = client.get(base, params={"country": "in", "limit": 100, "offset": offset})
+        r.raise_for_status()
+        page = r.json()
+        for j in page.get("content", []):
+            title, loc = j.get("name", ""), (j.get("location") or {}).get("fullLocation", "")
+            level = ((j.get("experienceLevel") or {}).get("id") or "").lower()
+            entry_by_level = level in SR_ENTRY_LEVELS and not TOO_SENIOR.search(title) and INDIA.search(loc)
+            if not (entry_by_level or is_candidate(title, loc)):
+                continue
+            try:
+                d = client.get(f"{base}/{j['id']}").json()
+            except (httpx.HTTPError, ValueError) as e:
+                log.warning("smartrecruiters %s/%s detail failed: %s", name, j.get("id"), e)
+                continue
+            sections = ((d.get("jobAd") or {}).get("sections") or {})
+            desc = "".join(f"<h3>{(sections.get(k) or {}).get('title', '')}</h3>{(sections.get(k) or {}).get('text', '')}"
+                           for k in ("jobDescription", "qualifications", "additionalInformation", "companyDescription"))
+            company = (j.get("company") or {}).get("name") or name
+            if company.isupper():
+                company = company.title()
+            url = d.get("postingUrl") or f"https://jobs.smartrecruiters.com/{name}/{j['id']}"
+            out.append(_raw("smartrecruiters", company, title, loc, url, desc, j.get("releasedDate")))
+        offset += page.get("limit") or 100
+        if offset >= (page.get("totalFound") or 0):
+            break
+    return out
+
+
+FETCHERS = {"greenhouse": greenhouse, "lever": lever, "ashby": ashby, "smartrecruiters": smartrecruiters}
 
 
 def board_posts(boards: list[tuple[str, str]] | None = None) -> list[dict]:
