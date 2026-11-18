@@ -1,8 +1,9 @@
 {% extends "base.html" %}
 {% block title %}Settings · {{ settings().app_name }}{% endblock %}
 {% block main %}
-<div class="wrap" style="max-width:720px">
+<div class="wrap">
   <h1>Settings</h1>
+  <div class="grid-2 settings-grid">
   <div class="card">
     <h2>Plan</h2>
     <p>{{ plan_text }}. {{ sent_today }} of {{ daily_limit }} sent today.</p>
@@ -51,5 +52,6 @@
       <button class="btn" type="submit">Delete my account</button>
     </form>
   </div>
+</div>
 </div>
 {% endblock %}

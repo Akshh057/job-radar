@@ -1,10 +1,32 @@
 {% extends "base.html" %}
+{% from "_macros.html" import ph_photo %}
 {% block title %}{{ doc.title }} · {{ settings().app_name }}{% endblock %}
 {% block description %}{{ doc.description }}{% endblock %}
 {% block canonical %}<link rel="canonical" href="{{ settings().base_url }}{{ canonical }}"><link rel="alternate" type="text/markdown" href="{{ canonical }}.md">{% endblock %}
+{% block page_head %}
+<div class="ph-photo">
+  <div>
+  <h1{% if doc.title|length > 32 %} class="h-long"{% endif %}>{{ doc.title }}</h1>
+  {% if doc.description %}<p class="lede">{{ doc.description }}</p>{% endif %}
+  </div>
+  {{ ph_photo({'about':'archive','pricing':'flowers','help':'mysore','contact':'street'}.get(doc.slug, 'tuberose')) }}
+</div>
+{% endblock %}
 {% block main %}
-<div class="wrap prose">
-  <h1>{{ doc.title }}</h1>
-  {{ doc.html|safe }}
+<div class="wrap doc">
+  <div class="prose">
+    {{ doc.html|safe }}
+  </div>
+  <aside class="doc-side">
+    {% if doc.toc|length > 1 %}
+    <nav class="doc-toc" aria-label="On this page"><h2>On this page</h2>
+      <ul>{% for anchor, title in doc.toc %}<li><a href="#{{ anchor }}">{{ title }}</a></li>{% endfor %}</ul>
+    </nav>
+    {% endif %}
+    {% if not user %}
+    <div class="card card-dark"><h2>Fresh jobs, free</h2><p>Hiring posts that fit you, minutes after they go up, and one-tap applications from your Gmail.</p>
+      <a class="btn btn-primary" href="/login?ref=page:{{ doc.slug }}">Get fresh jobs</a></div>
+    {% endif %}
+  </aside>
 </div>
 {% endblock %}

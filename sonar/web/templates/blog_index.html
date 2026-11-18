@@ -1,11 +1,19 @@
 {% extends "base.html" %}
+{% from "_macros.html" import ph_photo %}
 {% block title %}Blog · {{ settings().app_name }}{% endblock %}
 {% block description %}Guides and hiring data for students and freshers in India.{% endblock %}
 {% block canonical %}<link rel="canonical" href="{{ settings().base_url }}/blog">{% endblock %}
-{% block main %}
-<div class="wrap" style="max-width:760px">
+{% block page_head %}
+<div class="ph-photo">
+  <div>
   <h1>Blog</h1>
   <p class="lede">Guides for getting hired as a student or fresher in India, and what our hiring data says. <a href="/reports/fresher-hiring">Live hiring report →</a></p>
+  </div>
+  {{ ph_photo('brinjal') }}
+</div>
+{% endblock %}
+{% block main %}
+<div class="wrap" style="max-width:760px">
   {% for p in posts %}
   <article class="card">
     <p class="small muted" style="margin:0 0 4px">{{ p.category or 'Post' }}{% if p.date %} · {{ p.date.strftime('%d %b %Y') }}{% endif %}</p>

@@ -1,18 +1,28 @@
 {% extends "base.html" %}
+{% from "_macros.html" import PHOTOS %}
 {% block title %}Sign in · {{ settings().app_name }}{% endblock %}
-{% block main %}
-<div class="wrap" style="max-width:440px">
-  <div class="card">
+{% block page_head %}
+<div class="ph-split">
+  <div>
     {% if role == 'company' %}
-      <h1>Hire students directly</h1>
-      <p class="lede">Sign in with your work Google account to post openings and invite students.</p>
+      <h1>Hire students directly.</h1>
+      <p class="lede">Sign in with your work Google account, describe a role, and get a ranked shortlist of AI-interviewed students.</p>
     {% else %}
-      <h1>Get started</h1>
-      <p class="lede">Sign in with Google, upload your resume, pick the roles and cities you want. Takes about a minute.</p>
+      <h1>Fresh jobs, in a minute.</h1>
+      <p class="lede">Sign in with Google, upload your resume, and pick the roles and cities you want. Your first matches arrive today.</p>
     {% endif %}
-    <a class="btn btn-primary btn-lg" style="width:100%" href="/auth/google?next={{ next|urlencode }}&role={{ role }}">Continue with Google</a>
-    <p class="small muted" style="margin-top:14px">Signing in only shares your name and email. Sending mail from Gmail is a separate step you choose later.</p>
-    {% if role != 'company' %}<p class="small"><a href="/login?role=company">Hiring? Sign in as a company</a></p>{% endif %}
   </div>
+  <div class="card signin">
+    <a class="btn btn-primary btn-lg" style="width:100%" href="/auth/google?next={{ next|urlencode }}&role={{ role }}">Continue with Google</a>
+    <p class="small muted">Signing in shares only your name and email. Sending mail from Gmail is a separate step you choose later.</p>
+    {% if role != 'company' %}<p class="small"><a href="/login?role=company">Hiring? Sign in as a company</a></p>{% else %}<p class="small"><a href="/login">Looking for a job? Sign in as a student</a></p>{% endif %}
+  </div>
+</div>
+{% endblock %}
+{% block main %}
+<div class="wrap signin-notes">
+  <div><h2>Free for students</h2><p>Alerts, matches, referrals, tailoring and the tracker cost nothing. We send up to {{ settings().free_applies_per_day }} applications a day for you.</p></div>
+  <div><h2>Nothing goes out unasked</h2><p>Apply for me sends; Apply with me shows you the email first. Auto-apply only runs if you switch it on.</p></div>
+  <div><h2>Delete any time</h2><p>One click in Settings removes your profile, resume and history. <a href="/privacy">Privacy policy</a></p></div>
 </div>
 {% endblock %}

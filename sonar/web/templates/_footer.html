@@ -1,0 +1,27 @@
+<footer class="f">
+  <div class="f-in">
+    <div class="f-brand">
+      <a class="f-mark" href="/">{{ settings().app_name }}</a>
+      <p>Hidden jobs and internships for students and freshers in India, minutes after they're posted.</p>
+      {% set bot = settings().telegram_bot_username %}
+      {% if bot %}<a href="https://t.me/{{ bot }}">t.me/{{ bot }}</a>{% else %}{% set em = settings().support_email %}<a href="mailto:{{ em }}">{{ em }}</a>{% endif %}
+    </div>
+    <nav class="f-col" aria-label="Jobs">
+      <h2>Jobs</h2>
+      <a href="/jobs">All jobs</a><a href="/hidden-jobs">Hidden jobs</a><a href="/fresher-jobs">Fresher jobs</a>
+      <a href="/off-campus-drives">Off-campus drives</a><a href="/remote-internships">Remote internships</a>
+      <a href="/internships/bengaluru">Internships in Bengaluru</a><a href="/internships/delhi">Internships in Delhi</a><a href="/browse">Browse by city and role</a>
+    </nav>
+    <nav class="f-col" aria-label="Resources">
+      <h2>Resources</h2>
+      <a href="/reports/fresher-hiring">Hiring report</a><a href="/tools/stipend-calculator">Stipend calculator</a>
+      <a href="/cold-emails">Cold emails</a><a href="/blog">Blog</a><a href="/help">Help</a>
+    </nav>
+    <nav class="f-col" aria-label="Company">
+      <h2>Company</h2>
+      <a href="/about">About</a><a href="/for-companies">For companies</a><a href="/pricing">Pricing</a>
+      <a href="/contact">Contact</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a>
+    </nav>
+  </div>
+  <div class="f-meta"><span>© 2026 {{ settings().app_name }}</span><span>Made for students in India</span></div>
+</footer>

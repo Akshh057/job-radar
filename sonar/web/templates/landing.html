@@ -1,262 +1,260 @@
 {% extends "base.html" %}
-{% block title %}{{ settings().app_name }}: fresh jobs and internships for students, minutes after they're posted{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/home.css">{% endblock %}
+{% block title %}{{ settings().app_name }}: hidden jobs and internships for students, caught the minute they’re posted{% endblock %}
+{% block head %}
+<link rel="preconnect" href="https://api.fontshare.com" crossorigin>
+<link href="https://api.fontshare.com/v2/css?f[]=cabinet-grotesk@500,700,800&f[]=switzer@400,500,600,700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/home.css?v=6">
+{% endblock %}
 {% block body_class %}home{% endblock %}
 
-{% block header %}
-<header class="h-bar">
-  <a class="h-mark" href="/">{{ settings().app_name }}</a>
-  <nav class="h-nav" aria-label="Main">
-    <a href="/jobs">Jobs</a>
-    <a href="/for-companies">For companies</a>
-    <a href="/pricing">Pricing</a>
-    {% if user %}<a class="h-btn" href="/app">Your matches</a>{% else %}<a class="h-btn" href="/login?ref=home-nav">Get fresh jobs</a>{% endif %}
-  </nav>
-</header>
-{% endblock %}
+{% set SRC = {'linkedin': 'LinkedIn', 'x': 'X', 'hn': 'Hacker News'} %}
+{% set j = hero[0] if hero else none %}
+{# Blip positions on the sonar (left %, top %, label side). Earlier = fresher = nearer the centre. #}
+{% set POS = [(57, 32, 'r'), (40, 20, 'l'), (61, 70, 'r'), (39, 57, 'l'), (45, 86, 'l')] %}
+{% macro job_url(f) %}/jobs/{{ f.id }}/{{ (f.title ~ ' ' ~ (f.company or ''))|slug }}{% endmacro %}
+
+{% block header %}{% with overlay=true %}{% include "_header.html" %}{% endwith %}{% endblock %}
 
 {% block main %}
-{# ------------------------------------------------------------------ hero: the counter #}
+{# ------------------------------------------------------------------ hero: the sonar #}
 <section class="hero" aria-labelledby="hero-title">
-  <div class="counter" data-hero='{{ hero_json }}'>
-    <div class="cities" role="group" aria-label="Freshest post in">
-      <button type="button" class="city" aria-pressed="true" data-city="">All of India</button>
-      {% for c in cities %}<button type="button" class="city" aria-pressed="false" data-city="{{ c }}">{{ c }}</button>{% endfor %}
+  <div class="hero-in">
+    <div class="hero-copy">
+      <h1 id="hero-title" class="in-1">Hiring posts, caught the minute they go up.</h1>
+      <p class="lede in-2">Most internships and fresher roles are posted on LinkedIn and X, never on a job portal. {{ settings().app_name }} finds them, sends you the ones that fit, and applies from your own Gmail.</p>
+      <div class="cta-row in-3">
+        <a class="btn btn-sun" href="/login?ref=home-hero">{% if user %}See your matches{% else %}Get started free{% endif %}</a>
+        <a class="btn btn-line" href="/jobs">Browse jobs</a>
+      </div>
+      <p class="sources in-4"><b class="src-label">Scanned every 5 minutes</b>
+        <span><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M4.98 3.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM3 9.75h4V21H3zM9.5 9.75h3.8v1.6h.06c.53-1 1.83-2.05 3.77-2.05 4.03 0 4.77 2.65 4.77 6.1V21h-4v-4.9c0-1.17-.02-2.68-1.63-2.68-1.64 0-1.89 1.28-1.89 2.6V21h-3.88z"/></svg>LinkedIn</span>
+        <span><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M17.75 3h3.07l-6.7 7.66L22 21h-6.17l-4.83-6.32L5.47 21H2.4l7.17-8.2L2 3h6.33l4.37 5.77zm-1.08 16.2h1.7L7.4 4.73H5.58z"/></svg>X</span>
+        <span>Hacker News</span><span>Career pages</span>
+      </p>
     </div>
-    <div class="produce" data-ui>
-      {% set j = hero[0] if hero else none %}
-      <a class="post" href="{{ ('/jobs/' ~ j.id) if j else '/jobs' }}" data-post>
-        <span class="post-who"><span class="post-avatar" aria-hidden="true" data-initial>{{ ((j.poster_name or j.company or 'H')[:1]) if j else 'H' }}</span>
-          <span><strong data-poster>{{ (j.poster_name or j.company) if j else 'A hiring manager' }}</strong>
-          <span class="post-meta" data-meta>{{ ({'linkedin':'LinkedIn','x':'X','hn':'Hacker News'}.get(j.source, 'Careers page')) if j else 'LinkedIn' }} · {{ (j.location or 'India') if j else 'India' }}</span></span></span>
-        <span class="post-body" data-text>{{ ((j.raw_text or j.summary)[:260]) if j else "We're hiring interns! Send your resume." }}</span>
-        <span class="post-job"><strong data-title>{{ j.title if j else 'Fresh posts arrive every few minutes' }}</strong>{% if j and j.company %} <span data-company>at {{ j.company }}</span>{% else %}<span data-company></span>{% endif %}</span>
+
+    <div class="sonar" role="img" aria-label="A sonar showing the freshest hiring posts. The freshest sit nearest the centre.">
+      <div class="rings" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <div class="sweep" aria-hidden="true"></div>
+      <span class="core" aria-hidden="true"></span>
+      {% for f in feed[:5] %}{% set p = POS[loop.index0] %}
+      <a class="blip b{{ loop.index }} side-{{ p[2] }} {{ f.posted_at|band }}" href="{{ job_url(f) }}"
+         style="left: {{ p[0] }}%; top: {{ p[1] }}%; --d: {{ 0.55 + loop.index0 * 0.12 }}s">
+        <span class="dot" aria-hidden="true"></span>
+        <span class="label"><strong>{{ f.title }}</strong><span>{{ f.company or 'Company not named' }}{% if f.location %}, {{ f.location.split(',')[0] }}{% endif %}</span>
+          <em data-posted="{{ f.posted_at.isoformat() if f.posted_at else '' }}">{{ f.posted_at|age }} ago</em></span>
       </a>
-      <span class="tag-sticker {{ (j.posted_at|band) if j else 'fresh' }}" data-sticker aria-live="polite" data-posted="{{ j.posted_at.isoformat() if j else '' }}">
-        <span class="tag-age" data-age>{{ (j.posted_at|age) if j else 'new' }}</span><span class="tag-word">old</span>
-      </span>
-    </div>
-  </div>
-  <h1 id="hero-title">Fresh jobs, before the crowd.</h1>
-  <p class="hero-lede">We read LinkedIn and X all day for hiring posts that never reach a job portal, and send you the ones that fit, minutes after they go up.</p>
-  <div class="hero-row">
-    <span>Picked every 5 minutes</span>
-    <a class="cta-btn" href="/login?ref=home-hero">{% if user %}See your matches{% else %}Get fresh jobs, free{% endif %}</a>
-    <span>Applies from your own Gmail</span>
-  </div>
-</section>
-
-{# ------------------------------------------------------------------ showcase: lit panel, dark row #}
-<section class="show" aria-labelledby="show-title">
-  <div class="show-head">
-    <h2 id="show-title">From post to interview</h2>
-    <div class="show-caption" aria-live="polite">
-      <p class="show-name" data-show-name>Spotted</p>
-      <p class="show-text" data-show-text>A founder posts on LinkedIn that they're hiring. We see it within minutes and read what they want.</p>
-    </div>
-  </div>
-  <div class="show-row" data-show-row tabindex="0" aria-label="What happens to a hiring post, step by step. Scroll sideways.">
-    <figure class="panel" data-name="Spotted" data-text="A founder posts on LinkedIn that they're hiring. We see it within minutes and read what they want.">
-      <div class="ui ui-post" data-ui>
-        <div class="ui-who"><span class="ui-av">A</span><div><strong>Asha Menon</strong><span>Founder, Northwind Foods · 4m</span></div></div>
-        <p>We're hiring a Product Analyst Intern for our Bengaluru team. SQL and Excel needed, freshers welcome. Stipend ₹25k. Mail your resume to careers@northwind.example</p>
-        <p class="ui-tags">#hiring #internship #bengaluru</p>
-      </div>
-      <figcaption class="visually-hidden">A LinkedIn hiring post, four minutes old</figcaption>
-    </figure>
-    <figure class="panel" data-name="In your chat" data-text="It lands on Telegram or WhatsApp with why it fits you. Apply for me sends now; Apply with me shows you the email first.">
-      <div class="ui ui-chat" data-ui>
-        <p class="ui-bubble"><strong>Northwind Foods is hiring: Product Analyst Intern</strong><br>Bengaluru · 4 min old · not on any job portal<br>Why you: data, Bengaluru, you know SQL</p>
-        <div class="ui-keys"><span class="on">Apply for me</span><span>Apply with me</span><span>Get a referral</span></div>
-        <p class="ui-bubble me">Apply for me</p>
-      </div>
-      <figcaption class="visually-hidden">The job alert in a chat, with Apply for me selected</figcaption>
-    </figure>
-    <figure class="panel" data-name="Sent from your Gmail" data-text="A short email written for this post, with your resume attached, from your own address. Replies come straight to your inbox.">
-      <div class="ui ui-mail" data-ui>
-        <p class="ui-row"><span>To</span>careers@northwind.example</p>
-        <p class="ui-row"><span>Subject</span>Application: Product Analyst Intern, Priya Nair</p>
-        <p class="ui-body">Hi Asha,<br><br>I saw your post about the Product Analyst Intern role. At college I built a SQL dashboard that cut our fest's ticket queue from 40 minutes to 10. My resume is attached.<br><br>Thanks,<br>Priya</p>
-        <p class="ui-file">Priya_Nair_Resume.pdf · 182 KB</p>
-      </div>
-      <figcaption class="visually-hidden">The application email in Gmail with the resume attached</figcaption>
-    </figure>
-    <figure class="panel" data-name="A referral" data-text="We find someone at the company who has offered referrals, write the ask, and send it once you say OK.">
-      <div class="ui ui-chat" data-ui>
-        <p class="ui-bubble"><strong>Rahul at Kestrel Pay gives referrals.</strong> He posted last week offering them for growth roles. Here's the ask I'll send:</p>
-        <p class="ui-quote">Hi Rahul, I saw your post offering referrals at Kestrel Pay. I'm applying for the Growth Associate role and would be grateful for one if my profile fits. Resume attached.</p>
-        <div class="ui-keys"><span class="on">Send it</span><span>Not now</span></div>
-      </div>
-      <figcaption class="visually-hidden">A referral request drafted in the chat</figcaption>
-    </figure>
-    <figure class="panel" data-name="Picked for an interview" data-text="Partner companies invite you without an application, after a short written interview. You pick a slot from your phone.">
-      <div class="ui ui-chat" data-ui>
-        <p class="ui-bubble"><strong>Kestrel Pay picked you for an interview:</strong> Growth Associate. You never applied. Pick a slot (IST):</p>
-        <div class="ui-keys"><span>Thu 20 Nov, 11:00 AM</span><span class="on">Thu 20 Nov, 4:30 PM</span><span>Fri 21 Nov, 11:00 AM</span></div>
-        <p class="ui-bubble">Booked: Thursday 20 November, 4:30 PM. Join: meet.google.com/xyz</p>
-      </div>
-      <figcaption class="visually-hidden">An interview invite with three time slots, one chosen</figcaption>
-    </figure>
-    <figure class="panel" data-name="Told why" data-text="Not picked? The company says why, so the next application is better. Nobody is left on read.">
-      <div class="ui ui-chat" data-ui>
-        <p class="ui-bubble"><strong>Lumen Health went with someone else</strong> for Founder's Office Intern.<br><br>What they told us: your market sizing was sharp. To get stronger for roles like this, show one project where you owned the result end to end.</p>
-      </div>
-      <figcaption class="visually-hidden">Feedback from a company after an interview</figcaption>
-    </figure>
-    <figure class="panel" data-name="Every application, tracked" data-text="Sent, replied, interview, offer. Two polite follow-ups go out five days apart, and stop the moment someone answers.">
-      <div class="ui ui-track" data-ui>
-        <p class="ui-trow"><span>Product Analyst Intern<small>Northwind Foods</small></span><b class="s-int">Interview</b></p>
-        <p class="ui-trow"><span>Growth Associate<small>Kestrel Pay</small></span><b class="s-rep">Replied</b></p>
-        <p class="ui-trow"><span>Data Analyst<small>Monsoon Retail</small></span><b>Follow-up 1 sent</b></p>
-        <p class="ui-trow"><span>SDE Intern, Backend<small>Orbit Logistics</small></span><b>Sent today</b></p>
-      </div>
-      <figcaption class="visually-hidden">The application tracker</figcaption>
-    </figure>
-  </div>
-</section>
-
-{# ------------------------------------------------------------------ how it works: accordion #}
-<section class="how" aria-labelledby="how-title">
-  <div class="how-intro">
-    <h2 id="how-title">Picked, checked, sent</h2>
-    <p>Hiring posts go stale fast. By the second day the poster's inbox is full and they stop reading. So we work like a market at dawn: get the good ones first, throw out the bad ones, and get them to you while they're fresh.</p>
-  </div>
-  <div class="acc" data-acc>
-    {% set stages = [
-      ('Picked', 'Every five minutes we read new LinkedIn and X posts, Hacker News and company career pages for internships and entry-level roles in India.'),
-      ('Checked', 'Posts that ask you for a fee, promise daily earnings, or use a personal email for a big company are thrown out before you ever see them.'),
-      ('Matched', 'Each post is matched to the roles, cities, stipend and skills you chose. Roles asking for two or more years of experience are filtered out.'),
-      ('Sent', 'The fit ones land in your chat with the reasons. One tap applies from your Gmail, or asks someone at the company for a referral.'),
-      ('Followed up', "No reply in five days? A polite follow-up goes out, and a second one later. It stops the moment they answer."),
-    ] %}
-    {% for name, text in stages %}
-    <div class="stage s{{ loop.index }}{% if loop.first %} open{% endif %}">
-      <button type="button" class="stage-btn" aria-expanded="{{ 'true' if loop.first else 'false' }}" aria-controls="stage-{{ loop.index }}"><span>{{ name }}</span></button>
-      <div class="stage-body" id="stage-{{ loop.index }}">
-        <h3>{{ name }}</h3>
-        <p>{{ text }}</p>
-        {% if loop.first %}<img class="stage-img" src="/static/img/at-malleswaram-vegetable-market-bangalore.jpg" width="1600" height="900" alt="Brinjals heaped at Malleswaram vegetable market in Bengaluru" loading="lazy" decoding="async">{% endif %}
-      </div>
-    </div>
-    {% endfor %}
-  </div>
-</section>
-
-{# ------------------------------------------------------------------ stats: one figure #}
-<section class="figure" aria-labelledby="fig-title">
-  <div class="fig-text">
-    <h2 id="fig-title">Picked this week</h2>
-    <p class="fig-num">{{ week }}</p>
-    <p class="fig-cap">Hiring posts for students and freshers our scanners found in the last seven days on LinkedIn, X, Hacker News and company career pages, after the scam check. Counted live.</p>
-    <a class="fig-src" href="/reports/fresher-hiring">See the open hiring report</a>
-  </div>
-  <figure class="fig-pic">
-    <div class="fig-frame"><img src="/static/img/bananas-at-malleswaram-vegetable-market-bangalore.jpg" width="1600" height="900" alt="Bananas going spotty on a stall at Malleswaram market, Bengaluru" loading="lazy" decoding="async"></div>
-    <figcaption>Yesterday's job posts look like this. We get you today's.</figcaption>
-  </figure>
-</section>
-
-{# ------------------------------------------------------------------ list: the printed price list #}
-<section class="market" aria-labelledby="list-title">
-  <img class="market-bg" src="/static/img/malleswaram-vegetable-market-bangalore.jpg" width="1600" height="900" alt="" loading="lazy" decoding="async">
-  <div class="sheet">
-    <h2 id="list-title">Fresh today</h2>
-    <p class="sheet-note">Real posts from this week, with the stipend where they named one.</p>
-    {% if groups %}
-      {% for key, label, items in groups %}
-      <div class="sheet-group">
-        <h3><span class="dot {{ key }}" aria-hidden="true"></span>{{ label }}</h3>
-        <ul>
-          {% for j in items %}
-          <li><a href="/jobs/{{ j.id }}/{{ (j.title ~ ' ' ~ j.company)|slug }}"><span class="it-name">{{ j.title }}<small>{{ j.company or 'Company not named' }} · {{ j.location or ('Remote' if j.remote else 'India') }} · {{ j.posted_at|age }} old</small></span>
-            <span class="it-price">{% if j.stipend_min %}{{ j.stipend_min|inr }}<small>/mo</small>{% else %}<small>Pay not stated</small>{% endif %}</span></a></li>
-          {% endfor %}
-        </ul>
-      </div>
       {% endfor %}
-    {% else %}
-      <p class="sheet-empty">The first posts of the day are being picked. Check back in a few minutes.</p>
-    {% endif %}
-    <p class="sheet-foot">Picked every five minutes, all day, every day.<br><a href="/jobs">See every job</a></p>
-  </div>
-</section>
-
-{# ------------------------------------------------------------------ pricing: two fields #}
-<section class="plans" aria-labelledby="plans-title">
-  <h2 id="plans-title" class="visually-hidden">Pricing</h2>
-  <div class="plan plan-trial">
-    <h3>Trial</h3>
-    <p class="plan-for">For the weeks you're applying hard.</p>
-    <p class="plan-inc">Unlimited applications for {{ settings().trial_days }} days. No card, and it just ends: nothing renews, nothing to cancel.</p>
-    <div class="plan-foot"><p class="plan-price">₹0<small>for {{ settings().trial_days }} days</small></p>
-      <a class="plan-btn" href="/login?next=/app/settings&ref=home-trial">Start the trial</a></div>
-  </div>
-  <div class="plan plan-free">
-    <h3>Free</h3>
-    <p class="plan-for">For every student and fresher in India.</p>
-    <p class="plan-inc">Fresh alerts, matches with reasons, referrals, resume tailoring, follow-ups and the tracker, all free. We send up to {{ settings().free_applies_per_day }} applications a day for you.</p>
-    <div class="plan-foot"><p class="plan-price">₹0<small>forever</small></p>
-      <a class="plan-btn" href="/login?ref=home-free">Start free</a></div>
-  </div>
-</section>
-
-{# ------------------------------------------------------------------ faq: index cards #}
-<section class="faq" aria-labelledby="faq-title">
-  <h2 id="faq-title">Fair questions</h2>
-  {% set qa = [
-    ('Sending', 'Does it send anything without asking me?', 'Only when you say so. Apply for me sends straight away; Apply with me shows you the email first. Auto-apply is a setting you switch on yourself.'),
-    ('Gmail', 'Where do the emails go out from?', 'Your own Gmail, with your resume attached. Replies land in your inbox. We can send mail and see the headers of threads we started, so follow-ups stop when someone replies. We never read your other email.'),
-    ('Price', 'Is it really free?', 'Yes. Everything is free; the only limit is ' ~ settings().free_applies_per_day ~ ' applications a day sent for you. The ' ~ settings().trial_days ~ '-day unlimited trial needs no card.'),
-    ('Fake jobs', 'How do you spot fake jobs?', 'Every post is checked before you see it. Posts that ask for a registration fee, promise daily earnings, or use a personal email for a big company are dropped.'),
-    ('Referrals', 'Who gives the referrals?', "People who have posted publicly that they refer candidates at their company. We email them only if they shared an address; otherwise you get the message to send on LinkedIn."),
-    ('Freshers', "I'm a fresher. Is this for me?", 'Yes. We filter out roles asking for two or more years and focus on internships and entry-level jobs in India.'),
-  ] %}
-  <div class="cards" data-cards>
-    {% for tab, q, a in qa %}
-    <div class="card-i c{{ loop.index }}{% if loop.first %} open{% endif %}" style="--i: {{ loop.index0 }}">
-      <button type="button" class="card-q" aria-expanded="{{ 'true' if loop.first else 'false' }}" aria-controls="faq-{{ loop.index }}">
-        <span class="card-tab">{{ tab }}</span><span class="card-question">{{ q }}</span>
-      </button>
-      <div class="card-a" id="faq-{{ loop.index }}"><p>{{ a }}</p></div>
     </div>
-    {% endfor %}
   </div>
-  <p class="faq-more"><a href="/help">More answers in Help</a></p>
 </section>
 
-{# ------------------------------------------------------------------ cta: one word #}
-<a class="go" href="/login?ref=home-band">
-  <span class="go-note">Sign in with Google, add your resume, and your first fresh jobs arrive today.</span>
-  <svg class="go-arrow" viewBox="0 0 48 48" width="48" height="48" aria-hidden="true"><path d="M12 36 36 12M16 12h20v20" fill="none" stroke="currentColor" stroke-width="4"/></svg>
-  <span class="go-word">Start</span>
-</a>
+{# ------------------------------------------------------------------ the product, overlapping the hero #}
+<section class="product" aria-label="The {{ settings().app_name }} matches screen">
+  <div class="window">
+    <div class="chrome" aria-hidden="true"><i></i><i></i><i></i><span>hiringsonar.com/app</span></div>
+    <div class="app">
+      <nav class="app-nav" aria-hidden="true">
+        <span class="on">Matches <b>{{ feed|length }}</b></span><span>Applications</span><span>Referrals</span><span>Settings</span>
+      </nav>
+      <ul class="app-list">
+        {% for f in feed[:4] %}
+        <li class="{{ 'on' if loop.first }}">
+          <span class="al-top"><strong>{{ f.title }}</strong><em class="age {{ f.posted_at|band }}" data-posted="{{ f.posted_at.isoformat() if f.posted_at else '' }}">{{ f.posted_at|age }} ago</em></span>
+          <span class="al-sub">{{ f.company or 'Company not named' }}, {{ f.location or ('Remote' if f.remote else 'India') }}</span>
+        </li>
+        {% endfor %}
+      </ul>
+      {% set m = feed[0] if feed else none %}
+      <div class="app-detail">
+        <p class="ad-co">{{ (m.company or 'Company not named') if m else 'Northwind Foods' }}</p>
+        <h2 class="ad-title">{{ m.title if m else 'Product Analyst Intern' }}</h2>
+        <p class="ad-meta">{{ (m.location or ('Remote' if m.remote else 'India')) if m else 'Bengaluru' }}{% if m and m.stipend_min %}<span>{{ m.stipend_min|inr }} a month</span>{% endif %}</p>
+        <div class="ad-why">
+          <p>Why it fits you</p>
+          <ul><li>Matches the roles you picked</li><li>In a city you chose</li><li>Asks for 0–1 years of experience</li></ul>
+        </div>
+        <div class="ad-actions"><span class="ab ab-main">Apply for me</span><span class="ab">Apply with me</span><span class="ab">Ask for a referral</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+{# ------------------------------------------------------------------ the sequence: post to interview #}
+<section class="flow" aria-labelledby="flow-title">
+  <div class="wrap-in">
+    <div class="flow-head">
+      <h2 id="flow-title">From a post to your interview</h2>
+      <p>What happens to one hiring post, start to finish. Most of it takes minutes.</p>
+    </div>
+    <ol class="track">
+      <li>
+        <span class="step" aria-hidden="true">1</span>
+        <h3>Someone posts a role</h3>
+        <p>A founder or manager shares it on LinkedIn. It never reaches a job portal.</p>
+        <div class="ui ui-post">
+          <div class="who"><span class="av" aria-hidden="true">{{ ((j.poster_name or j.company or 'A')[:1]) if j else 'A' }}</span>
+            <div><strong>{{ (j.poster_name or j.company) if j else 'Asha Menon' }}</strong><span>{{ SRC.get(j.source, 'Careers page') if j else 'LinkedIn' }}</span></div></div>
+          <p class="clip">{{ ((j.raw_text or j.summary)[:150]) if j else "We’re hiring a Product Analyst Intern in Bengaluru. Freshers welcome. Mail your resume." }}</p>
+        </div>
+      </li>
+      <li>
+        <span class="step" aria-hidden="true">2</span>
+        <h3>You get a message</h3>
+        <p>We match it to your roles, city and skills, and tell you why it fits.</p>
+        <div class="ui ui-chat">
+          <p class="bubble"><strong>{{ j.title if j else 'Product Analyst Intern' }}</strong><br>Fits your city and your SQL skills.</p>
+          <div class="keys"><span class="key on">Apply for me</span><span class="key">Get a referral</span></div>
+        </div>
+      </li>
+      <li>
+        <span class="step" aria-hidden="true">3</span>
+        <h3>It’s sent from your Gmail</h3>
+        <p>A short email written for that post, with your resume, from your own address.</p>
+        <div class="ui ui-mail">
+          <p class="mrow"><span>To</span>careers@northwind.example</p>
+          <p class="mbody">Hi Asha, I saw your post about the Product Analyst Intern role. At college I built a SQL dashboard that…</p>
+          <p class="att"><span aria-hidden="true">PDF</span>Priya_Nair_Resume.pdf</p>
+        </div>
+      </li>
+      <li>
+        <span class="step" aria-hidden="true">4</span>
+        <h3>You pick an interview slot</h3>
+        <p>Replies land in your inbox. Partner companies invite you straight from the app.</p>
+        <div class="ui ui-slots">
+          <p class="slot-h">Kestrel Pay wants to talk</p>
+          <span class="slot">Thu 20 Nov, 11:00</span>
+          <span class="slot on">Thu 20 Nov, 16:30</span>
+          <span class="slot">Fri 21 Nov, 11:00</span>
+        </div>
+      </li>
+    </ol>
+  </div>
+</section>
+
+{# ------------------------------------------------------------------ the line: why timing matters #}
+<section class="line" aria-labelledby="line-title">
+  <div class="wrap-in line-in">
+    <div class="line-copy">
+      <h2 id="line-title">Apply in the first hour, not the third week.</h2>
+      <p>The person who posted reads the first replies. By the time a role reaches a job portal, their inbox is already full and most of them have stopped reading.</p>
+    </div>
+    <div class="queues">
+      <figure class="queue">
+        <figcaption><strong>Through a job portal</strong><span>Weeks after it was posted</span></figcaption>
+        <div class="dots late" aria-hidden="true">{% for i in range(60) %}<i{% if loop.last %} class="you"{% endif %}></i>{% endfor %}</div>
+      </figure>
+      <figure class="queue">
+        <figcaption><strong>Through {{ settings().app_name }}</strong><span>Minutes after it was posted</span></figcaption>
+        <div class="dots early" aria-hidden="true">{% for i in range(60) %}<i{% if i < 3 %} class="in"{% elif i == 3 %} class="you"{% endif %}></i>{% endfor %}</div>
+      </figure>
+    </div>
+  </div>
+</section>
+
+{# ------------------------------------------------------------------ fresh jobs, filterable #}
+<section class="fresh-sec" aria-labelledby="fresh-title">
+  <div class="wrap-in fresh-in">
+    <div class="fresh-side">
+      <h2 id="fresh-title">Picked up this week</h2>
+      <p class="sec-lede">{% if week %}{{ week }} student and fresher roles so far, after the scam check. {% endif %}Newest first. Yellow means under an hour old.</p>
+      <div class="chips" role="group" aria-label="Filter by city">
+        <button type="button" class="chip" aria-pressed="true" data-city="">All of India</button>
+        {% for c in cities %}<button type="button" class="chip" aria-pressed="false" data-city="{{ c }}">{{ c }}</button>{% endfor %}
+      </div>
+      <a class="btn btn-ink" href="/jobs">See every job</a>
+    </div>
+    <div class="fresh-list">
+      {% if feed %}
+      <ul class="jobs" data-jobs>
+        {% for f in feed %}
+        <li data-loc="{{ (f.location or '') ~ (' Remote' if f.remote else '') }}"><a href="{{ job_url(f) }}">
+          <span class="j-main"><strong>{{ f.title }}</strong><span>{{ f.company or 'Company not named' }}, {{ f.location or ('Remote' if f.remote else 'India') }}</span></span>
+          <span class="j-pay">{% if f.stipend_min %}{{ f.stipend_min|inr }}<small>/month</small>{% endif %}</span>
+          <span class="age {{ f.posted_at|band }}" data-posted="{{ f.posted_at.isoformat() if f.posted_at else '' }}">{{ f.posted_at|age }} ago</span>
+        </a></li>
+        {% endfor %}
+      </ul>
+      <p class="jobs-empty" data-empty hidden>Nothing in <span data-empty-city></span> this week yet. <a href="/jobs">Browse all jobs</a></p>
+      {% else %}
+      <p class="jobs-empty">The first posts of the day are being picked up. Check back in a few minutes.</p>
+      {% endif %}
+    </div>
+  </div>
+</section>
+
+{# ------------------------------------------------------------------ control #}
+<section class="control" aria-labelledby="control-title">
+  <div class="wrap-in">
+    <h2 id="control-title">It’s your name on every email, so nothing goes out unasked</h2>
+    <div class="promises">
+      <div>
+        <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M4 6h16v12H4z M4 7l8 6 8-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+        <h3>Sent from your Gmail</h3>
+        <p>Replies come straight to your inbox. We only see threads we started, so follow-ups stop when someone answers.</p>
+      </div>
+      <div>
+        <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6z M9 12l2 2 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>
+        <h3>Fake jobs dropped</h3>
+        <p>Posts that ask for a fee, promise daily earnings or use a personal email for a big company never reach you.</p>
+      </div>
+      <div>
+        <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 7v5l3 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <h3>You choose when it sends</h3>
+        <p>Apply for me sends now. Apply with me shows you the email first. Auto-apply only runs if you switch it on.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+{# ------------------------------------------------------------------ pricing #}
+<section class="price" aria-labelledby="price-title">
+  <div class="wrap-in price-in">
+    <div class="free">
+      <h2 id="price-title">Free for students</h2>
+      <p class="amt">₹0</p>
+      <ul>
+        <li>Job alerts with the reason each one fits</li>
+        <li>Up to {{ settings().free_applies_per_day }} applications a day sent for you</li>
+        <li>Referral asks, resume tailoring and follow-ups</li>
+        <li>A tracker for every application</li>
+      </ul>
+      <a class="btn btn-sun" href="/login?ref=home-free">Get started free</a>
+    </div>
+    <div class="trial">
+      <h3>Applying hard this month?</h3>
+      <p>Take the {{ settings().trial_days }}-day trial for unlimited applications. No card, and it just ends. Nothing renews.</p>
+      <a class="btn btn-line-ink" href="/login?next=/app/settings&ref=home-trial">Start the trial</a>
+    </div>
+  </div>
+</section>
+
+{# ------------------------------------------------------------------ faq #}
+<section class="faq" aria-labelledby="faq-title">
+  <div class="wrap-in faq-in">
+    <h2 id="faq-title">Questions students ask</h2>
+    <div class="qa">
+      {% set qa = [
+        ('What is a hidden job?', 'A role shared as a LinkedIn or X post, or on a company careers page, that never shows up on a job portal. Most students never see these.'),
+        ('Where do the emails go out from?', 'Your own Gmail, with your resume attached. Replies land in your inbox. We never read your other email.'),
+        ('Who gives the referrals?', 'People who have posted publicly that they refer candidates at their company. We email them only if they shared an address; otherwise you get the message to send on LinkedIn.'),
+        ('I’m a fresher. Is this for me?', 'Yes. We filter out roles asking for two or more years of experience and focus on internships and entry-level jobs in India.'),
+        ('Is it really free?', 'Yes. The only limit is ' ~ settings().free_applies_per_day ~ ' applications a day sent for you. The trial lifts that for ' ~ settings().trial_days ~ ' days, with no card.'),
+      ] %}
+      {% for q, a in qa %}
+      <details{% if loop.first %} open{% endif %}><summary>{{ q }}</summary><p>{{ a }}</p></details>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+{# ------------------------------------------------------------------ close #}
+<section class="close" aria-labelledby="close-title">
+  <div class="rings big" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+  <h2 id="close-title">Someone is posting your next job right now.</h2>
+  <p>Sign in with Google, add your resume, and your first matches arrive today.</p>
+  <a class="btn btn-sun" href="/login?ref=home-close">Get started free</a>
+</section>
 {% endblock %}
 
-{% block footer %}
-<footer class="f" aria-labelledby="f-title">
-  <div class="f-top">
-    <p><strong>{{ settings().app_name }}</strong><br>A job agent for students and freshers in India.</p>
-    <p>Bengaluru · Delhi · Mumbai · Hyderabad · Pune · remote</p>
-    <a href="#hero-title">Back to top</a>
-  </div>
-  <h2 id="f-title" class="visually-hidden">Talk to us</h2>
-  {% if bot %}
-    <a class="f-contact" href="https://t.me/{{ bot }}">t.me/{{ bot }}</a>
-  {% else %}
-    {% set em = settings().support_email %}
-    <a class="f-contact" href="mailto:{{ em }}">{{ em.split('@')[0] }}<wbr>@{{ em.split('@')[1] }}</a>
-  {% endif %}
-  <nav class="f-links" aria-label="More pages">
-    <a href="/hidden-jobs">Hidden jobs</a><a href="/fresher-jobs">Fresher jobs</a><a href="/off-campus-drives">Off-campus drives</a>
-    <a href="/internships/bengaluru">Internships in Bengaluru</a><a href="/remote-internships">Remote internships</a><a href="/browse">Browse</a>
-    <a href="/reports/fresher-hiring">Hiring report</a><a href="/blog">Blog</a><a href="/cold-emails">Cold emails</a>
-    <a href="/for-companies">For companies</a><a href="/about">About</a><a href="/help">Help</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a>
-  </nav>
-  <div class="f-meta">
-    <span>© {{ now_year if now_year is defined else 2026 }} {{ settings().app_name }}</span>
-    <span>Market photos: Annapoornima koppad, <a href="https://creativecommons.org/licenses/by/4.0" rel="license">CC BY 4.0</a>, via <a href="https://commons.wikimedia.org/wiki/File:Malleswaram_vegetable_market,_Bangalore.jpg">Wikimedia Commons</a></span>
-    <span>Made in India</span>
-  </div>
-</footer>
-<script src="/static/home.js" defer></script>
-{% endblock %}
+{% block scripts %}<script src="/static/home.js?v=6" defer></script>{% endblock %}

@@ -3,9 +3,21 @@
   <span class="sticker {{ job.posted_at|band }}" title="Posted {{ job.posted_at.strftime('%d %b, %H:%M UTC') }}">{{ job.posted_at|age }}</span>
   <div class="row-main">
     <a class="row-title" href="/jobs/{{ job.id }}/{{ (job.title ~ ' ' ~ job.company)|slug }}">{{ job.title }}</a>
-    <div class="row-sub">{{ job.company or 'Company not named' }} · {{ job.location or ('Remote' if job.remote else 'Location not stated') }}{% if job.stipend_min %} · {{ job.stipend_min|inr }}{% if job.stipend_max and job.stipend_max != job.stipend_min %}–{{ job.stipend_max|inr }}{% endif %}/mo{% elif job.salary_range %} · {{ job.salary_range }}{% endif %}</div>
+    <div class="row-sub">{{ job.company or 'Company not named' }} · {{ job.location or ('Remote' if job.remote else 'Location not stated') }}{% if not job.is_hidden %} · careers page{% endif %}</div>
     {% if extra %}<div class="why">{% for r in extra %}<span class="tag">{{ r }}</span>{% endfor %}</div>{% endif %}
   </div>
+  <span class="row-pay">{% if job.stipend_min %}{{ job.stipend_min|inr }}{% if job.stipend_max and job.stipend_max != job.stipend_min %}–{{ job.stipend_max|inr }}{% endif %}<small>/mo</small>{% elif job.salary_range %}<small>{{ job.salary_range[:24] }}</small>{% else %}<small>Pay not stated</small>{% endif %}</span>
   {{ caller() if caller is defined else '' }}
 </li>
 {%- endmacro %}
+
+{# A page-head picture: one of the market photos, credited in the footer. #}
+{% set PHOTOS = {
+  'flowers': ('k-r-market-city-market-bengaluru-karnataka.jpg', 'Flower sellers with sacks of roses at K R Market, Bengaluru', 1400, 1100),
+  'archive': ('the-market-in-bangalore-c1880-s.jpg', 'The market in Bangalore in the 1880s', 1400, 1070),
+  'mysore': ('devaraja-market-mysore-4821973245.jpg', 'Vegetable sellers at Devaraja Market, Mysuru', 1400, 933),
+  'street': ('malleswaram-vegetable-market-bangalore.jpg', 'The street outside Malleswaram market, Bengaluru', 1600, 900),
+  'brinjal': ('at-malleswaram-vegetable-market-bangalore.jpg', 'Brinjals heaped at Malleswaram market, Bengaluru', 1600, 900),
+  'tuberose': ('close-view-of-tuberose-agave-amica-flower.jpg', 'Bunches of tuberose for sale at K R Market, Bengaluru', 1050, 1400),
+} %}
+{% macro ph_photo(key) -%}{%- endmacro %}

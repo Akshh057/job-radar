@@ -1,5 +1,5 @@
 ---
-title: What is a hidden job, and how do you find one?
+title: How to find hidden jobs
 description: Many roles for freshers are announced only as a LinkedIn or X post. Here's why, and how to reach them first.
 date: 2026-11-17
 category: Guides

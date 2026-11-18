@@ -1,11 +1,19 @@
 {% extends "base.html" %}
+{% from "_macros.html" import ph_photo %}
 {% block title %}Cold emails that got a reply · {{ settings().app_name }}{% endblock %}
 {% block description %}Real cold emails students sent for internships and jobs, and got answers to. Copy the structure, not the words.{% endblock %}
 {% block canonical %}<link rel="canonical" href="{{ settings().base_url }}/cold-emails">{% endblock %}
-{% block main %}
-<div class="wrap">
+{% block page_head %}
+<div class="ph-photo">
+  <div>
   <h1>Cold emails that got a reply</h1>
   <p class="lede">Real emails students sent, shared with personal details removed. Copy the structure, not the words. <a href="/blog/cold-email-for-internship">How to write one →</a></p>
+  </div>
+  {{ ph_photo('tuberose') }}
+</div>
+{% endblock %}
+{% block main %}
+<div class="wrap">
   <nav class="tabs" aria-label="Filter by area">
     <a href="/cold-emails" {% if not category %}aria-current="page"{% endif %}>All</a>
     {% for c in categories %}<a href="/cold-emails?category={{ c|urlencode }}" {% if category == c %}aria-current="page"{% endif %}>{{ c }}</a>{% endfor %}

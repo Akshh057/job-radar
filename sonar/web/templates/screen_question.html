@@ -6,7 +6,7 @@
   <p class="small muted">{{ o.company.name }} · {{ o.title }} · question {{ idx + 1 }} of {{ total }}</p>
   <div class="progress" aria-hidden="true"><span style="width:{{ (100 * idx / total)|round|int }}%"></span></div>
   <form method="post" action="/screen/{{ token }}/answer" id="qform" class="card">
-    <h1 style="font-size:1.35rem">{{ question }}</h1>
+    <h1 class="q-title">{{ question }}</h1>
     <input type="hidden" name="idx" value="{{ idx }}">
     <input type="hidden" name="secs" id="secs" value="0">
     <input type="hidden" name="pasted" id="pasted" value="">

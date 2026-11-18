@@ -1,5 +1,5 @@
 ---
-title: How to write a cold email for an internship (with a template)
+title: The internship cold email
 description: A short, specific cold email gets replies. Here's the structure, a template, and the mistakes that get ignored.
 date: 2026-11-17
 category: Guides

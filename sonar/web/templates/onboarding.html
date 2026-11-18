@@ -13,7 +13,7 @@
     </div>
     <fieldset class="field" style="border:0;padding:0;margin:0 0 18px">
       <legend style="font-weight:600;font-size:.875rem;margin-bottom:6px">Roles you want</legend>
-      <div class="choices">{% for r in roles %}<label class="choice"><input type="checkbox" name="roles" value="{{ r }}" {% if r in p.roles %}checked{% endif %}><span>{{ r|capitalize }}</span></label>{% endfor %}</div>
+      <div class="choices">{% for r in roles %}<label class="choice"><input type="checkbox" name="roles" value="{{ r }}" {% if r in p.roles %}checked{% endif %}><span>{{ "HR" if r == "hr" else r|capitalize }}</span></label>{% endfor %}</div>
       <div class="hint">Leave empty and we'll use what your resume suggests.</div>
     </fieldset>
     <fieldset class="field" style="border:0;padding:0;margin:0 0 18px">

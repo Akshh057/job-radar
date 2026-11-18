@@ -1,0 +1,22 @@
+<header class="h-bar{% if overlay %} h-over{% endif %}">
+  <a class="h-mark" href="/">{{ settings().app_name }}</a>
+  <nav class="h-nav" aria-label="Main">
+    {% if user and user.role == 'company' %}
+      <a href="/company">Roles</a>
+      <a href="/company/setup">Company</a>
+      <form class="inline" method="post" action="/logout"><button type="submit" class="h-link">Sign out</button></form>
+      <a class="h-btn" href="/company/openings/new">Hire for a role</a>
+    {% elif user %}
+      <a href="/app"{% if request.url.path == '/app' %} aria-current="page"{% endif %}>Matches{% if nav_counts and (nav_counts.get('new',0) + nav_counts.get('notified',0)) %} <span class="h-count">{{ nav_counts.get('new',0) + nav_counts.get('notified',0) }}</span>{% endif %}</a>
+      <a href="/app/applications"{% if request.url.path.startswith('/app/applications') %} aria-current="page"{% endif %}>Applications</a>
+      <a href="/app/referrals"{% if request.url.path.startswith('/app/referrals') %} aria-current="page"{% endif %}>Referrals</a>
+      <a href="/app/settings"{% if request.url.path.startswith('/app/settings') %} aria-current="page"{% endif %}>Settings</a>
+      <a class="h-btn" href="/jobs">Browse jobs</a>
+    {% else %}
+      <a href="/jobs">Jobs</a>
+      <a href="/for-companies">For companies</a>
+      <a href="/pricing">Pricing</a>
+      <a class="h-btn" href="/login?ref=nav">Get started</a>
+    {% endif %}
+  </nav>
+</header>

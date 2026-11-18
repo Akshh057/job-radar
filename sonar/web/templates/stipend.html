@@ -1,11 +1,19 @@
 {% extends "base.html" %}
+{% from "_macros.html" import ph_photo %}
 {% block title %}Internship stipend calculator: what an offer is really worth{% endblock %}
 {% block description %}Compare internship offers by what you keep each month after rent, food and commute, and by effective hourly pay. With stipend benchmarks from real hiring posts.{% endblock %}
 {% block canonical %}<link rel="canonical" href="{{ settings().base_url }}/tools/stipend-calculator">{% endblock %}
-{% block main %}
-<div class="wrap">
+{% block page_head %}
+<div class="ph-photo">
+  <div>
   <h1>Stipend calculator</h1>
   <p class="lede">A ₹25,000 offer in Bengaluru and a ₹15,000 remote offer can leave you with the same money. Put in two offers and see what you actually keep.</p>
+  </div>
+  {{ ph_photo('flowers') }}
+</div>
+{% endblock %}
+{% block main %}
+<div class="wrap">
   <div class="grid-2" id="calc">
     {% for o in ['A', 'B'] %}
     <div class="card" data-offer>

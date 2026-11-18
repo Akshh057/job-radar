@@ -40,7 +40,14 @@ class Doc:
 
     @property
     def html(self) -> str:
-        return md.markdown(self.body_md, extensions=["tables", "fenced_code", "sane_lists"])
+        return md.markdown(self.body_md, extensions=["tables", "fenced_code", "sane_lists", "toc"])
+
+    @property
+    def toc(self) -> list[tuple[str, str]]:
+        """(anchor, title) for each second-level heading, matching the ids the toc extension writes."""
+        conv = md.Markdown(extensions=["toc"])
+        conv.convert(self.body_md)
+        return [(t["id"], t["name"]) for t in getattr(conv, "toc_tokens", []) if t.get("level") == 2]
 
     def as_markdown(self, canonical: str) -> str:
         head = f"---\ntitle: \"{self.title}\"\ndescription: \"{self.description}\"\ncanonical: {canonical}\n"

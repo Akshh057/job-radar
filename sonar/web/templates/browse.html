@@ -1,11 +1,19 @@
 {% extends "base.html" %}
+{% from "_macros.html" import ph_photo %}
 {% block title %}Browse fresher jobs and internships by city and role · {{ settings().app_name }}{% endblock %}
 {% block description %}Every job page in one place: fresher jobs and internships by city, role and company, refreshed all day.{% endblock %}
 {% block canonical %}<link rel="canonical" href="{{ settings().base_url }}/browse">{% endblock %}
-{% block main %}
-<div class="wrap">
+{% block page_head %}
+<div class="ph-photo">
+  <div>
   <h1>Browse jobs</h1>
   <p class="lede">Every job page in one place, built from live listings so what you land on is still open.</p>
+  </div>
+  {{ ph_photo('mysore') }}
+</div>
+{% endblock %}
+{% block main %}
+<div class="wrap">
   <div class="grid-2">
     <div class="card"><h2>Fresher jobs by city</h2>
       <p class="links">{% for c in cities %}<a href="/fresher-jobs/{{ c|slug }}">{{ c }}</a>{% endfor %}</p></div>

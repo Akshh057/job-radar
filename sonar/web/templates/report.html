@@ -1,11 +1,19 @@
 {% extends "base.html" %}
+{% from "_macros.html" import ph_photo %}
 {% block title %}Fresher hiring report: last 30 days in India{% endblock %}
 {% block description %}Which roles, cities and companies are hiring freshers and interns in India right now, counted from public hiring posts.{% endblock %}
 {% block canonical %}<link rel="canonical" href="{{ settings().base_url }}/reports/fresher-hiring">{% endblock %}
-{% block main %}
-<div class="wrap">
+{% block page_head %}
+<div class="ph-photo">
+  <div>
   <h1>Fresher hiring report</h1>
   <p class="lede">Counted from {{ total }} India hiring posts our scanners found in the last 30 days. Updated live, {{ generated.strftime('%d %b %Y') }}.</p>
+  </div>
+  {{ ph_photo('archive') }}
+</div>
+{% endblock %}
+{% block main %}
+<div class="wrap">
   {% if total %}
   <div class="stats">
     <div class="stat"><b>{{ total }}</b><span>hiring posts</span></div>

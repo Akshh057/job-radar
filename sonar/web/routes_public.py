@@ -97,7 +97,7 @@ def home(request: Request, s: Session = Depends(get_db), user=Depends(current_us
             used += len(items)
     st = get_settings()
     return render(request, "landing.html", {
-        "user": user, "week": week, "hero": hero, "groups": groups, "bot": st.telegram_bot_username,
+        "user": user, "week": week, "hero": hero, "groups": groups, "feed": recent[:12], "bot": st.telegram_bot_username,
         "cities": ["Bengaluru", "Delhi", "Mumbai", "Hyderabad", "Pune", "Remote"],
         "hero_json": json.dumps([{
             "title": j.title, "company": j.company, "location": j.location or ("Remote" if j.remote else ""),
