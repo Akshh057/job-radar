@@ -190,3 +190,33 @@ def test_boards_file_parses_every_kind():
     assert kinds == {"greenhouse", "lever", "ashby", "smartrecruiters"}
     assert len(boards) == len(set(boards)) >= 70
     assert all("#" not in name and " " not in name for _, name in boards)
+
+
+# ---------------------------------------------------------------- Gemini busy
+
+class Busy(Exception):
+    code = 503
+
+
+def test_writer_falls_back_to_fast_model_when_busy(monkeypatch):
+    from types import SimpleNamespace
+
+    from sonar import ai
+
+    monkeypatch.setattr(get_settings(), "gemini_api_key", "test-key")
+    monkeypatch.setattr(get_settings(), "ai_rpm", 0)
+    models = []
+
+    def generate(model, **kw):
+        models.append(model)
+        if model == get_settings().ai_model_writer:
+            raise Busy()
+        return SimpleNamespace(parsed=ai.Email(subject="s", body="Following up."))
+
+    ai.set_client(SimpleNamespace(models=SimpleNamespace(generate_content=generate)))
+    try:
+        body = ai.write_followup({"name": "Riya Sharma"}, {"title": "Analyst", "company": "Zeta"}, "Hi", 1)
+    finally:
+        ai.set_client(None)
+    assert body == "Following up."
+    assert models == [get_settings().ai_model_writer, get_settings().ai_model_fast]

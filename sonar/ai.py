@@ -81,22 +81,33 @@ class _RateLimiter:
 _limiter = _RateLimiter()
 
 
+BUSY_CODES = {429, 500, 502, 503, 504}
+
+
 def _parse(schema: type[BaseModel], system: str, user: str, writer: bool = False):
     """One structured call. `writer` picks the better (slower) model."""
     from google.genai import types
 
     s = get_settings()
-    _limiter.wait(s.ai_rpm)
-    resp = client().models.generate_content(
-        model=s.ai_model_writer if writer else s.ai_model_fast,
-        contents=user,
-        config=types.GenerateContentConfig(
-            system_instruction=system,
-            response_mime_type="application/json",
-            response_schema=schema,
-            temperature=0.2 if not writer else 0.6,
-        ),
+    config = types.GenerateContentConfig(
+        system_instruction=system,
+        response_mime_type="application/json",
+        response_schema=schema,
+        temperature=0.2 if not writer else 0.6,
     )
+    _limiter.wait(s.ai_rpm)
+    try:
+        resp = client().models.generate_content(
+            model=s.ai_model_writer if writer else s.ai_model_fast, contents=user, config=config)
+    except Exception as e:
+        # The writer model is often "experiencing high demand" (503) or out of free quota (429).
+        # One retry on the lighter model keeps emails going; anything else, or a second failure,
+        # raises so the task queue retries later.
+        if not (writer and getattr(e, "code", None) in BUSY_CODES):
+            raise
+        log.warning("%s busy (%s), falling back to %s", s.ai_model_writer, e.code, s.ai_model_fast)
+        _limiter.wait(s.ai_rpm)
+        resp = client().models.generate_content(model=s.ai_model_fast, contents=user, config=config)
     parsed = resp.parsed
     if parsed is None:
         # Blocked by safety filters or the output didn't match the schema.
