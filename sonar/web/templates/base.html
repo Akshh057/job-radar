@@ -8,7 +8,13 @@
   {% block canonical %}{% endblock %}
   <link rel="preconnect" href="https://api.fontshare.com" crossorigin>
   <link href="https://api.fontshare.com/v2/css?f[]=cabinet-grotesk@500,700,800&f[]=switzer@400,500,600,700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/site.css?v=6">
+  <link rel="stylesheet" href="/static/site.css?v=8">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#3633e8">
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/icons/favicon-32.png">
+  <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="{{ settings().app_name }}">
   {% block head %}{% endblock %}
 </head>
 <body id="top" class="{% block body_class %}{% endblock %}">
@@ -28,6 +34,6 @@
   {% block main %}{% endblock %}
 </main>
 {% block footer %}{% include "_footer.html" %}{% endblock %}
-{% block scripts %}<script src="/static/site.js?v=5" defer></script>{% endblock %}
+{% block scripts %}<script src="/static/site.js?v=6" defer></script>{% endblock %}
 </body>
 </html>

@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}You’re offline · {{ settings().app_name }}{% endblock %}
+{% block main %}
+<div class="wrap" style="max-width:640px">
+  <h1>You’re offline</h1>
+  <p class="lede">Fresh jobs need a connection. Reconnect and this page will load the latest posts.</p>
+  <a class="btn btn-primary" href="/app">Try again</a>
+</div>
+{% endblock %}

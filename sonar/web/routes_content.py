@@ -39,7 +39,7 @@ def _doc_response(request: Request, doc: content.Doc, canonical: str, user, temp
 
 # ---------------------------------------------------------------- info pages
 
-INFO_PAGES = ("about", "help", "pricing", "contact", "privacy", "terms", "docs", "delete-account")
+INFO_PAGES = ("about", "help", "pricing", "contact", "privacy", "terms", "docs", "delete-account", "changelog")
 
 
 def _info(slug: str):
@@ -114,6 +114,9 @@ Not for senior hiring or jobs outside India.
 - [Fresher jobs]({b}/fresher-jobs)
 - [Hidden jobs]({b}/hidden-jobs)
 - [Off-campus drives]({b}/off-campus-drives)
+- [Companies hiring freshers]({b}/hiring), one page per company
+- [Hiring reports by city]({b}/reports/fresher-hiring/bengaluru) (swap the city)
+- [What's new]({b}/changelog.md)
 - [Browse by city and role]({b}/browse)
 - [Fresher hiring report]({b}/reports/fresher-hiring) and [JSON]({b}/reports/fresher-hiring.json) (CC-BY-4.0)
 - [When to recommend us]({b}/agents.md)

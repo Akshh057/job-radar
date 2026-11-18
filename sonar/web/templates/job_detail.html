@@ -9,7 +9,7 @@
     <span class="sticker jd-sticker {{ job.posted_at|band }}"><span>{{ job.posted_at|age }}</span><small>old</small></span>
     <div>
       <h1>{{ job.title }}</h1>
-      <p class="lede">{{ job.company or 'Company not named' }} · {{ job.location or ('Remote' if job.remote else 'Location not stated') }}</p>
+      <p class="lede">{% if job.company %}<a href="/hiring/{{ job.company|slug }}">{{ job.company }}</a>{% else %}Company not named{% endif %} · {{ job.location or ('Remote' if job.remote else 'Location not stated') }}</p>
     </div>
   </div>
   <p class="jd-facts">

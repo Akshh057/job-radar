@@ -122,7 +122,7 @@ form.inline { display: inline; }
 label { display: block; font-weight: 600; font-size: var(--t-small); margin: 0 0 .5rem; }
 .field { margin: 0 0 1.375rem; }
 .hint { font-weight: 400; color: var(--ink-soft); font-size: var(--t-small); margin-top: .375rem; }
-input[type=text], input[type=email], input[type=number], input[type=url], input[type=search], input[type=datetime-local],
+input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=hidden]):not([type=submit]):not([type=button]):not([type=range]),
 textarea, select { width: 100%; font: inherit; font-size: 1rem; color: var(--ink); background: var(--white); border: 1.5px solid var(--line-2);
   border-radius: var(--r-input); padding: .75rem .875rem; min-height: 3rem; transition: border-color .2s var(--ease), box-shadow .2s var(--ease); }
 input:focus, textarea:focus, select:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 4px var(--blue-tint); }
@@ -380,3 +380,31 @@ details.card summary::after { content: none; }
 .settings-grid { align-items: start; }
 /* long titles (blog posts, job pages) step down so they stay on two lines */
 .ph h1.h-long { font-size: clamp(2.125rem, 4vw, 3.75rem); max-width: 24ch; }
+
+/* ---------------------------------------------------------------- small shared pieces */
+.btn-row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.fit { font-size: .8125rem; padding: .1875rem .625rem; border-radius: var(--r-pill); background: var(--blue); color: var(--white); font-weight: 600;
+  font-variant-numeric: tabular-nums; }
+
+/* ---------------------------------------------------------------- resume score */
+.resume-page { max-width: 860px; }
+.rv-top { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: clamp(1.25rem, 3vw, 2.5rem); align-items: center; }
+.rv-score { --c: var(--blue); position: relative; display: grid; place-items: center; align-content: center; width: 9.5rem; height: 9.5rem; border-radius: 50%;
+  background: radial-gradient(closest-side, var(--white) 79%, transparent 80% 100%), conic-gradient(var(--c) calc(var(--v) * 1%), var(--blue-tint) 0); }
+.rv-score.good { --c: var(--mint); }
+.rv-score.low { --c: #e0782f; }
+.rv-score b { font-family: var(--display); font-size: 3rem; font-weight: 800; line-height: 1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.rv-score span { font-size: .8125rem; color: var(--ink-soft); }
+.rv-verdict { margin: 0 0 .75rem; font-size: var(--t-sub); line-height: 1.4; font-family: var(--display); font-weight: 700; }
+.rv-strengths { margin: 0 0 .75rem; padding: 0; list-style: none; display: grid; gap: .375rem; }
+.rv-strengths li { position: relative; padding-left: 1.5rem; }
+.rv-strengths li::before { content: ""; position: absolute; left: 2px; top: .45rem; width: 10px; height: 6px; border-left: 2px solid var(--mint); border-bottom: 2px solid var(--mint); transform: rotate(-45deg); }
+.rv-h { margin: 2.5rem 0 1rem; font-size: var(--t-h2); font-weight: 800; }
+.rv-fixes { list-style: none; margin: 0; padding: 0; counter-reset: fx; display: grid; gap: .75rem; }
+.rv-fixes li { counter-increment: fx; position: relative; padding-left: 4rem; margin: 0 !important; }
+.rv-fixes li::before { content: counter(fx); position: absolute; left: 1.25rem; top: 1.25rem; display: grid; place-items: center; width: 1.875rem; height: 1.875rem;
+  border-radius: 50%; background: var(--blue); color: var(--white); font: 700 .9375rem/1 var(--display); }
+.rv-fixes h3 { margin-bottom: .25rem; }
+.rv-fixes p { margin: 0; color: var(--ink-soft); }
+.rv-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin: 2rem 0 1rem; }
+@media (max-width: 560px) { .rv-top { grid-template-columns: 1fr; justify-items: start; } }

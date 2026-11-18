@@ -1,4 +1,8 @@
 /* Homepage: live "posted Xm ago" labels, and the city filter on the fresh-jobs list. */
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
+}
+
 (() => {
   const label = (iso) => {
     const m = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60000));

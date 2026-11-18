@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Companies hiring freshers in India right now · {{ settings().app_name }}{% endblock %}
+{% block description %}Every company that posted a fresher or intern opening in the last 60 days, with how many and how recently.{% endblock %}
+{% block canonical %}<link rel="canonical" href="{{ settings().base_url }}/hiring">{% endblock %}
+{% block page_head %}
+  <h1>Companies hiring freshers</h1>
+  <p class="lede">{{ rows|length }} compan{{ 'ies' if rows|length != 1 else 'y' }} posted fresher or intern openings in the last 60 days. Most posted first.</p>
+{% endblock %}
+{% block main %}
+<div class="wrap">
+  {% if rows %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Company</th><th>Openings</th><th>Newest post</th></tr></thead>
+      <tbody>
+        {% for company, n, latest in rows %}
+        <tr><td><a href="/hiring/{{ company|slug }}"><strong>{{ company }}</strong></a></td><td>{{ n }}</td><td>{{ latest|age }} ago</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="card"><p class="muted" style="margin:0">No companies yet. This list fills in as the scanners find posts.</p></div>
+  {% endif %}
+</div>
+{% endblock %}

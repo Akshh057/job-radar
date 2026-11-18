@@ -171,6 +171,78 @@ def parse_resume(resume_text: str) -> Optional[ResumeProfile]:
     )
 
 
+class ResumeFix(BaseModel):
+    issue: str = Field(description="What is wrong, in under 12 words, quoting the resume where useful")
+    how: str = Field(description="Exactly what to change, one or two sentences, specific to this resume")
+
+
+class ResumeReview(BaseModel):
+    score: int = Field(description="0-100: how likely this resume gets a reply for fresher and intern roles in India")
+    verdict: str = Field(description="One sentence summary of the resume's biggest strength and biggest gap")
+    strengths: list[str] = Field(description="Up to 3 specific things that work, each under 15 words")
+    fixes: list[ResumeFix] = Field(description="3 to 6 fixes, most impactful first")
+
+
+def review_resume(resume_text: str, roles: list[str] | None = None) -> dict:
+    """Score a student's resume and list concrete fixes. Uses the model when it is
+    configured and falls back to rule-based checks, so every student gets a review."""
+    text = (resume_text or "").strip()
+    if not text:
+        return {}
+    if get_settings().ai_enabled:
+        try:
+            r = _parse(
+                ResumeReview,
+                "You review resumes of Indian college students and freshers applying to internships and entry-level "
+                "jobs. Be specific and honest: quote their own lines, never invent experience, never give generic advice "
+                "like 'tailor your resume'. Score strictly: 50 is an average student resume, 80+ is rare.",
+                f"Roles they want: {', '.join(roles or []) or 'not stated'}\n\nResume:\n{text[:20000]}",
+                writer=True,
+            )
+            return {"score": max(0, min(100, r.score)), "verdict": r.verdict, "strengths": r.strengths[:3],
+                    "fixes": [f.model_dump() for f in r.fixes[:6]], "source": "ai"}
+        except Exception:  # noqa: BLE001 - fall back to the rule-based review
+            log.exception("resume review failed; using rule-based review")
+    return rule_review(text)
+
+
+_ACTION_VERBS = ("built", "led", "designed", "created", "launched", "improved", "reduced", "increased", "analysed",
+                 "analyzed", "developed", "automated", "managed", "organised", "organized", "wrote", "shipped", "won")
+
+
+def rule_review(text: str) -> dict:
+    """Checks that hold for almost every fresher resume, scored out of 100."""
+    low = text.lower()
+    words = len(text.split())
+    checks: list[tuple[bool, int, str, str, str]] = [
+        # (passed, points, strength if passed, issue if failed, how to fix)
+        (bool(re.search(r"[\w.+-]+@[\w-]+\.[\w.]+", text)), 10, "Email is easy to find",
+         "No email address found", "Put your email at the top, next to your name and phone number."),
+        (bool(re.search(r"(\+91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}", text)), 5, "Phone number is listed",
+         "No phone number found", "Add a 10-digit mobile number so recruiters can call you for a quick screen."),
+        (any(k in low for k in ("linkedin.com", "github.com", "behance", "portfolio", "kaggle", "medium.com")), 10,
+         "Links to your work are included", "No LinkedIn, GitHub or portfolio link",
+         "Add one link where someone can see your work: GitHub for tech, a portfolio for design, LinkedIn otherwise."),
+        (len(re.findall(r"\d+(\.\d+)?\s?(%|x\b|k\b|lakh|users|students|hours|minutes|days|₹|rs)", low)) >= 2, 20,
+         "Results are shown with numbers", "Few results backed by numbers",
+         "Rewrite your top 3 bullets to end in a number: how many users, how much faster, what percentage changed."),
+        (sum(low.count(v) for v in _ACTION_VERBS) >= 4, 15, "Bullets start with what you did",
+         "Bullets describe duties, not what you did", "Start each bullet with a verb like built, led or reduced, then the result."),
+        ("project" in low, 15, "Has a projects section", "No projects section",
+         "Add 2 projects with what you built, the tools you used and one result. For freshers this matters most."),
+        (any(k in low for k in ("skills", "tools", "technologies")), 10, "Skills are listed",
+         "No skills section", "Add a short skills line with the tools named in the jobs you want."),
+        (200 <= words <= 750, 15, "Length fits one page", "Too short" if words < 200 else "Too long for a fresher",
+         "Aim for one page: 300 to 600 words." if words < 200 else "Cut it to one page: keep your best 2 projects and drop school-level details."),
+    ]
+    score = sum(pts for ok, pts, *_ in checks if ok)
+    strengths = [s for ok, _, s, _, _ in checks if ok][:3]
+    fixes = [{"issue": issue, "how": how} for ok, pts, _, issue, how in sorted(checks, key=lambda c: -c[1]) if not ok][:6]
+    verdict = ("Solid basics. The fixes below are what still stands between you and more replies." if score >= 70
+               else "A few changes below will make recruiters far more likely to reply.")
+    return {"score": score, "verdict": verdict, "strengths": strengths, "fixes": fixes, "source": "rules"}
+
+
 # ---------------------------------------------------------------- writing
 
 class Email(BaseModel):

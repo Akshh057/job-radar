@@ -22,7 +22,7 @@
   {% if rows %}
   <ul class="feed">
     {% for m, j in rows %}
-      {% call job_row(j, m.reasons if m else []) %}
+      {% call job_row(j, m.reasons if m else [], m.score if m else None) %}
       <div class="row-actions">
         {% if show in ('open', 'saved') %}
         {% if j.direct_email %}

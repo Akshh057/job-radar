@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% from "_macros.html" import job_row %}
+{% block title %}{{ company }} fresher hiring: {{ jobs|length }} opening{{ 's' if jobs|length != 1 }} · {{ settings().app_name }}{% endblock %}
+{% block description %}{{ company }} posted {{ jobs|length }} fresher and intern opening{{ 's' if jobs|length != 1 }} in the last 60 days{% if cities %}, in {{ cities[:3]|join(', ') }}{% endif %}. Every fact below comes from the posts themselves.{% endblock %}
+{% block canonical %}<link rel="canonical" href="{{ settings().base_url }}/hiring/{{ slug }}">{% endblock %}
+{% block page_head %}
+  <h1 class="h-long">{{ company }} is hiring freshers</h1>
+  <p class="lede">{{ jobs|length }} opening{{ 's' if jobs|length != 1 }} in the last 60 days{% if week %}, {{ week }} of them this week{% endif %}. Updated {{ updated.strftime('%d %b %Y') }}.</p>
+  <div class="ph-actions"><a class="btn btn-primary" href="/login?ref=company:{{ slug }}">Get {{ company }} openings first</a><a class="btn" href="/hiring">All companies</a></div>
+{% endblock %}
+{% block main %}
+<div class="wrap">
+  <div class="stats">
+    <div class="stat"><b>{{ jobs|length }}</b><span>openings, last 60 days</span></div>
+    <div class="stat"><b>{{ interns }}</b><span>internships</span></div>
+    <div class="stat"><b>{{ hidden }}</b><span>posted only on LinkedIn or X</span></div>
+    {% if pay_range %}<div class="stat"><b>{{ pay_range[0]|inr }}{% if pay_range[1] != pay_range[0] %}+{% endif %}</b><span>lowest stated pay a month{% if pay_range[1] != pay_range[0] %}, up to {{ pay_range[1]|inr }}{% endif %}</span></div>{% endif %}
+  </div>
+  <div class="grid-2" style="margin-bottom:2.5rem">
+    <div class="card"><h2>What we know</h2>
+      <ul class="tip-list">
+        {% if cities %}<li>Locations named: {{ cities|join(', ') }}.</li>{% endif %}
+        {% if roles %}<li>Kinds of roles: {{ roles|join(', ') }}.</li>{% endif %}
+        <li>Newest post: {{ jobs[0].posted_at|age }} ago.</li>
+      </ul>
+    </div>
+    <div class="card"><h2>What we don’t know</h2>
+      <p class="muted" style="margin:0">Eligibility, test or drive dates and selection steps beyond what each post says. Open a post for its details, and apply soon: replies go to the earliest applicants.</p>
+    </div>
+  </div>
+  <h2 class="sec-title">Openings at {{ company }}</h2>
+  <ul class="feed">{% for j in jobs %}{{ job_row(j) }}{% endfor %}</ul>
+</div>
+{% endblock %}

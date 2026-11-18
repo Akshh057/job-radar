@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Your resume score · {{ settings().app_name }}{% endblock %}
+{% block main %}
+<div class="wrap resume-page">
+  <h1>Your resume score</h1>
+  <p class="lede">How likely your resume is to get a reply for internships and fresher roles, and what to change first.</p>
+
+  {% if review %}
+  <div class="rv-top card">
+    <div class="rv-score {{ 'good' if review.score >= 70 else ('ok' if review.score >= 50 else 'low') }}" role="img" aria-label="Score {{ review.score }} out of 100" style="--v: {{ review.score }}">
+      <b>{{ review.score }}</b><span>out of 100</span>
+    </div>
+    <div class="rv-sum">
+      <p class="rv-verdict">{{ review.verdict }}</p>
+      {% if review.strengths %}
+      <ul class="rv-strengths">{% for x in review.strengths %}<li>{{ x }}</li>{% endfor %}</ul>
+      {% endif %}
+      <p class="small muted">{% if review.source == 'ai' %}Read by AI against what recruiters for fresher roles look for.{% else %}Checked against the things recruiters for fresher roles look for first.{% endif %}
+        {% if p.resume_reviewed_at %}Scored {{ p.resume_reviewed_at.strftime('%d %b, %H:%M') }} UTC.{% endif %}</p>
+    </div>
+  </div>
+
+  {% if review.fixes %}
+  <h2 class="rv-h">Fix these first</h2>
+  <ol class="rv-fixes">
+    {% for f in review.fixes %}
+    <li class="card"><h3>{{ f.issue }}</h3><p>{{ f.how }}</p></li>
+    {% endfor %}
+  </ol>
+  {% endif %}
+  {% endif %}
+
+  <div class="rv-actions">
+    <a class="btn btn-primary" href="/app/onboarding">Upload an updated resume</a>
+    <form class="inline" method="post" action="/app/resume/review"><button class="btn" type="submit">Score it again</button></form>
+  </div>
+  <p class="small muted">Each application you send is also written for that one job, from your resume. Your resume file never leaves your account except as the attachment on emails you approve.</p>
+</div>
+{% endblock %}

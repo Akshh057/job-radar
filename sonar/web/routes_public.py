@@ -208,21 +208,75 @@ def stipend_calc(request: Request, s: Session = Depends(get_db), user=Depends(cu
 
 @router.get("/reports/fresher-hiring")
 def report(request: Request, s: Session = Depends(get_db), user=Depends(current_user)):
+    return _report(request, s, user, city="")
+
+
+@router.get("/reports/fresher-hiring/{city_slug}")
+def report_city(request: Request, city_slug: str, s: Session = Depends(get_db), user=Depends(current_user)):
+    city = CITY_SLUGS.get(city_slug) or _404()
+    return _report(request, s, user, city=city)
+
+
+def _report(request: Request, s: Session, user, city: str):
     base = and_(_recent(30), Job.market == "india")
+    if city:
+        base = and_(base, Job.cities.contains([city]))
     total = s.scalar(select(func.count()).select_from(Job).where(base)) or 0
     by_role = s.execute(select(Job.role_category, func.count()).where(base).group_by(Job.role_category)
                         .order_by(func.count().desc())).all()
-    city_rows = s.execute(select(func.unnest(Job.cities).label("c"), func.count()).where(base)
-                          .group_by("c").order_by(func.count().desc()).limit(10)).all()
+    city_rows = [] if city else s.execute(select(func.unnest(Job.cities).label("c"), func.count()).where(base)
+                                          .group_by("c").order_by(func.count().desc()).limit(10)).all()
     by_type = dict(s.execute(select(Job.job_type, func.count()).where(base).group_by(Job.job_type)).all())
     companies = s.execute(select(Job.company, func.count()).where(base, Job.company != "")
                           .group_by(Job.company).having(func.count() >= 2).order_by(func.count().desc()).limit(15)).all()
     with_pay = s.scalar(select(func.count()).select_from(Job).where(base, Job.stipend_min.isnot(None))) or 0
     with_email = s.scalar(select(func.count()).select_from(Job).where(base, Job.direct_email != "")) or 0
+    stipends = [v for (v,) in s.execute(select(Job.stipend_min).where(base, Job.job_type == "internship",
+                                                                       Job.stipend_min.isnot(None)))]
+    median_stipend = int(statistics.median(stipends)) if len(stipends) >= 3 else None
+    latest = s.scalars(select(Job).where(base).order_by(Job.posted_at.desc()).limit(6)).all() if city else []
+    # Cities with enough posts to be worth a page, for the links at the bottom.
+    city_links = [c for c, n in s.execute(select(func.unnest(Job.cities).label("c"), func.count())
+                                          .where(_recent(30), Job.market == "india").group_by("c")
+                                          .order_by(func.count().desc()).limit(24)).all() if n >= 1 and c != city]
     return render(request, "report.html", {
         "user": user, "total": total, "by_role": by_role, "by_city": city_rows, "by_type": by_type,
         "companies": companies, "with_pay": with_pay, "with_email": with_email, "roles": ROLE_LABELS,
+        "median_stipend": median_stipend, "city": city, "latest": latest, "city_links": city_links,
+        "canonical": f"/reports/fresher-hiring/{slugify(city)}" if city else "/reports/fresher-hiring",
         "generated": datetime.now(timezone.utc)})
+
+
+# ---------------------------------------------------------------- company hiring pages
+
+def _company_slug():
+    return func.trim(func.regexp_replace(func.lower(Job.company), "[^a-z0-9]+", "-", "g"), "-")
+
+
+@router.get("/hiring")
+def companies_hiring(request: Request, s: Session = Depends(get_db), user=Depends(current_user)):
+    rows = s.execute(select(Job.company, func.count(), func.max(Job.posted_at))
+                     .where(_recent(60), Job.company != "", Job.market == "india")
+                     .group_by(Job.company).order_by(func.count().desc(), func.max(Job.posted_at).desc()).limit(300)).all()
+    return render(request, "companies.html", {"user": user, "rows": rows})
+
+
+@router.get("/hiring/{company_slug}")
+def company_hiring(request: Request, company_slug: str, s: Session = Depends(get_db), user=Depends(current_user)):
+    jobs = s.scalars(select(Job).where(_recent(60), Job.company != "", _company_slug() == company_slug)
+                     .order_by(Job.posted_at.desc()).limit(60)).all()
+    if not jobs:
+        _404()
+    company = jobs[0].company
+    week = sum(1 for j in jobs if j.posted_at >= datetime.now(timezone.utc) - timedelta(days=7))
+    cities = sorted({c for j in jobs for c in (j.cities or [])})
+    roles = sorted({ROLE_LABELS.get(j.role_category, "") for j in jobs if j.role_category} - {""})
+    pays = [j.stipend_min for j in jobs if j.stipend_min]
+    return render(request, "company_hiring.html", {
+        "user": user, "company": company, "jobs": jobs, "week": week, "cities": cities, "roles": roles,
+        "pay_range": (min(pays), max(pays)) if pays else None, "slug": company_slug,
+        "interns": sum(1 for j in jobs if j.job_type == "internship"),
+        "hidden": sum(1 for j in jobs if j.is_hidden), "updated": datetime.now(timezone.utc)})
 
 
 @router.get("/for-companies")
@@ -260,6 +314,42 @@ AI_BOTS = ["GPTBot", "OAI-SearchBot", "ChatGPT-User", "PerplexityBot", "ClaudeBo
            "Google-Extended", "CCBot", "Applebot-Extended", "Meta-ExternalAgent"]
 
 
+# ---------------------------------------------------------------- installable app (PWA)
+
+@router.get("/manifest.webmanifest")
+def manifest():
+    st = get_settings()
+    return JSONResponse({
+        "name": st.app_name, "short_name": st.app_name,
+        "description": "Hidden jobs and internships for students in India, minutes after they're posted.",
+        "start_url": "/app?source=pwa", "scope": "/", "display": "standalone",
+        "background_color": "#f7f7fb", "theme_color": "#3633e8", "lang": "en-IN", "categories": ["business", "education"],
+        "icons": [
+            {"src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
+            {"src": "/static/icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
+            {"src": "/static/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
+        ],
+        "shortcuts": [
+            {"name": "Your matches", "url": "/app"},
+            {"name": "Applications", "url": "/app/applications"},
+            {"name": "Browse jobs", "url": "/jobs"},
+        ],
+    }, media_type="application/manifest+json")
+
+
+@router.get("/sw.js")
+def service_worker():
+    path = os.path.join(os.path.dirname(__file__), "static", "sw.js")
+    with open(path, encoding="utf-8") as f:
+        return Response(f.read(), media_type="text/javascript",
+                        headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"})
+
+
+@router.get("/offline")
+def offline(request: Request):
+    return render(request, "offline.html", {"user": None})
+
+
 @router.get("/robots.txt", response_class=PlainTextResponse)
 def robots():
     private = "Disallow: /app\nDisallow: /company\nDisallow: /auth\nDisallow: /screen\n"
@@ -279,6 +369,10 @@ def sitemap(s: Session = Depends(get_db)):
     urls += [f"/roles/{r}-jobs-in-{slugify(c)}" for r in TOP_ROLES for c in TOP_CITIES]
     urls += [f"/internships/{slugify(c)}" for c in sorted(INDIAN_CITIES)]
     urls += [f"/fresher-jobs/{slugify(c)}" for c in sorted(INDIAN_CITIES)]
+    urls += ["/hiring", "/changelog"] + [f"/reports/fresher-hiring/{slugify(c)}" for c in sorted(INDIAN_CITIES)]
+    urls += [f"/hiring/{slugify(c)}" for (c,) in s.execute(
+        select(Job.company).where(_recent(60), Job.company != "").group_by(Job.company)
+        .having(func.count() >= 1).order_by(func.count().desc()).limit(2000))]
     for jid, title, company in s.execute(select(Job.id, Job.title, Job.company).where(_recent(30))
                                          .order_by(Job.posted_at.desc()).limit(5000)):
         urls.append(f"/jobs/{jid}/{slugify(title + ' ' + company)}")

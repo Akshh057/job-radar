@@ -25,7 +25,7 @@
     <div class="card"><h2>Off-campus drives</h2>
       <p class="links">{% for co, n in drives %}<a href="/off-campus-drives#{{ co|slug }}">{{ co }}</a>{% endfor %}<a href="/off-campus-drives">All drives</a></p></div>
     <div class="card"><h2>Explore</h2>
-      <p class="links"><a href="/hidden-jobs">Hidden jobs</a><a href="/fresher-jobs">All fresher jobs</a><a href="/reports/fresher-hiring">Hiring report</a><a href="/tools/stipend-calculator">Stipend calculator</a><a href="/cold-emails">Cold emails that worked</a>{% for p in posts %}<a href="/blog/{{ p.slug }}">{{ p.title }}</a>{% endfor %}</p></div>
+      <p class="links"><a href="/hidden-jobs">Hidden jobs</a><a href="/fresher-jobs">All fresher jobs</a><a href="/hiring">Companies hiring</a><a href="/reports/fresher-hiring">Hiring report</a>{% for c in cities %}<a href="/reports/fresher-hiring/{{ c|slug }}">{{ c }} hiring report</a>{% endfor %}<a href="/tools/stipend-calculator">Stipend calculator</a><a href="/cold-emails">Cold emails that worked</a>{% for p in posts %}<a href="/blog/{{ p.slug }}">{{ p.title }}</a>{% endfor %}</p></div>
   </div>
 </div>
 {% endblock %}

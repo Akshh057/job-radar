@@ -1,3 +1,8 @@
+/* Installable app: register the service worker (pages stay network-first). */
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
+}
+
 /* Shared page motion: each page's parts arrive in order (heading, text, then content).
    Content is visible without script; this only adds the entrance. */
 (() => {

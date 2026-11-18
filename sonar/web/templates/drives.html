@@ -17,7 +17,7 @@
   <div class="table-wrap"><table class="table">
     <thead><tr><th>Company</th><th>Roles</th><th>Where</th><th>Batch</th><th>Latest</th><th>Openings</th></tr></thead>
     <tbody>{% for r in rows %}<tr id="{{ r.company|slug }}">
-      <td><a href="/jobs/{{ r.job_id }}">{{ r.company }}</a></td>
+      <td><a href="/hiring/{{ r.company|slug }}">{{ r.company }}</a></td>
       <td>{{ r.roles|join('; ') }}{% if r.more %} +{{ r.more }} more{% endif %}</td>
       <td>{{ r.where }}</td><td>{{ r.batch or 'not stated' }}</td>
       <td>{{ r.latest|age }} ago</td><td>{{ r.count }}</td></tr>{% endfor %}</tbody>

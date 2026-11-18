@@ -82,6 +82,9 @@ class Profile(Base):
     # ask: every send needs a tap. auto: apply to matches >= auto_apply_min_score.
     apply_mode: Mapped[str] = mapped_column(String(10), default="ask")
     auto_apply_min_score: Mapped[int] = mapped_column(Integer, default=80)
+    # Resume score and fixes: {"score", "verdict", "strengths": [...], "fixes": [{"issue", "how"}], "source"}.
+    resume_review: Mapped[dict] = mapped_column(JSONB, default=dict)
+    resume_reviewed_at: Mapped[Optional[datetime]] = mapped_column(TS)
     updated_at: Mapped[datetime] = mapped_column(TS, default=utcnow, onupdate=utcnow)
 
     user: Mapped[User] = relationship(back_populates="profile")

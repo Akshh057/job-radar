@@ -10,6 +10,7 @@
       <a href="/app"{% if request.url.path == '/app' %} aria-current="page"{% endif %}>Matches{% if nav_counts and (nav_counts.get('new',0) + nav_counts.get('notified',0)) %} <span class="h-count">{{ nav_counts.get('new',0) + nav_counts.get('notified',0) }}</span>{% endif %}</a>
       <a href="/app/applications"{% if request.url.path.startswith('/app/applications') %} aria-current="page"{% endif %}>Applications</a>
       <a href="/app/referrals"{% if request.url.path.startswith('/app/referrals') %} aria-current="page"{% endif %}>Referrals</a>
+      <a href="/app/resume"{% if request.url.path.startswith('/app/resume') %} aria-current="page"{% endif %}>Resume</a>
       <a href="/app/settings"{% if request.url.path.startswith('/app/settings') %} aria-current="page"{% endif %}>Settings</a>
       <a class="h-btn" href="/jobs">Browse jobs</a>
     {% else %}

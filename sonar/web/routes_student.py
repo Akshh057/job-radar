@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
@@ -112,6 +113,7 @@ async def onboarding_save(
             flash(request, "Couldn't read text from that PDF. Export it from Word/Google Docs (not a scan) and try again.")
             return RedirectResponse("/app/onboarding", 303)
         p.resume_path, p.resume_text = path, text
+        p.resume_review, p.resume_reviewed_at = {}, None
         new_resume = True
     elif not p.resume_text:
         flash(request, "Upload your resume (PDF) to continue.")
@@ -274,6 +276,83 @@ def settings_page(request: Request, user: User = Depends(require_user), s: Sessi
         s, user, chats=chats, tg_url=tg_url, gmail_ok=gmail.gmail_connected(s, user.id),
         p=_profile(s, user), plan=plans.effective_plan(user), plan_text=plans.describe(user),
         sent_today=actions.sent_today(s, user.id), daily_limit=plans.daily_limit(user)))
+
+
+# ---------------------------------------------------------------- resume score
+
+@router.get("/resume")
+def resume_page(request: Request, user: User = Depends(require_user), s: Session = Depends(get_db)):
+    p = _profile(s, user)
+    if not p.resume_text:
+        return RedirectResponse("/app/onboarding", 303)
+    if not p.resume_review:
+        _review(p)
+    return render(request, "app_resume.html", _ctx(s, user, p=p, review=p.resume_review))
+
+
+@router.post("/resume/review")
+def resume_rereview(request: Request, user: User = Depends(require_user), s: Session = Depends(get_db)):
+    p = _profile(s, user)
+    if p.resume_text:
+        _review(p)
+        flash(request, "Scored again.")
+    return RedirectResponse("/app/resume", 303)
+
+
+def _review(p: Profile) -> None:
+    p.resume_review = ai.review_resume(p.resume_text, p.roles)
+    p.resume_reviewed_at = datetime.now(timezone.utc)
+
+
+# ---------------------------------------------------------------- your data
+
+@router.get("/settings/export")
+def export_data(user: User = Depends(require_user), s: Session = Depends(get_db)):
+    """Everything we hold about the student, as one JSON file."""
+    p = s.get(Profile, user.id)
+
+    def iso(d):
+        return d.isoformat() if d else None
+
+    def job(j: Job) -> dict:
+        return {"id": j.id, "title": j.title, "company": j.company, "location": j.location, "post_url": j.post_url}
+
+    data = {
+        "exported_at": iso(datetime.now(timezone.utc)),
+        "account": {"name": user.name, "email": user.email, "plan": user.plan, "created_at": iso(user.created_at)},
+        "profile": None if not p else {
+            "college": p.college, "degree": p.degree, "grad_year": p.grad_year, "roles": p.roles, "cities": p.cities,
+            "job_types": p.job_types, "remote_ok": p.remote_ok, "min_stipend": p.min_stipend, "skills": p.skills,
+            "apply_mode": p.apply_mode, "visible_to_companies": p.visible_to_companies,
+            "resume_text": p.resume_text, "resume_summary": p.resume_summary, "resume_review": p.resume_review},
+        "matches": [{"job": job(j), "score": m.score, "reasons": m.reasons, "status": m.status}
+                    for m, j in s.execute(select(Match, Job).join(Job, Job.id == Match.job_id)
+                                          .where(Match.user_id == user.id))],
+        "applications": [{"job": job(a.job), "status": a.status, "to": a.to_email, "subject": a.subject, "body": a.body,
+                          "sent_at": iso(a.sent_at), "followups_sent": a.followups_sent}
+                         for a in s.scalars(select(Application).where(Application.user_id == user.id))],
+        "referral_requests": [{"job": job(r.job), "referrer": r.referrer.name, "status": r.status, "message": r.message}
+                              for r in s.scalars(select(ReferralRequest).where(ReferralRequest.user_id == user.id))],
+        "saved_jobs": [job(j) for j in s.scalars(select(Job).join(SavedJob, SavedJob.job_id == Job.id)
+                                                 .where(SavedJob.user_id == user.id))],
+        "chats": [{"channel": c.channel, "connected_at": iso(c.created_at)}
+                  for c in s.scalars(select(ChannelLink).where(ChannelLink.user_id == user.id))],
+    }
+    return JSONResponse(data, headers={"Content-Disposition": 'attachment; filename="hiringsonar-my-data.json"'})
+
+
+@router.post("/settings/clear-history")
+def clear_history(request: Request, user: User = Depends(require_user), s: Session = Depends(get_db)):
+    """Removes past applications. Keeps anything still sending and today's sends (they count
+    toward the daily limit). The jobs stay out of your open matches, so nothing is sent twice."""
+    from sonar.services.actions import now
+
+    today = now().replace(hour=0, minute=0, second=0, microsecond=0)
+    res = s.execute(delete(Application).where(
+        Application.user_id == user.id, Application.status.notin_(["queued", "sending"]),
+        (Application.sent_at.is_(None)) | (Application.sent_at < today)))
+    flash(request, f"Cleared {res.rowcount} past application{'s' if res.rowcount != 1 else ''} from your history.")
+    return RedirectResponse("/app/settings", 303)
 
 
 @router.post("/settings/trial")
