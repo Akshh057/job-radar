@@ -112,7 +112,9 @@ def test_student_onboarding_upload_and_matching(client):
     assert "Product Analyst Intern" in page.text and "Apply for me" in page.text
     with session_scope() as s:
         p = s.scalars(select(Profile)).one()
-        assert "Christ University" in p.resume_text and p.resume_path.endswith(".pdf")
+        assert "Christ University" in p.resume_text and p.resume_path == f"db:{p.user_id}"
+        from sonar import resumes
+        assert resumes.read(s, p.resume_path).startswith(b"%PDF")
 
 
 def test_rejects_non_pdf(client):

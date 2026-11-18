@@ -17,7 +17,7 @@ services:
 
   migrate:
     build: .
-    command: ["migrate"]
+    command: ["python", "-m", "sonar", "migrate"]
     env_file: .env
     environment: &db
       DATABASE_URL: postgresql+psycopg://sonar:${POSTGRES_PASSWORD:-sonar}@db/hiringsonar
@@ -26,10 +26,10 @@ services:
 
   api:
     build: .
-    command: ["api", "--port", "8000"]
+    command: ["python", "-m", "sonar", "api", "--port", "8000"]
     env_file: .env
     environment: *db
-    ports: ["8000:8000"]
+    ports: ["127.0.0.1:8000:8000"]   # only Caddy (or you, locally) reaches the API directly
     volumes: [uploads:/app/data/uploads]
     depends_on:
       migrate: { condition: service_completed_successfully }
@@ -37,7 +37,7 @@ services:
 
   worker:
     build: .
-    command: ["worker"]
+    command: ["python", "-m", "sonar", "worker"]
     env_file: .env
     environment: *db
     volumes: [uploads:/app/data/uploads]
@@ -47,13 +47,27 @@ services:
 
   scheduler:
     build: .
-    command: ["scheduler"]
+    command: ["python", "-m", "sonar", "scheduler"]
     env_file: .env
     environment: *db
     depends_on:
       migrate: { condition: service_completed_successfully }
     restart: unless-stopped
 
+  # HTTPS for a single server: docker compose --profile https up -d   (needs DOMAIN in .env)
+  caddy:
+    image: caddy:2
+    profiles: ["https"]
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on: [api]
+    restart: unless-stopped
+
 volumes:
   pgdata:
   uploads:
+  caddy_data:

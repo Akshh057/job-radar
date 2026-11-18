@@ -19,6 +19,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
@@ -75,7 +76,7 @@ class Profile(Base):
     remote_ok: Mapped[bool] = mapped_column(Boolean, default=True)
     min_stipend: Mapped[int] = mapped_column(Integer, default=0)                 # INR / month
     skills: Mapped[list[str]] = mapped_column(ARRAY(String), default=list)
-    resume_path: Mapped[str] = mapped_column(String(500), default="")
+    resume_path: Mapped[str] = mapped_column(String(500), default="")  # "db:<user_id>", or a legacy disk path
     resume_text: Mapped[str] = mapped_column(Text, default="")
     resume_summary: Mapped[str] = mapped_column(Text, default="")
     visible_to_companies: Mapped[bool] = mapped_column(Boolean, default=True)
@@ -88,6 +89,17 @@ class Profile(Base):
     updated_at: Mapped[datetime] = mapped_column(TS, default=utcnow, onupdate=utcnow)
 
     user: Mapped[User] = relationship(back_populates="profile")
+
+
+class ResumeFile(Base):
+    """The student's resume PDF. Kept in Postgres so every process (web, workers) on any
+    host can attach it, and nothing is lost when a container's disk is replaced."""
+
+    __tablename__ = "resume_files"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    data: Mapped[bytes] = mapped_column(LargeBinary)
+    uploaded_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
 
 
 class ChannelLink(Base):

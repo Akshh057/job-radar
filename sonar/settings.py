@@ -6,6 +6,7 @@ missing the feature switches off and the rest of the system keeps working.
 
 from functools import lru_cache
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -83,6 +84,30 @@ class Settings(BaseSettings):
     @property
     def google_enabled(self) -> bool:
         return bool(self.google_client_id and self.google_client_secret)
+
+    @field_validator("database_url")
+    @classmethod
+    def _psycopg_driver(cls, v: str) -> str:
+        # Hosts hand out postgres:// or postgresql:// URLs; SQLAlchemy needs the psycopg (v3) driver named.
+        for prefix in ("postgres://", "postgresql://"):
+            if v.startswith(prefix):
+                return "postgresql+psycopg://" + v[len(prefix):]
+        return v
+
+    def launch_problems(self) -> list[str]:
+        """Settings that make a production deploy broken or unsafe. Empty list = good to go."""
+        problems = []
+        if self.secret_key in ("", "dev-secret-change-me", "change-me-to-64-random-chars") or len(self.secret_key) < 32:
+            problems.append("SECRET_KEY: set 32+ random characters")
+        if not self.encryption_key:
+            problems.append("ENCRYPTION_KEY: generate a Fernet key")
+        if not self.base_url.startswith("https://") or "localhost" in self.base_url:
+            problems.append("BASE_URL: your public https:// address")
+        if not self.google_enabled:
+            problems.append("GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET: needed for sign-in (dev sign-in is off in prod)")
+        if self.support_email.endswith("@example.com"):
+            problems.append("SUPPORT_EMAIL: a real inbox, shown on legal and help pages")
+        return problems
 
 
 @lru_cache

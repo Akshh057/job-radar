@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import io
 import os
-import uuid
+from datetime import datetime, timezone
+from typing import Optional
 
 from pypdf import PdfReader
 
 from sonar import ai
 from sonar.ai import ROLE_CATEGORIES
-from sonar.models import Profile, User
+from sonar.models import Profile, ResumeFile, User
 from sonar.settings import get_settings
 
 MAX_BYTES = 5 * 1024 * 1024
@@ -21,17 +22,32 @@ def pdf_text(data: bytes) -> str:
     return "\n".join((page.extract_text() or "") for page in reader.pages[:6]).strip()
 
 
-def store(user_id: int, data: bytes) -> str:
+def store(s, user_id: int, data: bytes) -> str:
+    """Validate and save the PDF. Returns the reference kept in Profile.resume_path."""
     if len(data) > MAX_BYTES:
         raise ValueError("Resume must be under 5 MB")
     if not data.startswith(b"%PDF"):
         raise ValueError("Upload a PDF")
-    folder = os.path.join(get_settings().upload_dir, "resumes", str(user_id))
-    os.makedirs(folder, exist_ok=True)
-    path = os.path.join(folder, f"{uuid.uuid4().hex}.pdf")
-    with open(path, "wb") as f:
-        f.write(data)
-    return path
+    row = s.get(ResumeFile, user_id)
+    if row:
+        row.data, row.uploaded_at = data, datetime.now(timezone.utc)
+    else:
+        s.add(ResumeFile(user_id=user_id, data=data))
+    s.flush()
+    return f"db:{user_id}"
+
+
+def read(s, ref: str) -> Optional[bytes]:
+    """The PDF behind a Profile.resume_path reference, or None."""
+    if not ref:
+        return None
+    if ref.startswith("db:"):
+        row = s.get(ResumeFile, int(ref[3:]))
+        return bytes(row.data) if row else None
+    if os.path.exists(ref):  # resumes uploaded before they moved into the database
+        with open(ref, "rb") as f:
+            return f.read()
+    return None
 
 
 def apply_parsed(s, user_id: int) -> None:

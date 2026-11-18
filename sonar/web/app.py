@@ -26,6 +26,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 def create_app() -> FastAPI:
     s = get_settings()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    if s.is_prod and (problems := s.launch_problems()):
+        raise RuntimeError("Production settings are incomplete:\n  - " + "\n  - ".join(problems))
     app = FastAPI(title=s.app_name, docs_url=None if s.is_prod else "/docs", redoc_url=None)
 
     @app.middleware("http")

@@ -104,7 +104,7 @@ async def onboarding_save(
     if resume is not None and resume.filename:
         data = await resume.read()
         try:
-            path = store(user.id, data)
+            path = store(s, user.id, data)
             text = pdf_text(data)
         except ValueError as e:
             flash(request, str(e))

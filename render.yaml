@@ -1,0 +1,67 @@
+# Render Blueprint: Dashboard > New > Blueprint > pick this repo.
+# Creates Postgres, the web app, a worker and the scheduler, all from the Dockerfile.
+# After the first deploy, fill the "sync: false" values in each service's Environment tab
+# (or in the shared group below) and redeploy. `python -m sonar check` lists what is missing.
+databases:
+  - name: hiringsonar-db
+    databaseName: hiringsonar
+    plan: basic-256mb
+
+envVarGroups:
+  - name: hiringsonar
+    envVars:
+      - key: ENV
+        value: prod
+      - key: SECRET_KEY
+        generateValue: true
+      - key: ENCRYPTION_KEY      # python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+        sync: false
+      - key: BASE_URL            # https://your-domain
+        sync: false
+      - key: SUPPORT_EMAIL
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_BOT_USERNAME
+        sync: false
+      - key: TELEGRAM_WEBHOOK_SECRET
+        generateValue: true
+
+services:
+  - type: web
+    name: hiringsonar-web
+    runtime: docker
+    plan: starter
+    dockerCommand: python -m sonar api
+    preDeployCommand: python -m sonar migrate
+    healthCheckPath: /healthz
+    envVars:
+      - fromGroup: hiringsonar
+      - key: DATABASE_URL
+        fromDatabase: { name: hiringsonar-db, property: connectionString }
+
+  - type: worker
+    name: hiringsonar-worker
+    runtime: docker
+    plan: starter
+    dockerCommand: python -m sonar worker
+    envVars:
+      - fromGroup: hiringsonar
+      - key: DATABASE_URL
+        fromDatabase: { name: hiringsonar-db, property: connectionString }
+
+  - type: worker
+    name: hiringsonar-scheduler
+    runtime: docker
+    plan: starter
+    dockerCommand: python -m sonar scheduler
+    envVars:
+      - fromGroup: hiringsonar
+      - key: DATABASE_URL
+        fromDatabase: { name: hiringsonar-db, property: connectionString }

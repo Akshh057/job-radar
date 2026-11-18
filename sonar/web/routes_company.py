@@ -8,11 +8,10 @@ from __future__ import annotations
 
 import csv
 import io
-import os
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
-from fastapi.responses import FileResponse, RedirectResponse, Response
+from fastapi.responses import RedirectResponse, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -293,7 +292,11 @@ def resume(invite_id: int, user: User = Depends(require_company), s: Session = D
     c = _company(s, user)
     if not inv or not c or inv.opening.company_id != c.id or inv.status != "booked":
         raise HTTPException(404)
+    from sonar import resumes
+
     p = s.get(Profile, inv.user_id)
-    if not p or not p.resume_path or not os.path.exists(p.resume_path):
+    data = resumes.read(s, p.resume_path) if p else None
+    if not data:
         raise HTTPException(404)
-    return FileResponse(p.resume_path, media_type="application/pdf", filename=f"{inv.user.name or 'resume'}.pdf")
+    name = (inv.user.name or "resume").replace('"', "")
+    return Response(data, media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="{name}.pdf"'})

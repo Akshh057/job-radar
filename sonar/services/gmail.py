@@ -127,7 +127,7 @@ class Sent:
 def build_mime(
     sender: str, to: str, subject: str, body: str,
     attachment_path: str = "", attachment_name: str = "",
-    in_reply_to: str = "",
+    in_reply_to: str = "", attachment_data: bytes | None = None,
 ) -> bytes:
     msg = EmailMessage()
     msg["From"] = sender
@@ -137,12 +137,15 @@ def build_mime(
         msg["In-Reply-To"] = in_reply_to
         msg["References"] = in_reply_to
     msg.set_content(body)
-    if attachment_path and os.path.exists(attachment_path):
-        ctype = mimetypes.guess_type(attachment_path)[0] or "application/pdf"
-        maintype, subtype = ctype.split("/", 1)
+    data = attachment_data
+    if data is None and attachment_path and os.path.exists(attachment_path):
         with open(attachment_path, "rb") as f:
-            msg.add_attachment(f.read(), maintype=maintype, subtype=subtype,
-                               filename=attachment_name or os.path.basename(attachment_path))
+            data = f.read()
+    if data:
+        ctype = mimetypes.guess_type(attachment_name or attachment_path)[0] or "application/pdf"
+        maintype, subtype = ctype.split("/", 1)
+        msg.add_attachment(data, maintype=maintype, subtype=subtype,
+                           filename=attachment_name or os.path.basename(attachment_path) or "Resume.pdf")
     return msg.as_bytes()
 
 
@@ -151,9 +154,12 @@ def send(
     attachment_path: str = "", attachment_name: str = "",
     thread_id: str = "", in_reply_to: str = "",
 ) -> Sent:
+    from sonar import resumes
+
     token, sender = _access_token(s, user_id)
+    data = resumes.read(s, attachment_path) if attachment_path else None
     raw = base64.urlsafe_b64encode(
-        build_mime(sender, to, subject, body, attachment_path, attachment_name, in_reply_to)
+        build_mime(sender, to, subject, body, "", attachment_name or "Resume.pdf", in_reply_to, attachment_data=data)
     ).decode()
     payload = {"raw": raw}
     if thread_id:

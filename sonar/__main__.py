@@ -79,6 +79,7 @@ def main() -> None:
     sub.add_parser("scrape")
     sub.add_parser("seed-demo")
     sub.add_parser("telegram-webhook")
+    sub.add_parser("check", help="list settings a production deploy still needs")
     args = parser.parse_args()
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -88,6 +89,23 @@ def main() -> None:
 
         uvicorn.run("sonar.web.app:app", host=args.host, port=args.port, reload=args.reload,
                     proxy_headers=True, forwarded_allow_ips="*")
+    elif args.cmd == "check":
+        from sonar.settings import get_settings
+
+        st = get_settings()
+        problems = st.launch_problems()
+        optional = [name for name, ok in (("GEMINI_API_KEY (AI emails, resume review)", st.ai_enabled),
+                                          ("TELEGRAM_BOT_TOKEN (chat alerts)", bool(st.telegram_bot_token)),
+                                          ("WHATSAPP_TOKEN (WhatsApp alerts)", bool(st.whatsapp_token)),
+                                          ("X_BEARER_TOKEN (X as a source)", bool(st.x_bearer_token))) if not ok]
+        print("Required for launch:" if problems else "Required for launch: all set.")
+        for p in problems:
+            print(f"  - {p}")
+        if optional:
+            print("Optional, currently off:")
+            for o in optional:
+                print(f"  - {o}")
+        raise SystemExit(1 if problems else 0)
     elif args.cmd == "worker":
         from sonar.queue import work
 

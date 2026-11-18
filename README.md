@@ -39,6 +39,8 @@ Docker: `docker compose up -d --scale worker=3`.
 
 ### What needs your accounts before launch
 
+Step-by-step: [DEPLOY.md](DEPLOY.md). `python -m sonar check` lists what is still missing.
+
 | Feature | Needs | Notes |
 |---|---|---|
 | Clean extraction, AI emails, resume parsing, tailoring | `GEMINI_API_KEY` (free tier) | Models set by `AI_MODEL_FAST` / `AI_MODEL_WRITER`; `AI_RPM` keeps each process under the free rate limit |

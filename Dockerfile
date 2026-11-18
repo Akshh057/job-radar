@@ -14,6 +14,5 @@ RUN mkdir -p /app/data/uploads && useradd --create-home app && chown -R app /app
 USER app
 
 EXPOSE 8000
-# One image, several roles: api | worker | scheduler | migrate (see docker-compose.yml)
-ENTRYPOINT ["python", "-m", "sonar"]
-CMD ["api"]
+# One image, several roles: python -m sonar api | worker | scheduler | migrate | check
+CMD ["python", "-m", "sonar", "api"]

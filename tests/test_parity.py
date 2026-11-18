@@ -123,3 +123,33 @@ def test_changelog_page(client):
     r = client.get("/changelog")
     assert r.status_code == 200 and "Resume score" in r.text
     assert client.get("/changelog.md").headers["content-type"].startswith("text/markdown")
+
+
+def test_resume_lives_in_db_and_is_attached():
+    from sonar import resumes
+    from sonar.services import gmail
+    import email
+
+    uid = make_student(email="riya@example.com")
+    with session_scope() as s:
+        ref = resumes.store(s, uid, b"%PDF-1.4 fake resume")
+        assert ref == f"db:{uid}" and resumes.read(s, ref) == b"%PDF-1.4 fake resume"
+        data = resumes.read(s, ref)
+    raw = gmail.build_mime("me@example.com", "hr@example.com", "Hi", "Body", "", "Riya_Resume.pdf", attachment_data=data)
+    msg = email.message_from_bytes(raw)
+    parts = [p for p in msg.walk() if p.get_filename() == "Riya_Resume.pdf"]
+    assert parts and parts[0].get_payload(decode=True) == b"%PDF-1.4 fake resume"
+    with pytest.raises(ValueError):
+        with session_scope() as s:
+            resumes.store(s, uid, b"not a pdf")
+
+
+def test_launch_checks_and_database_url():
+    from sonar.settings import Settings
+
+    dev = Settings(_env_file=None)
+    assert any("SECRET_KEY" in p for p in dev.launch_problems())
+    assert Settings(_env_file=None, database_url="postgres://u:p@h/db").database_url == "postgresql+psycopg://u:p@h/db"
+    ready = Settings(_env_file=None, secret_key="x" * 48, encryption_key="k", base_url="https://hiringsonar.in",
+                     google_client_id="id", google_client_secret="secret", support_email="help@hiringsonar.in")
+    assert ready.launch_problems() == []
