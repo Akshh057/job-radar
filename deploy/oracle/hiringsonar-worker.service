@@ -1,0 +1,16 @@
+[Unit]
+Description=HiringSonar worker
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+User=opc
+WorkingDirectory=/opt/hiringsonar
+EnvironmentFile=/opt/hiringsonar/.env
+ExecStart=/opt/hiringsonar/.venv/bin/python -m sonar worker
+Restart=always
+RestartSec=5
+MemoryHigh=220M
+
+[Install]
+WantedBy=multi-user.target

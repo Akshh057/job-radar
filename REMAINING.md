@@ -12,11 +12,11 @@ These need your accounts, so only you can do them. Step-by-step instructions are
 |---|---|---|---|
 | 1 | ✅ **Gemini API key** (done 18 Nov; the code now uses `gemini-3.5-flash-lite` / `gemini-3.5-flash`, because 2.5 is closed to new keys) | Without it, job titles and companies come out garbled (for example "Indianairforce Afcat2026 Hiringfreshers", or the poster's name as the company). Production refuses to start without it. | aistudio.google.com/apikey |
 | 2 | ✅ **Google Cloud project**: OAuth client plus Gmail API (done 18 Nov, project `hiringsonar`, in Testing mode; add `https://<domain>/auth/google/callback` once the domain is bought) | No one can sign in, and Apply for me can't send. Dev sign-in is off in production. | console.cloud.google.com |
-| 3 | **Domain and HTTPS** (pick: hiringsonar.com was unregistered on 18 Nov) | Google sign-in needs a public `https://` address. | Any registrar |
-| 4 | **Support inbox** on that domain | It's shown on the legal, help and contact pages. Right now it reads `help@example.com`. | Google Workspace / Zoho |
+| 3 | ✅ **Domain and HTTPS** (done 18 Nov: hiringsonar.com via BigRock, DNS on Cloudflare, HTTPS by Caddy) | Google sign-in needs a public `https://` address. | Any registrar |
+| 4 | ✅ **Support inbox** (done 18 Nov: help@hiringsonar.com forwards to Gmail via Cloudflare Email Routing) | It's shown on the legal, help and contact pages. Right now it reads `help@example.com`. | Google Workspace / Zoho |
 | 5 | **`SECRET_KEY` and `ENCRYPTION_KEY`** | Sessions and stored Gmail tokens depend on them. | Commands in DEPLOY.md |
 | 6 | **Company name and city** (`LEGAL_ENTITY`, `LEGAL_CITY`) | The privacy policy and terms say "company name pending". | Your registered entity |
-| 7 | **Hosting**: one VPS with Docker, or Render | There's nowhere to run it yet. | DEPLOY.md, step 2 |
+| 7 | ✅ **Hosting** (done 18 Nov: Oracle Always Free micro VM, Postgres on the VM, systemd + Caddy; files in deploy/oracle, update with `sh deploy/oracle/update.sh`) | There's nowhere to run it yet. | DEPLOY.md, step 2 |
 
 ## 2. Never tested, because it needs the keys above
 

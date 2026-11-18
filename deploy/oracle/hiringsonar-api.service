@@ -1,0 +1,17 @@
+[Unit]
+Description=HiringSonar api
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+User=opc
+WorkingDirectory=/opt/hiringsonar
+EnvironmentFile=/opt/hiringsonar/.env
+ExecStartPre=/opt/hiringsonar/.venv/bin/python -m sonar migrate
+ExecStart=/opt/hiringsonar/.venv/bin/python -m sonar api --host 127.0.0.1 --port 8000
+Restart=always
+RestartSec=5
+MemoryHigh=180M
+
+[Install]
+WantedBy=multi-user.target
