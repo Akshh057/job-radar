@@ -1,0 +1,94 @@
+# HiringSonar: what's left, and what I'd do next
+
+Status on 18 November 2026, `main` at `1e823a6`. The code is built and tested: 59 tests pass, and a live scrape went end to end (121 LinkedIn posts → 62 jobs → matches). It is **not yet ready for paying students**: the parts that need your accounts have never run.
+
+---
+
+## 1. Blockers before any real student signs in
+
+These need your accounts, so only you can do them. Step-by-step instructions are in [DEPLOY.md](DEPLOY.md). Run `python -m sonar check` to see what's still missing.
+
+| # | What | Why it blocks | Where |
+|---|---|---|---|
+| 1 | **Gemini API key** | Without it, job titles and companies come out garbled (for example "Indianairforce Afcat2026 Hiringfreshers", or the poster's name as the company). Production refuses to start without it. | aistudio.google.com/apikey |
+| 2 | **Google Cloud project**: OAuth client plus Gmail API | No one can sign in, and Apply for me can't send. Dev sign-in is off in production. | console.cloud.google.com |
+| 3 | **Domain and HTTPS** | Google sign-in needs a public `https://` address. | Any registrar |
+| 4 | **Support inbox** on that domain | It's shown on the legal, help and contact pages. Right now it reads `help@example.com`. | Google Workspace / Zoho |
+| 5 | **`SECRET_KEY` and `ENCRYPTION_KEY`** | Sessions and stored Gmail tokens depend on them. | Commands in DEPLOY.md |
+| 6 | **Company name and city** (`LEGAL_ENTITY`, `LEGAL_CITY`) | The privacy policy and terms say "company name pending". | Your registered entity |
+| 7 | **Hosting**: one VPS with Docker, or Render | There's nowhere to run it yet. | DEPLOY.md, step 2 |
+
+## 2. Never tested, because it needs the keys above
+
+Test each one on a staging address before inviting students.
+
+- [ ] Google sign-in, then connecting Gmail, then **sending one real application from your own Gmail** with the resume attached.
+- [ ] A follow-up email five days later, and the follow-up stopping once someone replies (needs the `gmail.metadata` scope).
+- [ ] Referral ask sent from Gmail.
+- [ ] Gemini extraction on a day of real posts: check titles, companies, cities and the scam filter by eye.
+- [ ] AI-written application emails and resume reviews: read 10 of each before trusting them.
+- [ ] Telegram bot: connect it, get a job alert, and tap Apply for me from chat.
+- [ ] Company flow with Gemini on: a role brief, an AI interview, the grading, and the rejection feedback a student receives.
+- [ ] **Docker image build.** It was never built, because Docker isn't installed on the dev Mac.
+- [ ] Installing the PWA on a real Android and a real iPhone.
+
+## 3. Google's review: decide this before submitting
+
+Until Google verifies the app, only **100 test users** can sign in, and they see an "unverified app" warning. That's fine for a closed beta.
+
+- `gmail.send` is a *sensitive* scope. It needs app verification: a privacy policy, a homepage and a demo video. This takes days to weeks.
+- `gmail.metadata` (spotting replies so follow-ups stop) is a *restricted* scope. It also needs a **paid yearly security assessment (CASA)**.
+
+**Suggestion:** launch with `gmail.send` only, as Hopin does, and let students mark replies in the tracker. Add reply detection back once revenue covers the assessment. This needs a small code change, so ask and I'll do it.
+
+## 4. Product gaps compared with Hopin
+
+| Gap | Hopin has | Effort | Suggestion |
+|---|---|---|---|
+| **Payments** (unlimited auto-apply) | Weekly, monthly and quarterly prepaid plans via Razorpay, no auto-renew | Medium | You said later. The plan and trial logic already exists, so only checkout and webhooks are missing. |
+| **Job supply** | About 24,000 live listings from job boards and career pages | Medium | **Biggest risk.** We get roughly 30–60 relevant posts a day. Add more company career pages to `data/boards.txt` (Greenhouse, Lever and Ashby already work), and consider more public sources. |
+| **WhatsApp** | WhatsApp is their main channel | Medium, mostly Meta paperwork | Code exists. It needs Meta business verification and an approved `job_alert` template. Start the paperwork now, because approval is slow. |
+| Native mobile app | iOS and Android | Large | The PWA covers most of it. Build a native app only if students ask. |
+| Q&A pages (~108) | `/answers/...`, programmatic pages with live counts | Small–medium | Good for Google traffic. Write 20 good ones rather than 100 thin ones. |
+| Comparison pages | vs Internshala, Naukri, LinkedIn Easy Apply; best job apps | Small each | Write them carefully: every claim about a competitor needs a source. |
+| Guides (~10) | How to get a job with no experience, how to get interview calls, and so on | Small each | The blog has 2 posts. Aim for 2 a week. |
+| Intern tracker with predicted dates | `/roles`, built from three years of hiring history | Large | Skip until we have a year of our own data. |
+| Job-search time calculator | `/calculator` | Small | Low value; skip. |
+| AI interview recordings | Video or audio recordings on the company side | Large | Text interviews are enough for a first company customer. |
+| Real proof | 64,000+ students, testimonials, logos of companies where users got interviews | n/a | Collect real ones from beta users. Never invent them. |
+
+## 5. Engineering work before scaling
+
+- **Error alerts.** Errors only reach the logs now. Add Sentry (free tier) so you hear about failures before students do.
+- **Backups.** Render's database includes them. On a single server, set up a daily `pg_dump` to off-site storage.
+- **Uptime check.** Point a free monitor (UptimeRobot, Better Stack) at `/healthz`.
+- **Worker count.** A LinkedIn scrape takes several minutes and holds a worker the whole time. Run at least 2 workers (the deploy setup already does), or give scraping its own worker with `--kinds`.
+- **Gemini free-tier limits.** `AI_RPM=10` per process. At around 200 posts a day plus resumes and emails, that's fine. With thousands of students, move to the paid tier.
+- **Duplicate jobs.** The same opening reposted by different people shows up twice (TCS appeared twice in the live run). Merge jobs with the same company and title posted within 48 hours.
+- **Scraper fragility.** LinkedIn posts are found through Google News search. If Google changes or rate-limits it, supply drops to zero. Watch the daily job count and alert when it falls.
+- **Admin view.** There's no screen for you to see signups, applications sent, failures or company leads. Build a small `/admin` before the first 100 users.
+- **Analytics.** Signup sources are recorded (`?ref=`), but no dashboard shows them. Add privacy-friendly analytics (Plausible, Umami) to the public pages.
+- **Rate limiting** on sign-in, the cold-email submission form and the company contact form, to stop abuse.
+- **Load test** the jobs list and matching with about 10,000 jobs and about 1,000 students before a public launch.
+
+## 6. Content and trust
+
+- Fill in the real company name, address and support email; then read the privacy policy and terms end to end. If you're collecting resumes at scale, get them reviewed by a lawyer once (India's DPDP Act).
+- Replace the demo jobs (marked "Fictional demo post for local development") with real data before launch: do not run `seed-demo` in production.
+- Write a short **About** story: who built it and why. Students trust a founder's face more than a logo.
+
+## 7. Suggested launch order
+
+1. **This week:** get the keys from section 1, deploy to staging, and work through section 2. Start the WhatsApp and Google verification paperwork, since both are slow.
+2. **Closed beta, up to 100 students** from 2–3 colleges you can reach directly. Watch every application sent for the first week.
+3. **Fix what the beta shows**, add Sentry, backups and an admin view, and add 50+ career pages to grow job supply.
+4. **Payments** once students are sending applications every day and hitting the free limit.
+5. **Public launch** after Google verification: SEO pages, guides, and real testimonials from the beta.
+
+## 8. Already done
+
+- New design across every page, with the market photos removed.
+- Student app: alerts, matches with a fit score, Apply for me / Apply with me from Gmail, referrals, follow-ups, a tracker, resume score with fixes, data export, clear history, account deletion, and an installable app.
+- Company side: role brief → AI role profile → candidate search → AI interview → optional work task → shortlist, booked interviews, and feedback for every rejected candidate.
+- Growth pages: fresher, internship, city and role pages, hidden jobs, off-campus drives, company hiring pages, city hiring reports, an open dataset, a stipend calculator, the cold-email wall, a blog, a changelog, `llms.txt` and agent docs, and Markdown versions of pages.
+- Production setup: resumes stored in Postgres, a startup safety check, `python -m sonar check`, HTTPS via Caddy, a Render blueprint and DEPLOY.md.
