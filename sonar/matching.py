@@ -174,17 +174,22 @@ class Explain:
     checked: int
 
 
-def explain(s: Session, p: Profile, days: float = BACKFILL_DAYS, near_limit: int = 12) -> Explain:
+def explain(s: Session, p: Profile, days: float = BACKFILL_DAYS, near_limit: int = 12,
+            exclude: set | None = None) -> Explain:
     """Why a student has few matches: what each filter removed, and the closest posts that didn't make it."""
     near, blocked, checked = [], {}, 0
     for job in _recent_jobs(s, days):
         if job.market and job.market != "india" and not job.remote:
             continue  # not for this board's students at all; not worth explaining
         checked += 1
+        if exclude and job.id in exclude:
+            continue
         fit = score(job, p)
         if fit.blocked:
             key = _BLOCK_GROUP.get(fit.blocked) or ("job_type" if fit.blocked.endswith(" only") else "experience")
             blocked[key] = blocked.get(key, 0) + 1
+        elif p.roles and job.role_category not in p.roles and job.role_category not in ("", "other"):
+            blocked["roles"] = blocked.get("roles", 0) + 1  # a sales post is never "close" for a software pick
         elif fit.score < MATCH_THRESHOLD and fit.score > 0:
             near.append((job, fit))
     near.sort(key=lambda jf: (-jf[1].score, -jf[0].posted_at.timestamp() if jf[0].posted_at else 0))

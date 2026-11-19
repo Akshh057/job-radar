@@ -64,15 +64,22 @@ def matches(request: Request, show: str = "open", user: User = Depends(require_u
                  .where(Match.user_id == user.id, Match.status.in_(statuses))
                  .order_by(Job.posted_at.desc()).limit(100))
         rows = s.execute(query).all()
-        if not rows and show == "open" and matching.match_user(s, user.id):
-            rows = s.execute(query).all()  # profiles saved before matching looked back far enough
+        # Re-match on the open list now and then (cheap, no model calls), so profiles saved before a
+        # matching change, or jobs whose labels were corrected, show up without a profile save.
+        last = request.session.get("matched_at", 0)
+        now = datetime.now(timezone.utc).timestamp()
+        if show == "open" and (not rows or now - last > 600):
+            request.session["matched_at"] = now
+            if matching.match_user(s, user.id):
+                rows = s.execute(query).all()
     invites = s.scalars(select(InterviewInvite).where(InterviewInvite.user_id == user.id,
                                                       InterviewInvite.status == "sent")).all()
     screenings = s.scalars(select(Screening).where(Screening.user_id == user.id,
                                                    Screening.stage.in_(["invited", "interviewing", "task_sent"]))).all()
     has_chat = s.scalar(select(func.count()).select_from(ChannelLink).where(ChannelLink.user_id == user.id))
     # Never a blank page: with no open matches, show the closest posts and what the filters removed.
-    why = matching.explain(s, p) if show == "open" and not rows else None
+    # Never a blank or near-blank page: with few open matches, show what the filters removed and the closest posts.
+    why = matching.explain(s, p, exclude={j.id for _, j in rows}) if show == "open" and len(rows) < 5 else None
     return render(request, "app_matches.html", _ctx(
         s, user, rows=rows, show=show, invites=invites, screenings=screenings, has_chat=bool(has_chat), saved_ids=saved_ids,
         gmail_ok=gmail.gmail_connected(s, user.id), why=why, p=p, backfill_days=matching.BACKFILL_DAYS))

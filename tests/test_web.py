@@ -282,10 +282,21 @@ def test_new_profile_sees_jobs_from_past_weeks_right_away(client):
 def test_empty_matches_explain_filters_and_show_close_posts(client):
     make_job(url="https://www.linkedin.com/posts/pay-1", stipend_min=20000, stipend_max=20000)
     make_job(url="https://www.linkedin.com/posts/city-1", cities=["Pune"], location="Pune")
-    make_job(url="https://www.linkedin.com/posts/near-1", title="Brand Intern", role_category="marketing",
+    make_job(url="https://www.linkedin.com/posts/near-1", title="Ops Intern", role_category="other",
              skills=["canva"], cities=[], location="")
+    make_job(url="https://www.linkedin.com/posts/sales-1", title="Sales Intern", role_category="sales",
+             skills=[], cities=[], location="")
     _onboard(client, "tara@example.com", min_stipend="1,00,000")
     page = client.get("/app").text
     assert "No exact matches yet" in page
     assert "under your ₹1,00,000 minimum" in page and "cities you didn" in page
-    assert "Close to your profile" in page and "Brand Intern" in page
+    assert "Close to your profile" in page and "Ops Intern" in page
+    assert "Sales Intern" not in page and "other roles than data" in page
+
+
+def test_short_match_list_still_explains(client):
+    make_job()
+    make_job(url="https://www.linkedin.com/posts/city-2", cities=["Pune"], location="Pune")
+    _onboard(client, "isha@example.com")
+    page = client.get("/app").text
+    assert "Product Analyst Intern" in page and "Only 1 exact match so far" in page

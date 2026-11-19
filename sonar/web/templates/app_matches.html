@@ -44,15 +44,17 @@
       {% endcall %}
     {% endfor %}
   </ul>
-  {% elif why %}
+  {% endif %}
+  {% if why %}
   <div class="card empty-why">
-    <h2>No exact matches yet</h2>
+    <h2>{% if rows %}Only {{ rows|length }} exact {{ 'match' if rows|length == 1 else 'matches' }} so far{% else %}No exact matches yet{% endif %}</h2>
     <p class="muted">We checked {{ why.checked }} posts from the last {{ backfill_days }} days against your profile.{% if why.blocked %} Your filters removed these:{% endif %}</p>
     {% if why.blocked %}
     <ul class="why-list">
       {% for key, n in why.blocked.items() %}
       <li>{% if key == 'stipend' %}<b>{{ n }}</b> state pay under your {{ p.min_stipend|inr }} minimum
         {% elif key == 'cities' %}<b>{{ n }}</b> are in cities you didn't pick
+        {% elif key == 'roles' %}<b>{{ n }}</b> are other roles than {{ p.roles|join(', ') }}
         {% elif key == 'job_type' %}<b>{{ n }}</b> are {{ 'full-time jobs' if p.job_types == ['internship'] else 'internships' }}, which you unchecked
         {% else %}<b>{{ n }}</b> ask for 2+ years of experience{% endif %}</li>
       {% endfor %}
@@ -70,7 +72,7 @@
     {% endfor %}
   </ul>
   {% endif %}
-  {% else %}
+  {% elif not rows %}
   <div class="card"><p style="margin:0" class="muted">Nothing here yet.</p></div>
   {% endif %}
 </div>

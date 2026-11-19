@@ -13,14 +13,15 @@ import re
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 
 from sonar import ai
 from sonar.scam import scam_reasons
 from sonar.db import session_scope
-from sonar.models import Job
+from sonar.models import Job, Match
 from sonar.queue import enqueue
+from sonar.settings import get_settings
 
 import extractor as heuristics  # v1 regex extractor, kept as the no-AI fallback
 
@@ -93,35 +94,7 @@ def _build_job(raw: dict, max_age_days: float) -> Optional[dict]:
         if fields.scam_signals:
             log.info("dropped as scam (%s): %s", "; ".join(fields.scam_signals), url)
             return None
-        cities = [canonical_city(c) for c in fields.cities][:6]
-        # Career-board postings are applied to through the board; any email in the
-        # description is usually an accommodations or privacy address, never an inbox
-        # for applications.
-        email = "" if listed else (fields.apply_email or heuristics.extract_direct_email(text))
-        return {
-            **base,
-            "title": fields.title[:300],
-            "company": (raw.get("company") if listed else fields.company or base["poster_name"])[:200],
-            **({"title": raw["title"][:300]} if listed else {}),
-            "role_category": fields.role_category,
-            "job_type": "" if fields.job_type == "unknown" else fields.job_type,
-            "level": "" if fields.level == "unknown" else fields.level,
-            "min_years": fields.min_years,
-            "cities": cities,
-            "remote": fields.remote,
-            "location": ", ".join(cities) or ("Remote" if fields.remote else ""),
-            "market": "india" if (not cities or any(c in INDIAN_CITIES for c in cities)) else "global",
-            "skills": [s.lower() for s in fields.skills][:8],
-            "tags": [s.lower() for s in fields.skills][:6],
-            "stipend_min": fields.stipend_min_inr_month,
-            "stipend_max": fields.stipend_max_inr_month,
-            "salary_range": fields.pay_text[:100],
-            "summary": fields.summary,
-            "direct_email": email,
-            "apply_type": "email" if email else ("link" if fields.apply_link or listed else "dm"),
-            "apply_contact": email or fields.apply_link or (url if listed else ""),
-            "ai_extracted": True,
-        }
+        return {**base, **ai_fields(fields, text, base["poster_name"], url, raw, listed)}
 
     if listed:
         return _listed_fallback(base, raw)
@@ -140,7 +113,9 @@ def _build_job(raw: dict, max_age_days: float) -> Optional[dict]:
         **base,
         "title": parsed["title"][:300],
         "company": parsed["company"][:200],
-        "role_category": "software",
+        # The v1 extractor knows nothing about roles. Guess from the title, then the post's opening;
+        # "other" (never a role a student picks) is better than a wrong label. Gemini retries later.
+        "role_category": guess_role(parsed["title"]) or guess_role(text[:600]) or "other",
         "job_type": "internship" if "intern" in (parsed["title"] + text[:400]).lower() else "full_time",
         "level": "intern" if "intern" in level else ("fresher" if "fresher" in level or "0-" in level else ""),
         "cities": cities,
@@ -160,26 +135,33 @@ def _build_job(raw: dict, max_age_days: float) -> Optional[dict]:
 
 
 _ROLE_WORDS = [
-    ("data", r"\b(data|analyst|analytics|machine learning|ml|ai)\b"),
-    ("software", r"\b(software|engineer|developer|sde|backend|frontend|full ?stack|devops|qa|test)\b"),
-    ("product", r"\bproduct\b"),
-    ("design", r"\b(design|designer|ux|ui)\b"),
-    ("marketing", r"\b(marketing|brand|seo|social media)\b"),
+    ("hr", r"\b(hr|human resources?|talent acquisition|recruit(er|ers|ment|ing)?|people ops)\b|hrintern|hrexecutive"),
+    ("sales", r"\b(sales|business ?development|bde|bdm|account executive|inside sales|pre-?sales)\b|businessdevelopment"),
+    ("finance", r"\b(finance|financial|accounting|accountant|audit|auditor|tax|treasury|investment banking)\b"),
+    ("marketing", r"\b(marketing|brand|seo|social media|performance marketing)\b|digitalmarketing"),
+    ("operations", r"\b(operations|supply ?chain|logistics|procurement)\b|supplychain"),
+    ("content", r"\b(content|writer|editor|copywriter|copy ?writing)\b"),
+    ("consulting", r"\b(consultant|consulting|strategy)\b"),
+    ("design", r"\b(ui|ux|ui/ux|product designer|graphic designer|designer|visual design)\b"),
+    ("product", r"\b(product manager|product management|apm|product analyst)\b"),
+    ("data", r"\b(data|analyst|analytics|machine learning|business intelligence|bi)\b"),
+    ("software", r"\b(software|developer|sde|backend|back-end|frontend|front-end|full ?stack|devops|qa|"
+                 r"programmer|web developer|android|ios|engineer|engineering|java|python)\b"),
     ("growth", r"\bgrowth\b"),
-    ("sales", r"\b(sales|business development|bd|account executive)\b"),
-    ("finance", r"\b(finance|accounting|accountant|audit|tax)\b"),
-    ("operations", r"\b(operations|ops|supply chain|logistics)\b"),
-    ("hr", r"\b(hr|talent|recruit|people)\b"),
-    ("content", r"\b(content|writer|editor|copy)\b"),
-    ("consulting", r"\b(consult|strategy)\b"),
 ]
+
+
+def guess_role(text: str) -> str:
+    """Role category from a title (or any short text) by keywords; '' if nothing fits."""
+    low = (text or "").lower()
+    return next((r for r, rx in _ROLE_WORDS if re.search(rx, low)), "")
 
 
 def _listed_fallback(base: dict, raw: dict) -> dict:
     """No AI: a career-board posting already has a clean title, company and location."""
     title = raw.get("title", "")
     low = title.lower()
-    role = next((r for r, rx in _ROLE_WORDS if re.search(rx, low)), "other")
+    role = guess_role(low) or "other"
     location = raw.get("location", "")
     cities = [canonical_city(c) for c in re.split(r"[,/;|-]", location) if canonical_city(c) in INDIAN_CITIES][:6]
     return {
@@ -280,3 +262,75 @@ def ingest_raw(raw: dict, max_age_days: float) -> bool:
     if saved:
         log.info("new job: %s at %s (%s)", job["title"], job["company"], job["source"])
     return saved
+
+
+def ai_fields(fields, text: str, poster_name: str, url: str, raw: dict, listed: bool) -> dict:
+    """Job columns from a Gemini extraction (everything except the post's identity fields)."""
+    cities = [canonical_city(c) for c in fields.cities][:6]
+    # Career-board postings are applied to through the board; any email in the
+    # description is usually an accommodations or privacy address, never an inbox
+    # for applications.
+    email = "" if listed else (fields.apply_email or heuristics.extract_direct_email(text))
+    return {
+        "title": fields.title[:300],
+        "company": (raw.get("company") if listed else fields.company or poster_name)[:200],
+        **({"title": raw["title"][:300]} if listed else {}),
+        "role_category": fields.role_category,
+        "job_type": "" if fields.job_type == "unknown" else fields.job_type,
+        "level": "" if fields.level == "unknown" else fields.level,
+        "min_years": fields.min_years,
+        "cities": cities,
+        "remote": fields.remote,
+        "location": ", ".join(cities) or ("Remote" if fields.remote else ""),
+        "market": "india" if (not cities or any(c in INDIAN_CITIES for c in cities)) else "global",
+        "skills": [s.lower() for s in fields.skills][:8],
+        "tags": [s.lower() for s in fields.skills][:6],
+        "stipend_min": fields.stipend_min_inr_month,
+        "stipend_max": fields.stipend_max_inr_month,
+        "salary_range": fields.pay_text[:100],
+        "summary": fields.summary,
+        "direct_email": email,
+        "apply_type": "email" if email else ("link" if fields.apply_link or listed else "dm"),
+        "apply_contact": email or fields.apply_link or (url if listed else ""),
+        "ai_extracted": True,
+    }
+
+
+REEXTRACT_BATCH = 15  # Gemini calls per run; the free tier allows a few hundred a day
+
+
+def reextract_recent(limit: int = REEXTRACT_BATCH, days: float = 3) -> int:
+    """Posts saved without Gemini (it was down or out of quota) get read again, so their title,
+    company and role come from the post rather than the fallback rules. Returns jobs fixed."""
+    if not get_settings().ai_enabled:
+        return 0
+    since = datetime.now(timezone.utc) - timedelta(days=days)
+    with session_scope() as s:
+        ids = s.scalars(select(Job.id).where(Job.ai_extracted.is_(False), Job.is_hidden.is_(True),
+                                             Job.posted_at >= since)
+                        .order_by(Job.posted_at.desc()).limit(limit)).all()
+    fixed = 0
+    for jid in ids:
+        with session_scope() as s:
+            job = s.get(Job, jid)
+            try:
+                fields = ai.extract_job(job.raw_text, job.poster_name, job.poster_title, job.post_url)
+            except Exception as e:
+                log.warning("re-extract failed for %s, stopping this run: %s", jid, e)
+                break  # usually quota; try again next run
+            if fields is None:
+                break
+            if not fields.is_job_opening or fields.scam_signals:
+                s.delete(job)  # matches go with it (ON DELETE CASCADE)
+                continue
+            new = ai_fields(fields, job.raw_text, job.poster_name, job.post_url, {}, False)
+            if scam_reasons(job.raw_text, new["company"], new["direct_email"]):
+                s.delete(job)
+                continue
+            for k, v in new.items():
+                setattr(job, k, v)
+            # Match again with the corrected fields; open matches made from the old guess go.
+            s.execute(delete(Match).where(Match.job_id == jid, Match.status.in_(["new", "notified"])))
+            enqueue(s, "match_job", {"job_id": jid}, dedupe_key=f"match_job:{jid}")
+            fixed += 1
+    return fixed

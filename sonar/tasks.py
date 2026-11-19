@@ -112,6 +112,13 @@ def _send_app(payload: dict) -> None:
     actions.send_application(payload["application_id"])
 
 
+@handler("reextract")
+def _reextract(payload: dict) -> None:
+    from sonar.ingest import reextract_recent
+
+    reextract_recent()
+
+
 @handler("followups_scan")
 def _followups_scan(payload: dict) -> None:
     actions.process_followups()

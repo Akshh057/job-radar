@@ -84,3 +84,41 @@ def test_rant_never_reaches_claude(ai_on):
     rant = "Dear recruiters, stop the engagement farming. This toxic trend of 'comment interested' must end."
     assert build_job({"raw_text": rant, "post_url": URL + "x", "source": "linkedin"}, 2.0) is None
     assert fake.calls == []
+
+
+def test_fallback_guesses_role_from_title_not_always_software():
+    from sonar.ingest import guess_role
+    assert guess_role("Sales Manager – Team #leader") == "sales"
+    assert guess_role("Businessdevelopment Ifm") == "sales"
+    assert guess_role("Fill 6 Months Hr Internship Reliance") == "hr"
+    assert guess_role("Eclerx Financial Analyst") == "finance"
+    assert guess_role("Salesforce Is Hiring Software Engineer") == "software"
+    assert guess_role("Passionate And Motivated AI Engineer") == "software"
+    assert guess_role("Agenticai Aijobs Aicareer") == ""
+
+
+def test_reextract_fixes_fallback_jobs_and_drops_wrong_matches(ai_on):
+    from tests.factories import make_job, make_student
+    from sonar.ingest import reextract_recent
+    from sonar.models import Match
+
+    jid = make_job(title="Agenticai Aijobs Aicareer", role_category="software", ai_extracted=False)
+    uid = make_student()
+    with session_scope() as s:
+        s.add(Match(user_id=uid, job_id=jid, score=60, reasons=[], status="new"))
+    ai.set_client(FakeClient(fields(title="Sales Associate", company="Acme", role_category="sales")))
+    assert reextract_recent() == 1
+    with session_scope() as s:
+        job = s.get(Job, jid)
+        assert job.title == "Sales Associate" and job.role_category == "sales" and job.ai_extracted
+        assert s.scalars(select(Match).where(Match.job_id == jid)).all() == []
+        assert "match_job" in s.scalars(select(Task.kind)).all()
+
+
+def test_reextract_stops_quietly_when_gemini_is_out_of_quota(ai_on):
+    from tests.factories import make_job
+    from sonar.ingest import reextract_recent
+
+    make_job(ai_extracted=False)
+    ai.set_client(FakeClient(RuntimeError("429 quota")))
+    assert reextract_recent() == 0
