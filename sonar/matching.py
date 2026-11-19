@@ -15,6 +15,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from sonar.fmt import indian_digits
 from sonar.models import Job, Match, Profile, User
 from sonar.queue import enqueue
 
@@ -80,7 +81,7 @@ def score(job: Job, p: Profile) -> Fit:
         reasons.append("you know " + ", ".join(overlap[:3]))
 
     if job.stipend_min and p.min_stipend and job.stipend_min >= p.min_stipend:
-        reasons.append(f"₹{job.stipend_min:,}+/month")
+        reasons.append(f"₹{indian_digits(job.stipend_min)}+/month")
 
     return Fit(min(pts, 100), reasons)
 

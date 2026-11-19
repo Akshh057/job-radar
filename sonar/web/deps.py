@@ -10,6 +10,7 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 
 from sonar.db import get_db
+from sonar.fmt import indian_digits
 from sonar.models import User
 from sonar.settings import get_settings
 
@@ -43,7 +44,7 @@ def slugify(s: str) -> str:
 def inr(n: Optional[int]) -> str:
     if n is None:
         return ""
-    return f"₹{n:,}"
+    return "₹" + indian_digits(n)
 
 
 _EMOJI = re.compile("[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\uFE0F\u200D\u20E3]+")
@@ -57,7 +58,7 @@ def clean_text(s: Optional[str], n: int = 300) -> str:
     return s if len(s) <= n else s[:n].rsplit(" ", 1)[0] + "…"
 
 
-templates.env.filters.update(age=age_label, band=age_band, slug=slugify, inr=inr, clean=clean_text)
+templates.env.filters.update(indian=indian_digits, age=age_label, band=age_band, slug=slugify, inr=inr, clean=clean_text)
 templates.env.globals.update(settings=get_settings)
 
 

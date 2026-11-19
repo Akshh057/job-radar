@@ -41,3 +41,40 @@ document.addEventListener("click", async (e) => {
   btn.textContent = "Copied";
   setTimeout(() => { btn.textContent = was; }, 1500);
 });
+
+/* Loading state for every action that waits on the server.
+   - Form submits: the button that sent it shows a spinner, and the form can't be sent twice.
+     The button isn't `disabled` (that would drop its name/value, e.g. action=send), just marked busy.
+   - Slow links: Google sign-in, Connect Gmail, Tailor my resume, or any link with data-loading.
+   A page restored with Back, or a submit that never navigates (a download), resets itself. */
+(() => {
+  const busy = (el) => {
+    if (!el) return;
+    el.classList.add("is-loading");
+    el.setAttribute("aria-busy", "true");
+  };
+  const reset = () => {
+    document.querySelectorAll(".is-loading").forEach((el) => { el.classList.remove("is-loading"); el.removeAttribute("aria-busy"); });
+    document.querySelectorAll("form[data-sending]").forEach((f) => delete f.dataset.sending);
+  };
+
+  document.addEventListener("submit", (e) => {
+    const form = e.target;
+    if (e.defaultPrevented || form.hasAttribute("data-no-loading")) return;
+    if (form.dataset.sending) { e.preventDefault(); return; } // second click while the first is on its way
+    form.dataset.sending = "1";
+    busy(e.submitter || form.querySelector("button:not([type=button]), input[type=submit]"));
+    setTimeout(reset, 20000);
+  });
+
+  const SLOW = 'a[href^="/auth/google"], a[href^="/auth/gmail"], a[href$="/tailor"], a[data-loading]';
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest(SLOW);
+    if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target === "_blank") return;
+    if (a.classList.contains("is-loading")) { e.preventDefault(); return; }
+    busy(a);
+    setTimeout(reset, 20000);
+  });
+
+  window.addEventListener("pageshow", (e) => { if (e.persisted) reset(); });
+})();

@@ -8,7 +8,7 @@
     <div class="field"><label for="name">Your name</label><input id="name" name="name" type="text" value="{{ user.name }}" autocomplete="name"></div>
     <div class="field">
       <label for="resume">Resume (PDF)</label>
-      <input id="resume" name="resume" type="file" accept="application/pdf" {% if not p.resume_text %}required{% endif %}>
+      <label class="file-pick"><input id="resume" name="resume" type="file" accept="application/pdf" title="" {% if not p.resume_text %}required{% endif %}><span class="btn">Choose PDF</span><span class="file-name" data-empty="{% if p.resume_path %}Current resume kept{% else %}No file chosen{% endif %}">{% if p.resume_path %}Current resume kept{% else %}No file chosen{% endif %}</span></label>
       <div class="hint">{% if p.resume_path %}You've uploaded one. Pick a file only to replace it.{% else %}This is what we attach when we apply for you. Under 5 MB.{% endif %}</div>
     </div>
     <fieldset class="field" style="border:0;padding:0;margin:0 0 18px">
@@ -28,8 +28,12 @@
         <label class="choice"><input type="checkbox" name="job_types" value="full_time" {% if 'full_time' in p.job_types %}checked{% endif %}><span>Full-time</span></label>
       </div>
     </fieldset>
-    <div class="field"><label for="min_stipend">Minimum stipend / salary per month (₹)</label><input id="min_stipend" name="min_stipend" type="number" min="0" step="1000" value="{{ p.min_stipend }}"><div class="hint">Posts that state a lower number are skipped. Most posts don't state pay, so those still come through.</div></div>
-    <div class="field"><label for="skills">Skills</label><input id="skills" name="skills" type="text" value="{{ p.skills|join(', ') }}" placeholder="sql, excel, python, figma"><div class="hint">Comma separated. We fill this from your resume if empty.</div></div>
+    <div class="field"><label for="min_stipend">Minimum stipend / salary per month</label><div class="money"><span aria-hidden="true">₹</span><input id="min_stipend" name="min_stipend" type="text" inputmode="numeric" autocomplete="off" value="{{ p.min_stipend|indian if p.min_stipend else '' }}" placeholder="0" data-indian></div><div class="hint">Posts that state a lower number are skipped. Most posts don't state pay, so those still come through.</div></div>
+    <div class="field skill-field" data-skills='{{ skill_choices|tojson }}'>
+      <label for="skills">Skills</label>
+      <input id="skills" name="skills" type="text" value="{{ p.skills|join(', ') }}" placeholder="sql, excel, python, figma">
+      <div class="hint">Pick up to 25. Leave empty and we'll fill this from your resume.</div>
+    </div>
     <fieldset class="field" style="border:0;padding:0;margin:0 0 18px">
       <legend style="font-weight:600;font-size:.875rem;margin-bottom:6px">When a job matches</legend>
       <label class="check"><input type="radio" name="apply_mode" value="ask" {% if p.apply_mode != 'auto' %}checked{% endif %}> Show me the email first; I tap Send</label>
@@ -41,3 +45,4 @@
   {% if p.resume_summary %}<div class="card"><h2>What we read from your resume</h2><p class="muted" style="margin:0">{{ p.resume_summary }}</p></div>{% endif %}
 </div>
 {% endblock %}
+{% block scripts %}{{ super() }}<script src="/static/profile.js?v=2" defer></script>{% endblock %}

@@ -79,6 +79,24 @@ def test_public_pages_render(client):
     assert client.get("/internships/atlantis").status_code == 404
 
 
+def test_signed_in_users_skip_the_landing_page(client):
+    login(client, "student@example.com")
+    r = client.get("/", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/app"
+    client.post("/logout")
+    company = TestClient(client.app)
+    login(company, "hr@example.com", role="company")
+    r = company.get("/", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/company"
+
+
+def test_static_files_are_cacheable(client):
+    css = client.get("/static/site.css?v=14")
+    assert css.status_code == 200 and "immutable" in css.headers["cache-control"]
+    icon = client.get("/static/icons/favicon-32.png")
+    assert icon.headers["cache-control"] == "public, max-age=86400"
+
+
 def test_ld_json_cannot_break_out_of_script(client):
     jid = make_job(summary="evil </script><script>alert(1)</script>")
     page = client.get(f"/jobs/{jid}")
@@ -115,6 +133,24 @@ def test_student_onboarding_upload_and_matching(client):
         assert "Christ University" in p.resume_text and p.resume_path == f"db:{p.user_id}"
         from sonar import resumes
         assert resumes.read(s, p.resume_path).startswith(b"%PDF")
+
+
+def test_profile_form_indian_stipend_and_skill_choices(client):
+    make_job()
+    login(client, "meera@example.com")
+    pdf = make_pdf("Meera Iyer. B.Tech, NIT Trichy 2026. Skills: Python, SQL. Built a churn model in pandas.")
+    client.post("/app/onboarding", files={"resume": ("cv.pdf", pdf, "application/pdf")},
+                data={"min_stipend": "1,00,000", "skills": "python, figma"}, follow_redirects=False)
+    with session_scope() as s:
+        p = s.scalars(select(Profile)).one()
+        assert p.min_stipend == 100000 and p.skills == ["python", "figma"]
+    page = client.get("/app/onboarding").text
+    assert 'value="1,00,000"' in page and "data-skills=" in page and "power bi" in page
+
+
+def test_indian_digit_grouping():
+    from sonar.fmt import indian_digits
+    assert [indian_digits(n) for n in (999, 15000, 100000, 12345678)] == ["999", "15,000", "1,00,000", "1,23,45,678"]
 
 
 def test_rejects_non_pdf(client):

@@ -81,6 +81,10 @@ def _list(request: Request, s: Session, user, *, h1: str, title: str, descriptio
 def home(request: Request, s: Session = Depends(get_db), user=Depends(current_user)):
     from sonar.sources.boards import load_boards
 
+    # Signed-in people go straight to their own home, not the marketing page.
+    if user:
+        return RedirectResponse("/company" if user.role == "company" else "/app", 303)
+
     entry = or_(Job.level.is_(None), Job.level != "experienced")
     week = s.scalar(select(func.count()).select_from(Job).where(_recent(7), entry)) or 0
     recent = s.scalars(select(Job).where(_recent(7), entry).order_by(Job.posted_at.desc()).limit(60)).all()

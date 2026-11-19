@@ -18,6 +18,7 @@ from sonar.models import (
     Application, ChannelLink, InterviewInvite, Job, Match, Profile, ReferralRequest, SavedJob, Screening, User,
 )
 from sonar.queue import enqueue
+from sonar import skills as skill_list
 from sonar.resumes import pdf_text, store
 from sonar.services import actions, gmail, invites, plans
 from sonar.settings import get_settings
@@ -78,7 +79,7 @@ def matches(request: Request, show: str = "open", user: User = Depends(require_u
 def onboarding(request: Request, user: User = Depends(require_user), s: Session = Depends(get_db)):
     p = _profile(s, user)
     return render(request, "onboarding.html", _ctx(
-        s, user, p=p, roles=ROLE_CATEGORIES, cities=sorted(INDIAN_CITIES)))
+        s, user, p=p, roles=ROLE_CATEGORIES, cities=sorted(INDIAN_CITIES), skill_choices=skill_list.choices(s)))
 
 
 @router.post("/onboarding")
@@ -90,7 +91,7 @@ async def onboarding_save(
     cities: list[str] = Form([]),
     job_types: list[str] = Form([]),
     remote_ok: bool = Form(False),
-    min_stipend: int = Form(0),
+    min_stipend: str = Form("0"),
     skills: str = Form(""),
     apply_mode: str = Form("ask"),
     visible_to_companies: bool = Form(False),
@@ -124,7 +125,8 @@ async def onboarding_save(
     p.cities = [c for c in cities if c in INDIAN_CITIES]
     p.job_types = [j for j in job_types if j in ("internship", "full_time")] or ["internship", "full_time"]
     p.remote_ok = remote_ok
-    p.min_stipend = max(0, min_stipend)
+    # The box shows Indian grouping (1,00,000), so keep only the digits.
+    p.min_stipend = min(int("".join(ch for ch in min_stipend if ch.isdigit())[:9] or 0), 10_000_000)
     p.skills = [x.strip().lower() for x in skills.split(",") if x.strip()][:25] or p.skills
     p.apply_mode = "auto" if apply_mode == "auto" else "ask"
     p.visible_to_companies = visible_to_companies

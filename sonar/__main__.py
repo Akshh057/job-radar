@@ -32,6 +32,7 @@ def _migrate() -> None:
 def _seed_demo() -> None:
     from datetime import datetime, timedelta, timezone
 
+    from sonar.fmt import indian_digits
     from sonar.ingest import job_id_for, save_job
 
     now = datetime.now(timezone.utc)
@@ -51,7 +52,7 @@ def _seed_demo() -> None:
         text = (f"We're hiring! {co} is looking for a {title}"
                 + (f" in {', '.join(cities)}" if cities else " (remote)") + ". "
                 + f"Skills: {', '.join(skills)}. "
-                + (f"Stipend ₹{smin:,}/month. " if smin else "")
+                + (f"Stipend ₹{indian_digits(smin)}/month. " if smin else "")
                 + (f"Send your resume to {email}." if email else "DM me with your resume.")
                 + "\n\n(Fictional demo post for local development.)")
         n += save_job({

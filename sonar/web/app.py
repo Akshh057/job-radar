@@ -24,6 +24,22 @@ from sonar.web.ratelimit import RateLimited
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
+class CachedStatic(StaticFiles):
+    """Lets browsers keep CSS, JS and icons instead of asking the server again on every page.
+
+    Templates link files as `/static/x.css?v=N` and bump N on change, so a versioned URL
+    can be cached for a year. Unversioned files (icons) are kept for a day.
+    """
+
+    async def get_response(self, path, scope):
+        resp = await super().get_response(path, scope)
+        if resp.status_code in (200, 304):
+            versioned = b"v=" in scope.get("query_string", b"")
+            resp.headers["Cache-Control"] = (
+                "public, max-age=31536000, immutable" if versioned else "public, max-age=86400")
+        return resp
+
+
 def create_app() -> FastAPI:
     s = get_settings()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -72,7 +88,7 @@ def create_app() -> FastAPI:
     app.include_router(routes_content.router)
     app.include_router(routes_public.router)
 
-    app.mount("/static", StaticFiles(directory=os.path.join(os.path.dirname(__file__), "static")), name="static")
+    app.mount("/static", CachedStatic(directory=os.path.join(os.path.dirname(__file__), "static")), name="static")
     # v1 board assets
     app.mount("/board-assets", StaticFiles(directory=os.path.join(ROOT, "web", "static")), name="board")
 

@@ -2,6 +2,17 @@
 
 Status on 19 November 2026, `main` at `fd95c89`. Live at hiringsonar.com on the Oracle server. 75 tests pass.
 
+## Tomorrow (21 Nov): move the server to Oracle Ampere
+
+The site is slow on the first visit because the VM is out of memory. Checked 20 Nov: 498 MB RAM with 7 MB free, 695 MB in swap, and the 498 MB swapfile full. The API, worker, scheduler, Postgres and Caddy don't fit, so the API gets swapped out when idle and the next visitor waits ~4 s.
+
+Plan: an **Always Free Ampere A1** VM (ARM, up to 4 OCPU / 24 GB; at least 1 OCPU / 6 GB).
+1. You create the A1 VM in the Oracle console (it can say "out of capacity"; retry or try another availability domain) and add the `~/.ssh/hiringsonar` key.
+2. I set it up from `deploy/oracle` (Postgres, systemd, Caddy, `.env`, backup cron), restore the latest nightly backup, and check row counts.
+3. Point the `hiringsonar.com` A record in Cloudflare to the new IP. Caddy gets HTTPS on its own. Check sign-in, Gmail send and `/healthz`, then retire the old VM after a few days.
+
+If A1 has no capacity: squeeze the current VM instead (scheduler inside the worker, smaller Postgres memory, lower swappiness).
+
 ## Where we are (agreed order, 19 Nov)
 
 1. ✅ **Backups.** Nightly at 03:30 IST (cron as `opc`: `0 22 * * *` GMT runs `deploy/oracle/backup.sh`, kept 14 days in `/opt/hiringsonar/backups`, log in `backup.log`). First backup taken 19 Nov and test-restored: same row counts as live. Still open: the copies sit on the same VM, so also copy them off the server (see section 5).

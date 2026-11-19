@@ -83,3 +83,46 @@ h3 { font-weight: 700; letter-spacing: -0.02em; }
 @media (max-width: 760px) {
   .ph::after { right: -55vw; top: -16rem; width: 150vw; }
 }
+
+/* Anything you can click shows the hand. Hidden inputs that cover a chip need it too. */
+a[href], button:not([disabled]), summary, select, label[for], label.choice, label.check, label.file-pick,
+input[type=checkbox], input[type=radio], input[type=file], input[type=submit], input[type=button],
+[role=button], [role=tab], [onclick], .choice input { cursor: pointer; }
+
+/* Money box: a fixed ₹ in front, digits grouped the Indian way (1,00,000) by profile.js */
+.money { position: relative; }
+.money > span { position: absolute; left: .875rem; top: 50%; transform: translateY(-50%); color: var(--ink-soft); font-weight: 600; pointer-events: none; }
+.money > input#min_stipend { padding-left: 2rem; font-variant-numeric: tabular-nums; }
+
+/* Resume picker: a real button and the file name, instead of the browser's control */
+label.file-pick { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; font-weight: 500; margin: 0; }
+.file-pick input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; clip: rect(0 0 0 0); }
+.file-pick .btn { pointer-events: none; }
+.file-pick:hover .btn { border-color: var(--ink); }
+.file-pick:focus-within .btn { outline: 2px solid var(--violet); outline-offset: 2px; }
+.file-pick .file-name { color: var(--ink-soft); font-size: var(--t-small); min-width: 0; overflow-wrap: anywhere; }
+.file-pick.has-file .file-name { color: var(--ink); font-weight: 600; }
+
+/* Skill picker (built by profile.js over the plain text box) */
+.sk-picked { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0 0 .625rem; }
+.sk-picked:empty { display: none; }
+.sk-tag { display: inline-flex; align-items: center; gap: .375rem; padding: .5rem .5rem .5rem .875rem; border-radius: var(--r-pill);
+  background: var(--ink); color: #fff; border: 0; font: 600 var(--t-small)/1 var(--font); }
+.sk-tag:hover { background: #26262b; }
+.sk-tag svg { width: 1rem; height: 1rem; opacity: .7; }
+.sk-search { margin-bottom: .625rem; }
+.sk-options { display: flex; flex-wrap: wrap; gap: .5rem; }
+.sk-opt { padding: .5rem .875rem; border-radius: var(--r-pill); border: 1.5px solid var(--line-2); background: #fff; color: var(--ink);
+  font: 600 var(--t-small)/1 var(--font); transition: border-color .15s var(--ease); }
+.sk-opt:hover, .sk-opt:focus-visible { border-color: var(--violet); }
+.sk-opt.sk-add { border-style: dashed; }
+.sk-empty { color: var(--ink-soft); font-size: var(--t-small); margin: 0; }
+
+/* Busy button (set by site.js while the server works): same size, label hidden, a spinner in the middle */
+.is-loading { position: relative; color: transparent !important; pointer-events: none; text-decoration-color: transparent !important; }
+.is-loading > * { visibility: hidden; }
+.is-loading::after { content: ""; position: absolute; left: 50%; top: 50%; width: 1.1em; height: 1.1em; margin: -.55em 0 0 -.55em;
+  border-radius: 50%; border: 2px solid var(--spin, var(--ink)); border-right-color: transparent; animation: spin .7s linear infinite; }
+.btn-primary.is-loading, .h-btn.is-loading, .hs-btn.is-loading:not(.hs-btn-ghost):not(.hs-btn-light) { --spin: #fff; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .is-loading::after { animation-duration: 1.6s; } }
