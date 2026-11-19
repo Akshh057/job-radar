@@ -261,3 +261,31 @@ def test_telegram_webhook_secret(client, monkeypatch):
     monkeypatch.setattr(get_settings(), "telegram_webhook_secret", "s3")
     assert client.post("/webhooks/telegram", json={}).status_code == 403
     assert client.post("/webhooks/telegram", json={}, headers={"X-Telegram-Bot-Api-Secret-Token": "s3"}).status_code == 200
+
+
+def _onboard(client, email, **data):
+    login(client, email)
+    pdf = make_pdf("Kabir Rao. B.Com, St. Xavier's Mumbai 2026. Skills: Excel, SQL. Ran the college finance club.")
+    form = {"roles": ["data"], "cities": ["Bengaluru"], "job_types": ["internship"], "skills": "sql", **data}
+    return client.post("/app/onboarding", files={"resume": ("cv.pdf", pdf, "application/pdf")}, data=form,
+                       follow_redirects=False)
+
+
+def test_new_profile_sees_jobs_from_past_weeks_right_away(client):
+    from datetime import datetime, timedelta, timezone
+    make_job(url="https://www.linkedin.com/posts/old-1", posted_at=datetime.now(timezone.utc) - timedelta(days=10))
+    _onboard(client, "kabir@example.com")  # no drain(): the matches must be there before any worker runs
+    page = client.get("/app").text
+    assert "Product Analyst Intern" in page and "No exact matches" not in page
+
+
+def test_empty_matches_explain_filters_and_show_close_posts(client):
+    make_job(url="https://www.linkedin.com/posts/pay-1", stipend_min=20000, stipend_max=20000)
+    make_job(url="https://www.linkedin.com/posts/city-1", cities=["Pune"], location="Pune")
+    make_job(url="https://www.linkedin.com/posts/near-1", title="Brand Intern", role_category="marketing",
+             skills=["canva"], cities=[], location="")
+    _onboard(client, "tara@example.com", min_stipend="1,00,000")
+    page = client.get("/app").text
+    assert "No exact matches yet" in page
+    assert "under your ₹1,00,000 minimum" in page and "cities you didn" in page
+    assert "Close to your profile" in page and "Brand Intern" in page

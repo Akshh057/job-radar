@@ -125,14 +125,22 @@ def match_job(s: Session, job_id: str) -> int:
     return n
 
 
-def match_user(s: Session, user_id: int, since_days: float = 2.0) -> int:
-    """New or edited profile → recent jobs that fit."""
+BACKFILL_DAYS = 21  # a new or edited profile is matched against this much history
+AUTO_APPLY_MAX_AGE = timedelta(days=2)  # never auto-send to old posts found by a backfill
+
+
+def _recent_jobs(s: Session, days: float, limit: int = 1500):
+    since = datetime.now(timezone.utc) - timedelta(days=days)
+    return s.scalars(select(Job).where(Job.posted_at >= since).order_by(Job.posted_at.desc()).limit(limit))
+
+
+def match_user(s: Session, user_id: int, since_days: float = BACKFILL_DAYS) -> int:
+    """New or edited profile → recent jobs that fit. Fast (no model calls), so pages can call it inline."""
     p = s.get(Profile, user_id)
     if not p or not p.resume_text:
         return 0
-    since = datetime.now(timezone.utc) - timedelta(days=since_days)
     n = 0
-    for job in s.scalars(select(Job).where(Job.posted_at >= since).order_by(Job.posted_at.desc()).limit(500)):
+    for job in _recent_jobs(s, since_days):
         fit = score(job, p)
         if fit.blocked or fit.score < MATCH_THRESHOLD:
             continue
@@ -148,6 +156,36 @@ def _after_match(s: Session, p: Profile, job: Job, fit: Fit) -> None:
         run_at=datetime.now(timezone.utc) + NOTIFY_BATCH_DELAY,
         dedupe_key=f"notify_matches:{p.user_id}",
     )
-    if p.apply_mode == "auto" and fit.score >= p.auto_apply_min_score and job.direct_email:
+    fresh = job.posted_at and job.posted_at >= datetime.now(timezone.utc) - AUTO_APPLY_MAX_AGE
+    if p.apply_mode == "auto" and fit.score >= p.auto_apply_min_score and job.direct_email and fresh:
         enqueue(s, "auto_apply", {"user_id": p.user_id, "job_id": job.id},
                 dedupe_key=f"auto_apply:{p.user_id}:{job.id}")
+
+
+# Blocker text -> the profile setting a student can change. "needs N+ years" falls through to experience.
+_BLOCK_GROUP = {"pays below your minimum": "stipend", "not in your cities": "cities",
+                "experienced hires only": "experience"}
+
+
+@dataclass
+class Explain:
+    near: list  # (job, fit) pairs that passed every filter but scored under the match bar, best first
+    blocked: dict  # stipend / cities / job_type / experience -> posts it removed, biggest first
+    checked: int
+
+
+def explain(s: Session, p: Profile, days: float = BACKFILL_DAYS, near_limit: int = 12) -> Explain:
+    """Why a student has few matches: what each filter removed, and the closest posts that didn't make it."""
+    near, blocked, checked = [], {}, 0
+    for job in _recent_jobs(s, days):
+        if job.market and job.market != "india" and not job.remote:
+            continue  # not for this board's students at all; not worth explaining
+        checked += 1
+        fit = score(job, p)
+        if fit.blocked:
+            key = _BLOCK_GROUP.get(fit.blocked) or ("job_type" if fit.blocked.endswith(" only") else "experience")
+            blocked[key] = blocked.get(key, 0) + 1
+        elif fit.score < MATCH_THRESHOLD and fit.score > 0:
+            near.append((job, fit))
+    near.sort(key=lambda jf: (-jf[1].score, -jf[0].posted_at.timestamp() if jf[0].posted_at else 0))
+    return Explain(near[:near_limit], dict(sorted(blocked.items(), key=lambda kv: -kv[1])), checked)

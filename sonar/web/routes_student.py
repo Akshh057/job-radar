@@ -9,7 +9,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from sonar import ai
+from sonar import ai, matching
 from sonar.ai import ROLE_CATEGORIES
 from sonar.channels.bot import connect_code
 from sonar.db import get_db
@@ -60,19 +60,22 @@ def matches(request: Request, show: str = "open", user: User = Depends(require_u
         ).all()
     else:
         statuses = {"open": ["new", "notified"], "applied": ["applied", "referral"], "skipped": ["skipped"]}.get(show, ["new", "notified"])
-        rows = s.execute(
-            select(Match, Job).join(Job, Job.id == Match.job_id)
-            .where(Match.user_id == user.id, Match.status.in_(statuses))
-            .order_by(Job.posted_at.desc()).limit(100)
-        ).all()
+        query = (select(Match, Job).join(Job, Job.id == Match.job_id)
+                 .where(Match.user_id == user.id, Match.status.in_(statuses))
+                 .order_by(Job.posted_at.desc()).limit(100))
+        rows = s.execute(query).all()
+        if not rows and show == "open" and matching.match_user(s, user.id):
+            rows = s.execute(query).all()  # profiles saved before matching looked back far enough
     invites = s.scalars(select(InterviewInvite).where(InterviewInvite.user_id == user.id,
                                                       InterviewInvite.status == "sent")).all()
     screenings = s.scalars(select(Screening).where(Screening.user_id == user.id,
                                                    Screening.stage.in_(["invited", "interviewing", "task_sent"]))).all()
     has_chat = s.scalar(select(func.count()).select_from(ChannelLink).where(ChannelLink.user_id == user.id))
+    # Never a blank page: with no open matches, show the closest posts and what the filters removed.
+    why = matching.explain(s, p) if show == "open" and not rows else None
     return render(request, "app_matches.html", _ctx(
         s, user, rows=rows, show=show, invites=invites, screenings=screenings, has_chat=bool(has_chat), saved_ids=saved_ids,
-        gmail_ok=gmail.gmail_connected(s, user.id)))
+        gmail_ok=gmail.gmail_connected(s, user.id), why=why, p=p, backfill_days=matching.BACKFILL_DAYS))
 
 
 @router.get("/onboarding")
@@ -130,11 +133,14 @@ async def onboarding_save(
     p.skills = [x.strip().lower() for x in skills.split(",") if x.strip()][:25] or p.skills
     p.apply_mode = "auto" if apply_mode == "auto" else "ask"
     p.visible_to_companies = visible_to_companies
+    # Match now, so the next page already has jobs (no model calls: a query plus arithmetic).
+    # A new resume is also read by the AI in the background, which fills empty fields and matches again.
+    s.flush()
+    found = matching.match_user(s, user.id)
     if new_resume:
         enqueue(s, "parse_resume", {"user_id": user.id}, dedupe_key=f"parse_resume:{user.id}")
-    else:
-        enqueue(s, "match_user", {"user_id": user.id}, dedupe_key=f"match_user:{user.id}")
-    flash(request, "Saved. Matching you against fresh posts now.")
+    flash(request, f"Saved. {found} new {'match' if found == 1 else 'matches'} from the last "
+                   f"{matching.BACKFILL_DAYS} days." if found else "Saved. We'll keep looking as new posts come in.")
     return RedirectResponse("/app", 303)
 
 

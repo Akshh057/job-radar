@@ -70,7 +70,7 @@ def _match_job(payload: dict) -> None:
 @handler("match_user")
 def _match_user(payload: dict) -> None:
     with session_scope() as s:
-        matching.match_user(s, payload["user_id"], payload.get("since_days", 2.0))
+        matching.match_user(s, payload["user_id"], payload.get("since_days", matching.BACKFILL_DAYS))
 
 
 @handler("parse_resume")
