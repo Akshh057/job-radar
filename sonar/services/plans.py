@@ -1,6 +1,7 @@
 """Student plans.
 
-free       a daily allowance of applications sent through us (FREE_APPLIES_PER_DAY)
+free       a daily allowance of applications sent through us (FREE_APPLIES_PER_DAY),
+           plus INVITE_BONUS_APPLIES for each invited friend who uploaded a resume
 trial      unlimited for TRIAL_DAYS, started by the student, once, no card; it just expires
 unlimited  paid later; same as trial until plan_until
 
@@ -29,7 +30,7 @@ def effective_plan(user: User) -> str:
 def daily_limit(user: User) -> int:
     s = get_settings()
     if effective_plan(user) == "free":
-        return min(s.free_applies_per_day, s.max_auto_applies_per_day)
+        return min(s.free_applies_per_day + (user.bonus_applies or 0), s.max_auto_applies_per_day)
     return s.max_auto_applies_per_day
 
 

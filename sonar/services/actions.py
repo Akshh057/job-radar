@@ -186,8 +186,9 @@ def send_application(app_id: int) -> None:
                 notify(s, app.user_id, f"allowance:{app.user_id}:{now():%Y%m%d}",
                        f"That's today's {plans.daily_limit(owner)} free applications. The rest go out tomorrow morning."
                        + ("" if owner.trial_used else
-                          f" Want unlimited for {get_settings().trial_days} days? No card, it just ends."),
-                       buttons)
+                          f" Want unlimited for {get_settings().trial_days} days? No card, it just ends.")
+                       + f" Or invite a friend: +{get_settings().invite_bonus_applies} a day for each one who joins.",
+                       buttons, links=[{"label": "Invite a friend", "url": f"{get_settings().base_url}/app/settings#invite"}])
             return
         app.status = "sending"
         user_id, to, subject, body = app.user_id, app.to_email, app.subject, app.body

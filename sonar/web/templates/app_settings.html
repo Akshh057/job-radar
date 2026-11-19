@@ -14,6 +14,18 @@
       <p class="small muted">Everything else stays free: alerts, matches, referrals, tailoring and the tracker.</p>
     {% endif %}
   </div>
+  <div class="card" id="invite">
+    <h2>Invite friends</h2>
+    <p>Each friend who joins and uploads a resume gives you <strong>+{{ settings().invite_bonus_applies }} free applications a day</strong>, up to {{ settings().max_auto_applies_per_day }} a day.</p>
+    {% if invite.joined %}<p class="small muted">{{ invite.joined }} {{ 'friend' if invite.joined == 1 else 'friends' }} joined{% if invite.bonus %} · +{{ invite.bonus }} a day earned{% endif %}{% if invite.joined > invite.counted %} · {{ invite.joined - invite.counted }} still to upload a resume{% endif %}.</p>{% endif %}
+    <label for="invite-link">Your link</label>
+    <input id="invite-link" type="text" value="{{ invite_url }}" readonly onfocus="this.select()">
+    {% set share = "I'm using " ~ settings().app_name ~ " to find fresher jobs and internships from LinkedIn hiring posts, and it applies from your own Gmail. Join with my link: " ~ invite_url %}
+    <div class="btn-row" style="margin-top:.75rem">
+      <button class="btn btn-primary" type="button" data-copy="#invite-link">Copy link</button>
+      <a class="btn" href="https://wa.me/?text={{ share|urlencode }}" target="_blank" rel="noopener">Share on WhatsApp</a>
+    </div>
+  </div>
   <div class="card">
     <h2>Gmail</h2>
     {% if gmail_ok %}

@@ -27,3 +27,17 @@ if ("serviceWorker" in navigator) {
       seen.observe(el);
     });
 })();
+
+/* Copy buttons: <button data-copy="#id"> copies that element's value or text. */
+document.addEventListener("click", async (e) => {
+  const btn = e.target.closest("[data-copy]");
+  if (!btn) return;
+  const src = document.querySelector(btn.dataset.copy);
+  if (!src) return;
+  const text = "value" in src ? src.value : src.textContent;
+  try { await navigator.clipboard.writeText(text.trim()); }
+  catch { if ("select" in src) { src.select(); document.execCommand("copy"); } }
+  const was = btn.textContent;
+  btn.textContent = "Copied";
+  setTimeout(() => { btn.textContent = was; }, 1500);
+});

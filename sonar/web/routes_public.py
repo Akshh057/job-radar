@@ -324,7 +324,7 @@ def manifest():
         "name": st.app_name, "short_name": st.app_name,
         "description": "Hidden jobs and internships for students, minutes after they’re posted.",
         "start_url": "/app?source=pwa", "scope": "/", "display": "standalone",
-        "background_color": "#ffffff", "theme_color": "#1f2b4d", "lang": "en", "categories": ["business", "education"],
+        "background_color": "#ffffff", "theme_color": "#ffffff", "lang": "en", "categories": ["business", "education"],
         "icons": [
             {"src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
             {"src": "/static/icons/icon-512.png", "sizes": "512x512", "type": "image/png"},

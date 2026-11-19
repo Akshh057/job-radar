@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from sonar.channels.bot import read_link_token
 from sonar.db import get_db
 from sonar.models import ChannelLink, User
-from sonar.services import gmail
+from sonar.services import gmail, invites
 from sonar.settings import get_settings
 from sonar.web.deps import current_user, flash, render, require_user
 from sonar.web.ratelimit import signin_limit
@@ -38,6 +38,15 @@ def login_page(request: Request, next: str = "/app", role: str = "student", user
     if user:
         return RedirectResponse(_safe_next(next), 303)
     return render(request, "login.html", {"next": _safe_next(next), "role": role})
+
+
+@router.get("/i/{code}")
+def invite_landing(request: Request, code: str, s: Session = Depends(get_db)):
+    """A friend's invite link: remember who sent it, then show the homepage."""
+    if invites.inviter_for(s, code[:16]):
+        request.session["invite"] = code[:16]
+        request.session.setdefault("ref", "invite")
+    return RedirectResponse("/", 303)
 
 
 @router.get("/start")
@@ -86,6 +95,8 @@ def google_callback(request: Request, code: str = "", state: str = "", error: st
         user = User(email=info["email"].lower(), name=info.get("name", ""), role=flow.get("role", "student"),
                     ref_source=request.session.get("ref", ""))
         s.add(user)
+        s.flush()
+        invites.link_new_user(s, user, request.session.get("invite"))
     user.google_sub = info["sub"]
     s.flush()
     if flow.get("gmail") or "gmail.send" in tok.get("scope", ""):
@@ -120,6 +131,7 @@ def dev_login(request: Request, email: str = Form(...), name: str = Form(""), ro
                     ref_source=request.session.get("ref", ""))
         s.add(user)
         s.flush()
+        invites.link_new_user(s, user, request.session.get("invite"))
     _link_pending_chat(request, s, user, request.session.get("chat_link"))
     request.session.clear()
     request.session["uid"] = user.id

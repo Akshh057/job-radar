@@ -72,6 +72,8 @@ class Settings(BaseSettings):
     # Plans. Free students get this many applications a day; trial/unlimited lift it.
     free_applies_per_day: int = 10
     trial_days: int = 7
+    # Invite a friend: extra free applications a day for each invited friend who uploads a resume.
+    invite_bonus_applies: int = 5
     # Hard safety cap for every plan, so a student's Gmail never looks like a spammer.
     max_auto_applies_per_day: int = 40
     followup_after_days: int = 5

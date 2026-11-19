@@ -5,6 +5,7 @@
 <div class="wrap">
   <h1>Admin</h1>
   <p class="lede">Signups, sends, failures and job supply. Days and times are India time.</p>
+  <div class="btn-row" style="margin-bottom:1.5rem"><a class="btn btn-primary" href="/admin/leads">Companies to contact</a></div>
 
   {% if stats.jobs_today < low_supply %}
   <div class="card card-dark" style="margin-bottom:1rem"><p style="margin:0"><strong>Low job supply today:</strong> {{ stats.jobs_today }} new jobs so far (alert below {{ low_supply }}). If this stays low, check the scraper and board logs.</p></div>

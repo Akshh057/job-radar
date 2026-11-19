@@ -19,7 +19,7 @@ from sonar.models import (
 )
 from sonar.queue import enqueue
 from sonar.resumes import pdf_text, store
-from sonar.services import actions, gmail, plans
+from sonar.services import actions, gmail, invites, plans
 from sonar.settings import get_settings
 from sonar.web.deps import flash, render, require_user
 
@@ -115,6 +115,7 @@ async def onboarding_save(
         p.resume_path, p.resume_text = path, text
         p.resume_review, p.resume_reviewed_at = {}, None
         new_resume = True
+        invites.reward_inviter(s, user)
     elif not p.resume_text:
         flash(request, "Upload your resume (PDF) to continue.")
         return RedirectResponse("/app/onboarding", 303)
@@ -275,7 +276,8 @@ def settings_page(request: Request, user: User = Depends(require_user), s: Sessi
     return render(request, "app_settings.html", _ctx(
         s, user, chats=chats, tg_url=tg_url, gmail_ok=gmail.gmail_connected(s, user.id),
         p=_profile(s, user), plan=plans.effective_plan(user), plan_text=plans.describe(user),
-        sent_today=actions.sent_today(s, user.id), daily_limit=plans.daily_limit(user)))
+        sent_today=actions.sent_today(s, user.id), daily_limit=plans.daily_limit(user),
+        invite_url=f"{st.base_url.rstrip('/')}/i/{invites.code_for(s, user)}", invite=invites.stats(s, user)))
 
 
 # ---------------------------------------------------------------- resume score

@@ -55,6 +55,12 @@ class User(Base):
     trial_used: Mapped[bool] = mapped_column(Boolean, default=False)
     # Which page or campaign brought them in (?ref=...), for growth reporting.
     ref_source: Mapped[str] = mapped_column(String(100), default="")
+    # Invite a friend: this student's share code (/i/<code>), who invited them, whether the
+    # inviter has been rewarded for them yet, and the extra daily applications earned so far.
+    invite_code: Mapped[Optional[str]] = mapped_column(String(16), unique=True)
+    invited_by_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)
+    invite_rewarded: Mapped[bool] = mapped_column(Boolean, default=False)
+    bonus_applies: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
 
     profile: Mapped[Optional["Profile"]] = relationship(back_populates="user", uselist=False)
@@ -370,6 +376,19 @@ class CompanyLead(Base):
     need: Mapped[str] = mapped_column(String(40), default="")   # full_pipeline | source_more | screen_pile | ...
     hires: Mapped[str] = mapped_column(String(40), default="")
     message: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
+
+
+class LeadOutreach(Base):
+    """A company the founders contacted (or skipped) from /admin/leads, so it leaves the list."""
+
+    __tablename__ = "lead_outreach"
+
+    company_key: Mapped[str] = mapped_column(String(200), primary_key=True)  # ai.normalise_company
+    company: Mapped[str] = mapped_column(String(200), default="")
+    job_id: Mapped[Optional[str]] = mapped_column(ForeignKey("jobs.id", ondelete="SET NULL"))
+    status: Mapped[str] = mapped_column(String(20), default="contacted")  # contacted | skipped
+    by_user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
 
 

@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Companies to contact · {{ settings().app_name }}{% endblock %}
+{% block head %}<meta name="robots" content="noindex">{% endblock %}
+{% block main %}
+<div class="wrap">
+  <p class="small"><a href="/admin">← Admin</a></p>
+  <h1>Companies to contact</h1>
+  <p class="lede">Companies that posted a fresher or intern role in India in the last {{ days }} days, most matched students first. Send the message yourself from LinkedIn or your Gmail, then mark it so it leaves the list.</p>
+
+  {% if leads %}
+  <div class="grid-2 settings-grid">
+    {% for l in leads %}{% set j = l.job %}
+    <div class="card lead">
+      <div class="lead-top">
+        <h2>{{ l.company }}</h2>
+        {% if l.matched %}<span class="fit">{{ l.matched }} matched</span>{% endif %}
+      </div>
+      <p class="small muted" style="margin:0 0 .75rem"><a href="{{ j.post_url }}" target="_blank" rel="noopener">{{ j.title }}</a> · {{ j.created_at|age }} ago{% if l.roles > 1 %} · {{ l.roles }} open roles{% endif %}</p>
+      {% if j.poster_name or l.email %}
+      <p class="small" style="margin:0 0 .75rem">
+        {% if j.poster_name %}<strong>{{ j.poster_name }}</strong>{% if j.poster_title %}<span class="muted">, {{ j.poster_title[:90] }}</span>{% endif %}{% endif %}
+        {% if l.email %}{% if j.poster_name %}<br>{% endif %}<span class="muted">{{ l.email }}</span>{% endif %}
+      </p>
+      {% else %}
+      <p class="small muted" style="margin:0 0 .75rem">No person or email in the post. Find the founder or hiring manager on LinkedIn.</p>
+      {% endif %}
+      <label for="msg-{{ loop.index }}">Message</label>
+      <textarea id="msg-{{ loop.index }}" rows="9">{{ l.message }}</textarea>
+      <div class="btn-row" style="margin-top:.75rem">
+        <button class="btn btn-primary" type="button" data-copy="#msg-{{ loop.index }}">Copy message</button>
+        {% if j.poster_url %}<a class="btn" href="{{ j.poster_url }}" target="_blank" rel="noopener">Open LinkedIn</a>{% endif %}
+        {% if l.email %}<a class="btn" href="mailto:{{ l.email }}?subject={{ l.subject|urlencode }}&body={{ l.message|urlencode }}">Email</a>{% endif %}
+      </div>
+      <div class="btn-row" style="margin-top:.5rem">
+        {% for st, label in [('contacted', 'Mark contacted'), ('skipped', 'Skip')] %}
+        <form class="inline" method="post" action="/admin/leads/mark">
+          <input type="hidden" name="company_key" value="{{ l.key }}"><input type="hidden" name="company" value="{{ l.company }}">
+          <input type="hidden" name="job_id" value="{{ j.id }}"><input type="hidden" name="status" value="{{ st }}">
+          <button class="btn{% if st == 'skipped' %} btn-ghost{% endif %}" type="submit">{{ label }}</button>
+        </form>
+        {% endfor %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="card"><p class="muted" style="margin:0">No new companies to contact. New fresher and intern posts show up here as they're found.</p></div>
+  {% endif %}
+
+  {% if contacted %}
+  <h2 style="margin-top:2rem">Already handled</h2>
+  <div class="table-wrap"><table class="table"><thead><tr><th>Company</th><th>Status</th><th>When</th></tr></thead><tbody>
+    {% for c in contacted %}<tr><td>{{ c.company or c.company_key }}</td><td>{{ c.status }}</td><td>{{ c.created_at.astimezone(ist).strftime('%d %b %H:%M') }}</td></tr>{% endfor %}
+  </tbody></table></div>
+  {% endif %}
+</div>
+{% endblock %}
