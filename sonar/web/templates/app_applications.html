@@ -3,7 +3,7 @@
 {% block main %}
 <div class="wrap">
   <h1>Applications</h1>
-  <p class="lede">Everything you've applied to, from Gmail or by hand. We follow up automatically after {{ settings().followup_after_days }} days if nobody replies, at most twice, and tell you when someone does.</p>
+  <p class="lede">Everything you've applied to, from your Gmail or on the company's site. We follow up automatically after {{ settings().followup_after_days }} days if nobody replies, at most twice, and tell you when someone does.</p>
   <div class="stats">
     <div class="stat"><b>{{ apps|length }}</b><span>tracked</span></div>
     <div class="stat"><b>{{ sent }}</b><span>sent</span></div>
@@ -11,29 +11,34 @@
     <div class="stat"><b>{{ by_state.get('interview', [])|length }}</b><span>interviews</span></div>
   </div>
   {% if apps %}
-  <div class="table-wrap"><table class="table">
-    <thead><tr><th>Role</th><th>Status</th><th>Sent</th><th>Follow-ups</th><th>Update</th></tr></thead>
-    <tbody>
+  <ul class="app-list">
     {% for a in apps %}
-      <tr>
-        <td><a href="/app/applications/{{ a.id }}"><strong>{{ a.job.title }}</strong></a><br><span class="muted">{{ a.job.company }}</span></td>
-        <td><span class="status {{ a.status }}">{{ a.status }}</span>{% if a.error and a.status == 'failed' %}<br><span class="small muted">{{ a.error }}</span>{% endif %}</td>
-        <td>{{ a.sent_at.strftime('%d %b') if a.sent_at else '–' }}</td>
-        <td>{{ a.followups_sent }}{% if a.next_followup_at %}<br><span class="small muted">next {{ a.next_followup_at.strftime('%d %b') }}</span>{% endif %}</td>
-        <td>
-          {% if a.status not in ('queued', 'sending') %}
-          <form method="post" action="/app/applications/{{ a.id }}/status" style="display:flex;gap:6px">
-            <select name="status" aria-label="Status for {{ a.job.title }}">
-              {% for st in ['sent', 'replied', 'interview', 'offer', 'rejected'] %}<option value="{{ st }}" {% if st == a.status %}selected{% endif %}>{{ st|capitalize }}</option>{% endfor %}
-            </select>
-            <button class="btn" type="submit">Save</button>
-          </form>
-          {% endif %}
-        </td>
-      </tr>
+    <li class="card app-item">
+      <div class="app-main">
+        <a class="app-title" href="/app/applications/{{ a.id }}">{{ a.job.title }}</a>
+        <div class="muted small">{{ a.job.company or 'Company not named' }}</div>
+        <div class="app-meta small">
+          <span class="status plain {{ a.status }}">{{ a.status|status_word }}</span>
+          {% if a.sent_at %}<span>Sent {{ a.sent_at|ist('%d %b') }}</span>{% endif %}
+          {% if a.followups_sent %}<span>{{ a.followups_sent }} follow-up{{ 's' if a.followups_sent != 1 }}</span>{% endif %}
+          {% if a.next_followup_at %}<span>Next follow-up {{ a.next_followup_at|ist('%d %b') }}</span>{% endif %}
+        </div>
+        {% if a.error and a.status == 'failed' %}<p class="small muted" style="margin:.375rem 0 0">{{ a.error }}</p>{% endif %}
+      </div>
+      {% if a.status not in ('queued', 'sending', 'draft', 'failed') %}
+      <form class="app-update" method="post" action="/app/applications/{{ a.id }}/status">
+        <select name="status" aria-label="Status for {{ a.job.title }}">
+          {% if a.status == 'manual' or not a.gmail_message_id %}<option value="manual" {% if a.status == 'manual' %}selected{% endif %}>To apply</option>{% endif %}
+          {% for st in ['sent', 'replied', 'interview', 'offer', 'rejected'] %}<option value="{{ st }}" {% if st == a.status %}selected{% endif %}>{{ st|status_word }}</option>{% endfor %}
+        </select>
+        <button class="btn" type="submit">Update</button>
+      </form>
+      {% elif a.status in ('draft', 'failed') %}
+      <a class="btn btn-primary" href="/app/applications/{{ a.id }}">{{ 'Review and send' if a.status == 'draft' else 'Fix and resend' }}</a>
+      {% endif %}
+    </li>
     {% endfor %}
-    </tbody>
-  </table></div>
+  </ul>
   {% else %}
   <div class="card"><p class="muted" style="margin:0">Nothing yet. Tap Apply for me on a <a href="/app">match</a>.</p></div>
   {% endif %}

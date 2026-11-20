@@ -15,17 +15,18 @@ from sonar.channels.bot import connect_code
 from sonar.db import get_db
 from sonar.ingest import INDIAN_CITIES
 from sonar.models import (
-    Application, ChannelLink, InterviewInvite, Job, Match, Profile, ReferralRequest, SavedJob, Screening, User,
+    Application, ChannelLink, InterviewInvite, Job, Match, Profile, ReferralRequest, SavedJob, Screening, Task, User,
 )
 from sonar.queue import enqueue
 from sonar import skills as skill_list
 from sonar.resumes import pdf_text, store
 from sonar.services import actions, gmail, invites, plans
 from sonar.settings import get_settings
-from sonar.web.deps import flash, render, require_user
+from sonar.web.deps import flash, render, require_user, status_word
 
 router = APIRouter(prefix="/app")
 
+WEB_AI_SECONDS = 20  # longest a page waits for the AI before using a plain fallback
 TRACKER_STATES = ["manual", "draft", "queued", "sent", "replied", "interview", "offer", "rejected", "failed"]
 
 
@@ -102,6 +103,7 @@ async def onboarding_save(
     job_types: list[str] = Form([]),
     remote_ok: bool = Form(False),
     min_stipend: str = Form("0"),
+    experience: str = Form(""),
     skills: str = Form(""),
     apply_mode: str = Form("ask"),
     visible_to_companies: bool = Form(False),
@@ -135,6 +137,8 @@ async def onboarding_save(
     p.cities = [c for c in cities if c in INDIAN_CITIES]
     p.job_types = [j for j in job_types if j in ("internship", "full_time")] or ["internship", "full_time"]
     p.remote_ok = remote_ok
+    if experience.isdigit():
+        p.experience_years = min(int(experience), 40)
     # The box shows Indian grouping (1,00,000), so keep only the digits.
     p.min_stipend = min(int("".join(ch for ch in min_stipend if ch.isdigit())[:9] or 0), 10_000_000)
     p.skills = [x.strip().lower() for x in skills.split(",") if x.strip()][:25] or p.skills
@@ -153,9 +157,17 @@ async def onboarding_save(
 
 @router.post("/jobs/{job_id}/apply")
 def apply(request: Request, job_id: str, send: bool = Form(False), user: User = Depends(require_user), s: Session = Depends(get_db)):
-    app, msg = actions.apply_now(s, user.id, job_id, approved=send)
+    if not s.get(Job, job_id):
+        _404()
+    gmail_ok = gmail.gmail_connected(s, user.id)
+    with ai.time_limit(WEB_AI_SECONDS):
+        app, msg = actions.apply_now(s, user.id, job_id, approved=send and gmail_ok)
     if app.status == "manual":
-        flash(request, "No email in this post, so apply through the post. It's in your tracker.")
+        flash(request, "This post has no email, so apply the way it asks. We've added it to your applications.")
+    elif send and not gmail_ok and app.status == "draft":
+        flash(request, "Your email is ready. Connect Gmail and we'll send it from your own address.")
+    elif app.status == "queued":
+        flash(request, f"Sending to {app.to_email} from your Gmail. This page updates when it's out.")
     return RedirectResponse(f"/app/applications/{app.id}", 303)
 
 
@@ -174,22 +186,40 @@ def save_job(request: Request, job_id: str, back: str = Form("/app"), user: User
 
 @router.post("/jobs/{job_id}/referral")
 def referral(request: Request, job_id: str, user: User = Depends(require_user), s: Session = Depends(get_db)):
-    flash(request, actions.request_referral(s, user.id, job_id))
+    with ai.time_limit(WEB_AI_SECONDS):
+        flash(request, actions.request_referral(s, user.id, job_id))
     return RedirectResponse("/app/referrals", 303)
 
 
 @router.post("/jobs/{job_id}/skip")
-def skip(job_id: str, user: User = Depends(require_user), s: Session = Depends(get_db)):
+def skip(request: Request, job_id: str, back: str = Form("/app"), user: User = Depends(require_user),
+         s: Session = Depends(get_db)):
     m = s.scalars(select(Match).where(Match.user_id == user.id, Match.job_id == job_id)).first()
+    job = s.get(Job, job_id)
     if m:
         m.status = "skipped"
-    return RedirectResponse("/app", 303)
+    saved = s.get(SavedJob, (user.id, job_id))
+    if saved:
+        s.delete(saved)  # skipping a saved job means you're done with it
+    if job and (m or saved):
+        flash(request, f"Skipped {job.title}. Changed your mind? It's under Skipped.")
+    return RedirectResponse(back if back.startswith("/") and not back.startswith("//") else "/app", 303)
+
+
+@router.post("/jobs/{job_id}/unskip")
+def unskip(request: Request, job_id: str, user: User = Depends(require_user), s: Session = Depends(get_db)):
+    m = s.scalars(select(Match).where(Match.user_id == user.id, Match.job_id == job_id)).first()
+    if m and m.status == "skipped":
+        m.status = "notified"  # back in Open without a second chat alert
+        flash(request, f"{m.job.title} is back in your matches.")
+    return RedirectResponse("/app?show=skipped", 303)
 
 
 @router.get("/jobs/{job_id}/tailor")
 def tailor(request: Request, job_id: str, user: User = Depends(require_user), s: Session = Depends(get_db)):
     job = s.get(Job, job_id) or _404()
-    tr = ai.tailor_resume(actions._student(s, user.id), actions._job(job))
+    with ai.time_limit(WEB_AI_SECONDS):
+        tr = ai.tailor_resume(actions._student(s, user.id), actions._job(job))
     return render(request, "tailor.html", _ctx(s, user, job=job, tr=tr))
 
 
@@ -234,23 +264,42 @@ def application_edit(request: Request, app_id: int, subject: str = Form(...), bo
 
 
 @router.post("/applications/{app_id}/status")
-def application_status(app_id: int, status: str = Form(...), user: User = Depends(require_user), s: Session = Depends(get_db)):
-    """Students record outcomes we can't see (an interview call, an offer)."""
+def application_status(request: Request, app_id: int, status: str = Form(...), back: str = Form("/app/applications"),
+                       user: User = Depends(require_user), s: Session = Depends(get_db)):
+    """People record outcomes we can't see: applied on the company's site, an interview call, an offer."""
     app = s.get(Application, app_id)
     if not app or app.user_id != user.id:
         _404()
-    if status in ("sent", "replied", "interview", "offer", "rejected") and app.status not in ("queued", "sending"):
+    allowed = {"sent", "replied", "interview", "offer", "rejected"} | ({"manual"} if not app.gmail_message_id else set())
+    if status in allowed and app.status not in ("queued", "sending", "draft", "failed") and status != app.status:
         app.status = status
         if status != "sent":
             app.next_followup_at = None
-    return RedirectResponse("/app/applications", 303)
+        flash(request, f"Marked as {status_word(status).lower()}: {app.job.title}.")
+    return RedirectResponse(back if back.startswith("/") and not back.startswith("//") else "/app/applications", 303)
 
 
 @router.get("/referrals")
 def referrals(request: Request, user: User = Depends(require_user), s: Session = Depends(get_db)):
     reqs = s.scalars(select(ReferralRequest).where(ReferralRequest.user_id == user.id)
                      .order_by(ReferralRequest.created_at.desc())).all()
-    return render(request, "app_referrals.html", _ctx(s, user, reqs=reqs, gmail_ok=gmail.gmail_connected(s, user.id)))
+    return render(request, "app_referrals.html", _ctx(s, user, reqs=reqs, searches=_referrer_searches(s, user, reqs),
+                                                      gmail_ok=gmail.gmail_connected(s, user.id)))
+
+
+def _referrer_searches(s: Session, user: User, reqs: list) -> list[dict]:
+    """Referrer searches still running or that found nobody, so web-only users see the outcome
+    (chat users also get a message). Finished tasks are cleaned up after 3 days."""
+    have = {r.job_id for r in reqs}
+    out = []
+    for t in s.scalars(select(Task).where(Task.kind == "find_referrers", Task.payload["user_id"].as_integer() == user.id)
+                       .order_by(Task.created_at.desc()).limit(20)):
+        job = s.get(Job, t.payload.get("job_id", ""))
+        if not job or job.id in have or any(o["job"].id == job.id for o in out):
+            continue
+        state = {"queued": "searching", "running": "searching", "done": "none"}.get(t.status, "failed")
+        out.append({"job": job, "state": state})
+    return out
 
 
 @router.post("/referrals/{req_id}/send")
@@ -317,7 +366,8 @@ def resume_rereview(request: Request, user: User = Depends(require_user), s: Ses
 
 
 def _review(p: Profile) -> None:
-    p.resume_review = ai.review_resume(p.resume_text, p.roles)
+    with ai.time_limit(WEB_AI_SECONDS):  # too slow: the rule-based review answers instead
+        p.resume_review = ai.review_resume(p.resume_text, p.roles)
     p.resume_reviewed_at = datetime.now(timezone.utc)
 
 

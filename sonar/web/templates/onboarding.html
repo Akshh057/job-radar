@@ -22,6 +22,15 @@
       <label class="check" style="margin-top:10px"><input type="checkbox" name="remote_ok" value="true" {% if p.remote_ok %}checked{% endif %}> Remote roles are fine too</label>
     </fieldset>
     <fieldset class="field" style="border:0;padding:0;margin:0 0 18px">
+      <legend style="font-weight:600;font-size:.875rem;margin-bottom:6px">Work experience</legend>
+      <div class="choices">
+        {% for v, label in [(0, 'New to work'), (1, '1–2 years'), (3, '3–5 years'), (6, '6–9 years'), (10, '10+ years')] %}
+        <label class="choice"><input type="radio" name="experience" value="{{ v }}" {% if p.experience_years is not none and (p.experience_years >= v) and (loop.last or p.experience_years < [1, 3, 6, 10, 99][loop.index0]) %}checked{% endif %}><span>{{ label }}</span></label>
+        {% endfor %}
+      </div>
+      <div class="hint">Full-time work, not internships. Leave empty and we'll read it from your resume.</div>
+    </fieldset>
+    <fieldset class="field" style="border:0;padding:0;margin:0 0 18px">
       <legend style="font-weight:600;font-size:.875rem;margin-bottom:6px">Looking for</legend>
       <div class="choices">
         <label class="choice"><input type="checkbox" name="job_types" value="internship" {% if 'internship' in p.job_types %}checked{% endif %}><span>Internships</span></label>

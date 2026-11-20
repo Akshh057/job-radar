@@ -316,7 +316,8 @@ def request_referral(s, user_id: int, job_id: str) -> str:
     if not refs:
         enqueue(s, "find_referrers", {"company": job.company, "user_id": user_id, "job_id": job_id},
                 dedupe_key=f"find_referrers:{ai.normalise_company(job.company)}:{user_id}")
-        return f"Looking for people at {job.company} who've posted that they give referrals. I'll message you."
+        return (f"Looking for people at {job.company} who've posted that they give referrals. "
+                "This takes a few minutes; the result shows up here.")
     ref = refs[0]
     email = ai.write_referral_ask(_student(s, user_id), _job(job),
                                   {"name": ref.name, "headline": ref.headline, "post_url": ref.post_url})
@@ -333,12 +334,12 @@ def request_referral(s, user_id: int, job_id: str) -> str:
                f"Found {who}, who posted they refer at {job.company}.\n\nI'll send this from your Gmail:\n\n{email.body}",
                buttons=[{"label": "Send it", "data": f"sr:{req.id}"}, {"label": "Not now", "data": f"xr:{req.id}"}],
                links=[{"label": "Their post", "url": ref.post_url}])
-        return f"Found {who}. Check the draft I sent you."
+        return f"Found {who}. Your message is ready below."
     notify(s, user_id, f"ref_manual:{req.id}",
            f"Found {who}, who posted they refer at {job.company}. They didn't share an email, so send "
            f"this as a LinkedIn message:\n\n{email.body}",
            links=[{"label": "Open their post", "url": ref.post_url}])
-    return f"Found {who}. I sent you a message to paste on LinkedIn."
+    return f"Found {who}. Copy the message below and send it on LinkedIn."
 
 
 def approve_referral(s, req_id: int, user_id: int) -> str:

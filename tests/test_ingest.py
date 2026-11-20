@@ -194,3 +194,24 @@ def test_busy_groq_model_rests_only_as_long_as_groq_asks(groq_on, monkeypatch):
     ai.set_groq_http(FakeGroq({"openai/gpt-oss-120b": 429, "openai/gpt-oss-20b": fields().model_dump_json()}))
     ai.extract_job(POST)
     assert 25 < ai._resting["groq:openai/gpt-oss-120b"] - time.monotonic() <= 30
+
+
+def test_slow_ai_in_a_web_request_falls_back_to_the_template(ai_on, monkeypatch):
+    import time as _time
+
+    class Slow:
+        models = SimpleNamespace(generate_content=lambda **kw: _time.sleep(3))
+
+    monkeypatch.setattr(get_settings(), "groq_api_key", "")
+    ai.set_client(Slow())
+    student = {"name": "Riya Sharma", "resume_text": "SQL, Python", "skills": ["sql"]}
+    job = {"title": "Data Analyst", "company": "Swiggy", "poster_name": "Asha", "raw_text": "Hiring a data analyst"}
+    t0 = _time.monotonic()
+    with ai.time_limit(0.5):
+        email = ai.write_application(student, job)
+    assert _time.monotonic() - t0 < 2
+    assert email.body.startswith("Hi Asha,") and "Data Analyst" in email.body
+    # Outside a web request (a background task), the error still reaches the queue so it retries.
+    ai.set_client(FakeClient(RuntimeError("overloaded")))
+    with pytest.raises(RuntimeError):
+        ai.write_application(student, job)

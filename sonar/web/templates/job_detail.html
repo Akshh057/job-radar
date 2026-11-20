@@ -22,7 +22,7 @@
 {% block main %}
 <div class="wrap split">
   <article>
-    {% if job.summary %}<p class="jd-summary">{{ job.summary }}</p>{% endif %}
+    {% if job.summary and job.summary[:80] not in job.raw_text %}<p class="jd-summary">{{ job.summary }}</p>{% endif %}
     {% if job.skills %}<div class="why" style="margin-bottom:32px">{% for s in job.skills %}<span class="tag">{{ s }}</span>{% endfor %}</div>{% endif %}
     {% if job.is_hidden %}
     <h2>The original post</h2>
@@ -32,11 +32,11 @@
     {% endif %}
     <div class="post-text">{{ job.raw_text }}</div>
     <h2 style="margin-top:48px">Interview advice</h2>
-    <p class="muted">Going for this role{% if job.company %} at {{ job.company }}{% endif %}? A few things that help freshers walk in prepared.</p>
+    <p class="muted">Going for this role{% if job.company %} at {{ job.company }}{% endif %}? A few things that help you walk in prepared.</p>
     <ul class="tip-list">{% for t in tips %}<li>{{ t }}</li>{% endfor %}</ul>
   </article>
-  <aside>
-    <div class="card">
+  <aside class="jd-side">
+    <div class="card jd-apply">
       <h2>Apply</h2>
       {% if user and user.role == 'student' %}
         {% if job.direct_email %}

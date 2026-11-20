@@ -77,6 +77,19 @@ code { background: var(--blue-tint); padding: 1px 6px; border-radius: 6px; font-
   .h-over .h-nav, .ph .h-nav { width: auto; }
   .h-over .h-nav a:not(.h-btn), .ph .h-nav a:not(.h-btn) { display: none; }
 }
+/* Signed in, up to tablet width: every page keeps the app menu, as one row under the logo that
+   scrolls sideways instead of wrapping into two rows. */
+@media (max-width: 900px) {
+  .h-bar:has(.is-app) { flex-wrap: wrap; row-gap: .625rem; }
+  .h-nav.is-app, .h-over .h-nav.is-app, .ph .h-nav.is-app { width: calc(100% + 2 * var(--m)); margin: 0 calc(-1 * var(--m)); padding: 0 var(--m) .625rem;
+    flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 1.25rem; justify-content: flex-start; }
+  .h-nav.is-app::-webkit-scrollbar { display: none; }
+  .h-over .h-nav.is-app a:not(.h-btn), .ph .h-nav.is-app a:not(.h-btn) { display: inline; }
+  .h-nav.is-app .h-btn { display: none; }
+  .h-nav.is-app a[aria-current="page"] { text-underline-offset: 6px; }
+}
+@media (min-width: 901px) { .h-phone-only { display: none; } }
+
 
 /* ---------------------------------------------------------------- page head (public pages) */
 .ph { position: relative; overflow: hidden; background: var(--blue); color: var(--on-blue); }

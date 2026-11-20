@@ -75,5 +75,7 @@ def apply_parsed(s, user_id: int) -> None:
         p.degree = parsed.degree[:200]
     if not p.grad_year and parsed.grad_year:
         p.grad_year = parsed.grad_year
+    if p.experience_years is None and parsed.years_experience is not None:
+        p.experience_years = max(0, min(parsed.years_experience, 40))
     if u and not u.name and parsed.name:
         u.name = parsed.name[:200]

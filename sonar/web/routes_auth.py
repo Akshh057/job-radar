@@ -69,13 +69,13 @@ def google_start(request: Request, next: str = "/app", role: str = "student"):
 
 
 @router.get("/auth/gmail", dependencies=[Depends(signin_limit)])
-def gmail_start(request: Request, user: User = Depends(require_user)):
+def gmail_start(request: Request, next: str = "/app/settings", user: User = Depends(require_user)):
     """Second consent: send mail + read thread metadata (reply tracking)."""
     if not get_settings().google_enabled:
         flash(request, "Google isn't configured on this server yet (GOOGLE_CLIENT_ID).")
         return RedirectResponse("/app/settings", 303)
     state = secrets.token_urlsafe(24)
-    request.session["oauth"] = {"state": state, "next": "/app/settings", "role": user.role, "gmail": True}
+    request.session["oauth"] = {"state": state, "next": _safe_next(next), "role": user.role, "gmail": True}
     return RedirectResponse(gmail.auth_url(state, gmail=True, login_hint=user.email or ""), 303)
 
 

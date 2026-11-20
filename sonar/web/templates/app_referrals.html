@@ -3,27 +3,38 @@
 {% block main %}
 <div class="wrap">
   <h1>Referrals</h1>
-  <p class="lede">People who posted publicly that they refer at their company. We draft the ask; nothing goes out until you tap Send. Without an email in their post, copy the message and send it on LinkedIn.</p>
+  <p class="lede">People who posted publicly that they refer at their company. We draft the ask; nothing goes out until you tap Send. If they didn't share an email, copy the message and send it on LinkedIn.</p>
+  {% for x in searches %}
+  <div class="card ref-search">
+    <p style="margin:0">{% if x.state == 'searching' %}<span class="status plain queued">Searching</span> Looking for people at <strong>{{ x.job.company }}</strong> who give referrals, for {{ x.job.title }}. This takes a few minutes; refresh to check.
+      {% elif x.state == 'none' %}<span class="status plain">Nobody found</span> No one at <strong>{{ x.job.company }}</strong> has posted that they give referrals. Applying directly is your best move for {{ x.job.title }}.
+      {% else %}<span class="status plain failed">Couldn't search</span> The search for <strong>{{ x.job.company }}</strong> failed. Try Ask for a referral again later.{% endif %}</p>
+    {% if x.state == 'none' %}<form class="inline" method="post" action="/app/jobs/{{ x.job.id }}/apply" style="margin-top:.75rem"><button class="btn btn-primary" type="submit">Apply now</button></form>{% endif %}
+  </div>
+  {% endfor %}
   {% for r in reqs %}
   <div class="card">
     <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap">
       <div>
-        <h2 style="margin:0">{{ r.referrer.name }} <span class="status {{ r.status }}">{{ r.status }}</span></h2>
+        <h2 style="margin:0">{{ r.referrer.name }} <span class="status plain {{ r.status }}">{{ r.status|status_word('referral') }}</span></h2>
         <p class="small muted" style="margin:2px 0 0">{{ r.referrer.headline[:140] }}</p>
         <p class="small" style="margin:4px 0 0">For {{ r.job.title }} at {{ r.job.company }}</p>
       </div>
-      <div style="display:flex;gap:6px;align-items:start">
+      <div class="btn-row" style="align-items:start">
         <a class="btn" href="{{ r.referrer.post_url }}" target="_blank" rel="noopener">Their post</a>
         {% if r.status == 'draft' %}
           {% if gmail_ok %}<form class="inline" method="post" action="/app/referrals/{{ r.id }}/send"><button class="btn btn-primary" type="submit">Send to {{ r.referrer.email }}</button></form>
-          {% else %}<a class="btn btn-primary" href="/auth/gmail">Connect Gmail to send</a>{% endif %}
+          {% else %}<a class="btn btn-primary" href="/auth/gmail?next=/app/referrals">Connect Gmail to send</a>{% endif %}
         {% endif %}
       </div>
     </div>
-    <details {% if r.status in ('draft','manual') %}open{% endif %}><summary>Message</summary><div class="post-text" style="margin-top:8px">{{ r.message }}</div></details>
+    <details {% if r.status in ('draft','manual') %}open{% endif %}><summary>Message</summary>
+      <div class="post-text" id="ref-msg-{{ r.id }}" style="margin-top:8px">{{ r.message }}</div>
+      <button class="btn{% if r.status == 'manual' %} btn-primary{% endif %}" type="button" data-copy="#ref-msg-{{ r.id }}" style="margin-top:.75rem">Copy message</button>
+    </details>
   </div>
   {% else %}
-  <div class="card"><p class="muted" style="margin:0">No referral asks yet. Tap Get a referral on any <a href="/app">match</a>.</p></div>
+  {% if not searches %}<div class="card"><p class="muted" style="margin:0">No referral asks yet. Tap Referral on any <a href="/app">match</a>.</p></div>{% endif %}
   {% endfor %}
 </div>
 {% endblock %}

@@ -14,7 +14,7 @@ def make_student(email="riya@example.com", name="Riya Sharma", chat="1001", gmai
         defaults = dict(
             roles=["data", "product"], cities=["Bengaluru"], job_types=["internship"],
             skills=["python", "sql", "excel"], resume_text="Riya Sharma. B.Com Gargi College 2026. SQL, Python.",
-            remote_ok=True,
+            remote_ok=True, visible_to_companies=True,
         )
         defaults.update(profile)
         s.add(Profile(user_id=u.id, **defaults))

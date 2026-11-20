@@ -2,7 +2,7 @@
   <div class="f-in">
     <div class="f-brand">
       <a class="f-mark" href="/">{{ settings().app_name }}</a>
-      <p>Hidden jobs and internships for students and new graduates, minutes after they’re posted.</p>
+      <p>Hidden jobs and internships for every job seeker, minutes after they’re posted.</p>
       {% set bot = settings().telegram_bot_username %}
       {% if bot %}<a href="https://t.me/{{ bot }}">t.me/{{ bot }}</a>{% else %}{% set em = settings().support_email %}<a href="mailto:{{ em }}">{{ em }}</a>{% endif %}
     </div>
@@ -23,5 +23,5 @@
       <a href="/contact">Contact</a><a href="/changelog">What’s new</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a>
     </nav>
   </div>
-  <div class="f-meta"><span>© 2026 {{ settings().app_name }}</span><span>Made for students</span></div>
+  <div class="f-meta"><span>© 2026 {{ settings().app_name }}</span><span>Made in India</span></div>
 </footer>

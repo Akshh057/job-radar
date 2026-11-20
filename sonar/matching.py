@@ -1,4 +1,4 @@
-"""Score how well a job fits a student. Pure function + two SQL entry points.
+"""Score how well a job fits a job seeker. Pure function + two SQL entry points.
 
 The score is deliberately explainable: each point comes with a reason the student
 sees ("Bengaluru", "internship", "uses python, sql"). No model call per pair, so
@@ -34,11 +34,15 @@ def score(job: Job, p: Profile) -> Fit:
     reasons: list[str] = []
     pts = 0
 
-    # Hard blockers first.
-    if job.min_years is not None and job.min_years >= 2:
+    # Hard blockers first. Experience comes from the resume (or the person's own pick);
+    # unknown counts as new to work until the resume has been read.
+    yrs = p.experience_years or 0
+    if job.min_years is not None and job.min_years > yrs + 1:  # one year short is still worth a try
         return Fit(0, blocked=f"needs {job.min_years}+ years")
-    if job.level == "experienced":
+    if job.level == "experienced" and job.min_years is None and yrs < 2:
         return Fit(0, blocked="experienced hires only")
+    if yrs >= 2 and (job.level in ("intern", "fresher") or job.job_type == "internship"):
+        return Fit(0, blocked="entry-level role")
     if job.market and job.market != "india" and not job.remote:
         return Fit(0, blocked="outside India")
     if p.min_stipend and job.stipend_max and job.stipend_max < p.min_stipend:
@@ -71,9 +75,12 @@ def score(job: Job, p: Profile) -> Fit:
     elif not job.job_type:
         pts += 7
 
-    if job.level in ("intern", "fresher"):
+    if yrs < 2 and job.level in ("intern", "fresher"):
         pts += 10
         reasons.append("open to freshers" if job.level == "fresher" else "intern role")
+    elif yrs >= 2 and (job.level == "experienced" or (job.min_years and job.min_years <= yrs + 1)):
+        pts += 10
+        reasons.append(f"fits your {yrs}+ years")
 
     overlap = sorted(set(s.lower() for s in job.skills or []) & set(s.lower() for s in p.skills or []))
     if overlap:
@@ -164,7 +171,7 @@ def _after_match(s: Session, p: Profile, job: Job, fit: Fit) -> None:
 
 # Blocker text -> the profile setting a student can change. "needs N+ years" falls through to experience.
 _BLOCK_GROUP = {"pays below your minimum": "stipend", "not in your cities": "cities",
-                "experienced hires only": "experience"}
+                "experienced hires only": "experience", "entry-level role": "entry"}
 
 
 @dataclass

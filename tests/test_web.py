@@ -300,3 +300,60 @@ def test_short_match_list_still_explains(client):
     _onboard(client, "isha@example.com")
     page = client.get("/app").text
     assert "Product Analyst Intern" in page and "Only 1 exact match so far" in page
+
+
+def test_apply_for_me_without_gmail_keeps_a_draft(client):
+    make_student(email="riya@example.com")
+    jid = make_job()
+    login(client, "riya@example.com")
+    r = client.post(f"/app/jobs/{jid}/apply", data={"send": "true"}, follow_redirects=True)
+    assert "Connect Gmail and we" in r.text and "Draft" in r.text
+    with session_scope() as s:
+        assert s.scalars(select(Application)).one().status == "draft"  # never queued without Gmail
+
+
+def test_site_application_marked_applied_from_its_page(client):
+    make_student(email="riya@example.com")
+    jid = make_job(direct_email="")
+    login(client, "riya@example.com")
+    url = client.post(f"/app/jobs/{jid}/apply", follow_redirects=False).headers["location"]
+    page = client.get(url).text
+    assert "To apply" in page and "applied</button>" in page, page[page.find('<main'):][:1500]
+    app_id = int(url.rsplit("/", 1)[1])
+    r = client.post(f"/app/applications/{app_id}/status", data={"status": "sent", "back": url}, follow_redirects=True)
+    assert "Marked as applied" in r.text and "You applied on their site" in r.text
+    # The tracker menu starts on the real state, never on "Applied" for a job you haven't applied to.
+    other = make_job("https://www.linkedin.com/posts/acme-activity-2", direct_email="", title="Data Analyst")
+    client.post(f"/app/jobs/{other}/apply")
+    tracker = client.get("/app/applications").text
+    assert '<option value="manual" selected>To apply</option>' in tracker
+
+
+def test_referral_search_shows_on_the_web(client):
+    make_student(email="riya@example.com", chat="")
+    jid = make_job()
+    login(client, "riya@example.com")
+    r = client.post(f"/app/jobs/{jid}/referral", follow_redirects=True)
+    assert r.status_code == 200 and "result shows up here" in r.text and "Searching" in r.text
+
+
+def test_skip_and_move_back(client):
+    make_student(email="riya@example.com")
+    jid = make_job()
+    login(client, "riya@example.com")
+    client.get("/app")
+    r = client.post(f"/app/jobs/{jid}/skip", data={"back": "/app?show=open"}, follow_redirects=True)
+    assert "under Skipped" in r.text
+    assert "Move back to matches" in client.get("/app?show=skipped").text
+    r = client.post(f"/app/jobs/{jid}/unskip", follow_redirects=True)
+    assert "back in your matches" in r.text
+
+
+def test_experience_pick_is_saved(client):
+    login(client, "dev@example.com")
+    pdf = make_pdf("Dev Rao. Senior backend engineer, 7 years at Flipkart and Razorpay. Go, Kafka, Postgres.")
+    client.post("/app/onboarding", files={"resume": ("cv.pdf", pdf, "application/pdf")},
+                data={"experience": "6", "job_types": ["full_time"]}, follow_redirects=False)
+    with session_scope() as s:
+        assert s.scalars(select(Profile)).one().experience_years == 6
+    assert 'name="experience" value="6" checked' in client.get("/app/onboarding").text

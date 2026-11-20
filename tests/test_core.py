@@ -57,6 +57,31 @@ def test_score_explains_and_blocks():
     assert matching.score(elsewhere, p).blocked == "not in your cities"
 
 
+def test_score_follows_the_persons_experience():
+    from sonar.models import Profile
+
+    def job(**kw):
+        base = dict(role_category="software", cities=["Pune"], job_type="full_time", level="", skills=[], remote=False)
+        return Job(**{**base, **kw})
+
+    fresher = Profile(roles=["software"], cities=["Pune"], job_types=["full_time"], skills=[], remote_ok=False,
+                      min_stipend=0, experience_years=0)
+    senior = Profile(roles=["software"], cities=["Pune"], job_types=["full_time"], skills=[], remote_ok=False,
+                     min_stipend=0, experience_years=6)
+    # A five-year role: not for a fresher, a fit for six years of work.
+    five = job(level="experienced", min_years=5)
+    assert matching.score(five, fresher).blocked == "needs 5+ years"
+    fit = matching.score(five, senior)
+    assert not fit.blocked and "fits your 6+ years" in fit.reasons
+    # A fresher role is held back from someone with six years, and shown to a fresher.
+    entry = job(level="fresher")
+    assert matching.score(entry, senior).blocked == "entry-level role"
+    assert "open to freshers" in matching.score(entry, fresher).reasons
+    # One year short is still worth a try.
+    assert not matching.score(job(min_years=7), senior).blocked
+    assert matching.score(job(min_years=8), senior).blocked
+
+
 def test_new_job_matches_student_and_sends_one_alert(sent_telegram):
     uid = make_student()
     make_student(email="b@x.com", chat="1002", roles=["design"], skills=["figma"])

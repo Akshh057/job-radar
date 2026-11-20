@@ -1,6 +1,6 @@
 <header class="h-bar{% if overlay %} h-over{% endif %}">
   <a class="h-mark" href="/">{{ settings().app_name }}</a>
-  <nav class="h-nav" aria-label="Main">
+  <nav class="h-nav{% if user and user.role != 'company' %} is-app{% endif %}" aria-label="Main">
     {% if user and user.role == 'company' %}
       <a href="/company">Roles</a>
       <a href="/company/setup">Company</a>
@@ -12,6 +12,7 @@
       <a href="/app/referrals"{% if request.url.path.startswith('/app/referrals') %} aria-current="page"{% endif %}>Referrals</a>
       <a href="/app/resume"{% if request.url.path.startswith('/app/resume') %} aria-current="page"{% endif %}>Resume</a>
       <a href="/app/settings"{% if request.url.path.startswith('/app/settings') %} aria-current="page"{% endif %}>Settings</a>
+      <a class="h-phone-only" href="/jobs"{% if request.url.path.startswith('/jobs') %} aria-current="page"{% endif %}>Jobs</a>
       <a class="h-btn" href="/jobs">Browse jobs</a>
     {% else %}
       <a href="/jobs">Jobs</a>

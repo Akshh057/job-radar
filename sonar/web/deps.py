@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import os
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from fastapi import Depends, HTTPException, Request
@@ -58,7 +58,33 @@ def clean_text(s: Optional[str], n: int = 300) -> str:
     return s if len(s) <= n else s[:n].rsplit(" ", 1)[0] + "…"
 
 
-templates.env.filters.update(indian=indian_digits, age=age_label, band=age_band, slug=slugify, inr=inr, clean=clean_text)
+IST = timezone(timedelta(hours=5, minutes=30))
+
+# What each stored status means, in words a job seeker uses.
+STATUS_WORDS = {
+    "manual": "To apply", "draft": "Draft", "queued": "Sending", "sending": "Sending", "sent": "Applied",
+    "replied": "Replied", "interview": "Interview", "offer": "Offer", "rejected": "Rejected", "failed": "Didn't send",
+    "approved": "Sending", "accepted": "Referred", "declined": "Declined",
+}
+
+
+def status_word(st: str, kind: str = "application") -> str:
+    if kind == "referral":
+        return {"draft": "Ready to send", "manual": "Send on LinkedIn", "sent": "Sent"}.get(st) or STATUS_WORDS.get(st, st)
+    return STATUS_WORDS.get(st, (st or "").replace("_", " ").capitalize())
+
+
+def ist(dt: Optional[datetime], fmt: str = "%d %b, %I:%M %p") -> str:
+    """A stored UTC time as Indian time, e.g. '20 Nov, 06:05 PM'."""
+    if not dt:
+        return ""
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(IST).strftime(fmt)
+
+
+templates.env.filters.update(indian=indian_digits, age=age_label, band=age_band, slug=slugify, inr=inr, clean=clean_text,
+                             status_word=status_word, ist=ist)
 templates.env.globals.update(settings=get_settings)
 
 

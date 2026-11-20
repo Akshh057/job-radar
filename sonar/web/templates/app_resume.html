@@ -3,7 +3,7 @@
 {% block main %}
 <div class="wrap resume-page">
   <h1>Your resume score</h1>
-  <p class="lede">How likely your resume is to get a reply for internships and fresher roles, and what to change first.</p>
+  <p class="lede">How likely your resume is to get a reply for the roles you want, and what to change first.</p>
 
   {% if review %}
   <div class="rv-top card">
@@ -15,8 +15,8 @@
       {% if review.strengths %}
       <ul class="rv-strengths">{% for x in review.strengths %}<li>{{ x }}</li>{% endfor %}</ul>
       {% endif %}
-      <p class="small muted">{% if review.source == 'ai' %}Read by AI against what recruiters for fresher roles look for.{% else %}Checked against the things recruiters for fresher roles look for first.{% endif %}
-        {% if p.resume_reviewed_at %}Scored {{ p.resume_reviewed_at.strftime('%d %b, %H:%M') }} UTC.{% endif %}</p>
+      <p class="small muted">{% if review.source == 'ai' %}Read by AI against what recruiters look for at your level.{% else %}Checked against the things recruiters look for first.{% endif %}
+        {% if p.resume_reviewed_at %}Scored {{ p.resume_reviewed_at|ist }}.{% endif %}</p>
     </div>
   </div>
 

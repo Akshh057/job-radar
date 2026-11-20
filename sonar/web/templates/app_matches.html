@@ -2,7 +2,7 @@
 {% from "_macros.html" import job_row %}
 {% block title %}Your matches · {{ settings().app_name }}{% endblock %}
 {% macro row_actions(j, show) %}
-<div class="row-actions">
+<div class="row-actions" data-keep-scroll>
         {% if show in ('open', 'saved') %}
         {% if j.direct_email %}
         <form class="inline" method="post" action="/app/jobs/{{ j.id }}/apply"><input type="hidden" name="send" value="true"><button class="btn btn-primary" type="submit">Apply for me</button></form>
@@ -12,7 +12,10 @@
         {% endif %}
         <form class="inline" method="post" action="/app/jobs/{{ j.id }}/referral"><button class="btn" type="submit">Referral</button></form>
         <form class="inline" method="post" action="/app/jobs/{{ j.id }}/save"><input type="hidden" name="back" value="/app?show={{ show }}"><button class="btn btn-ghost" type="submit">{% if j.id in saved_ids %}Unsave{% else %}Save{% endif %}</button></form>
-        <form class="inline" method="post" action="/app/jobs/{{ j.id }}/skip"><button class="btn btn-ghost" type="submit" aria-label="Skip {{ j.title }}">Skip</button></form>
+        <form class="inline" method="post" action="/app/jobs/{{ j.id }}/skip"><input type="hidden" name="back" value="/app?show={{ show }}"><button class="btn btn-ghost" type="submit" aria-label="Skip {{ j.title }}">Skip</button></form>
+        {% elif show == 'skipped' %}
+        <form class="inline" method="post" action="/app/jobs/{{ j.id }}/unskip"><button class="btn btn-primary" type="submit">Move back to matches</button></form>
+        <a class="btn" href="{{ j.post_url }}" target="_blank" rel="noopener">Open post</a>
         {% else %}
         <a class="btn" href="{{ j.post_url }}" target="_blank" rel="noopener">Open post</a>
         {% endif %}
@@ -28,7 +31,7 @@
   {% for sc in screenings %}
     <div class="notice"><span><strong>{{ sc.opening.company.name }}</strong> wants to interview you for {{ sc.opening.title }}{% if sc.stage == 'task_sent' %}: you passed, one task left{% elif sc.stage == 'interviewing' %}: you're part way through{% endif %}.</span><a class="btn btn-primary" href="/screen/{{ sc.token }}">{% if sc.stage == 'invited' %}Start{% else %}Continue{% endif %}</a></div>
   {% endfor %}
-  {% if not has_chat %}<div class="notice"><span>Get matches on your phone the minute they're posted.</span><a class="btn" href="/app/settings">Connect WhatsApp or Telegram</a></div>{% endif %}
+  {% if not has_chat and (settings().telegram_bot_username or settings().whatsapp_phone_number_id) %}<div class="notice"><span>Get matches on your phone the minute they're posted.</span><a class="btn" href="/app/settings">Connect WhatsApp or Telegram</a></div>{% endif %}
   {% if not gmail_ok %}<div class="notice"><span>Connect Gmail so Apply for me can send from your own address.</span><a class="btn" href="/auth/gmail">Connect Gmail</a></div>{% endif %}
   <nav class="tabs" aria-label="Filter matches">
     <a href="/app?show=open" {% if show=='open' %}aria-current="page"{% endif %}>Open</a>
@@ -56,7 +59,8 @@
         {% elif key == 'cities' %}<b>{{ n }}</b> are in cities you didn't pick
         {% elif key == 'roles' %}<b>{{ n }}</b> are other roles than {{ p.roles|join(', ') }}
         {% elif key == 'job_type' %}<b>{{ n }}</b> are {{ 'full-time jobs' if p.job_types == ['internship'] else 'internships' }}, which you unchecked
-        {% else %}<b>{{ n }}</b> ask for 2+ years of experience{% endif %}</li>
+        {% elif key == 'entry' %}<b>{{ n }}</b> are internships or entry-level roles, below your {{ p.experience_years }}+ years
+        {% else %}<b>{{ n }}</b> ask for more experience than your resume shows{% endif %}</li>
       {% endfor %}
     </ul>
     {% endif %}

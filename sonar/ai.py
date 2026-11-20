@@ -22,6 +22,8 @@ import re
 import threading
 import time
 from collections import deque
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
+from contextlib import contextmanager
 from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
@@ -161,6 +163,27 @@ def _chain(writer: bool) -> list[tuple[str, str]]:
     return out
 
 
+_limit = threading.local()
+_pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="ai")
+
+
+@contextmanager
+def time_limit(seconds: float):
+    """Inside a web request: give up on the models after `seconds` instead of keeping the person
+    waiting. Writers then fall back to a plain template; background tasks never set this."""
+    prev = getattr(_limit, "until", None)
+    _limit.until = time.monotonic() + seconds
+    try:
+        yield
+    finally:
+        _limit.until = prev
+
+
+def _remaining() -> float | None:
+    until = getattr(_limit, "until", None)
+    return None if until is None else until - time.monotonic()
+
+
 def _parse(schema: type[BaseModel], system: str, user: str, writer: bool = False):
     """One structured call. Tries Gemini, then each Groq model, skipping any that recently
     ran out of quota. `writer` starts with the better (slower) Gemini model. If every model
@@ -172,9 +195,19 @@ def _parse(schema: type[BaseModel], system: str, user: str, writer: bool = False
         key = f"{provider}:{model}"
         if _resting.get(key, 0) > now:
             continue
+        left = _remaining()
+        if left is not None and left < 1:
+            last = last or TimeoutError("the AI models took too long")
+            break
         try:
             call = _gemini if provider == "gemini" else _groq
-            return call(model, schema, system, user, temperature)
+            if left is None:
+                return call(model, schema, system, user, temperature)
+            return _pool.submit(call, model, schema, system, user, temperature).result(timeout=left)
+        except FutureTimeout:
+            last = TimeoutError(f"{key} took longer than the time limit")
+            log.warning("%s too slow for a web request; giving up", key)
+            break
         except Exception as e:
             last = e
             if _code(e) in BUSY_CODES:
@@ -233,6 +266,9 @@ class ResumeProfile(BaseModel):
     college: str = ""
     degree: str = ""
     grad_year: Optional[int] = None
+    years_experience: Optional[int] = Field(
+        default=None, description="Years of full-time work after studies, rounded down. Internships and "
+                                  "college projects don't count: 0 for a student or fresher")
     skills: list[str] = Field(description="Up to 20 skills/tools, lowercase")
     suggested_roles: list[RoleCategory] = Field(description="1-3 role categories this person fits best")
     summary: str = Field(description="Three sentences in third person: background, strongest work, what they want")
@@ -243,7 +279,7 @@ def parse_resume(resume_text: str) -> Optional[ResumeProfile]:
         return None
     return _parse(
         ResumeProfile,
-        "You turn a student's resume text into a structured profile. Report only what is written.",
+        "You turn a job seeker's resume text into a structured profile. Report only what is written.",
         resume_text[:20000],
     )
 
@@ -254,7 +290,7 @@ class ResumeFix(BaseModel):
 
 
 class ResumeReview(BaseModel):
-    score: int = Field(description="0-100: how likely this resume gets a reply for fresher and intern roles in India")
+    score: int = Field(description="0-100: how likely this resume gets a reply for the roles they want, at their level, in India")
     verdict: str = Field(description="One sentence summary of the resume's biggest strength and biggest gap")
     strengths: list[str] = Field(description="Up to 3 specific things that work, each under 15 words")
     fixes: list[ResumeFix] = Field(description="3 to 6 fixes, most impactful first")
@@ -270,9 +306,11 @@ def review_resume(resume_text: str, roles: list[str] | None = None) -> dict:
         try:
             r = _parse(
                 ResumeReview,
-                "You review resumes of Indian college students and freshers applying to internships and entry-level "
-                "jobs. Be specific and honest: quote their own lines, never invent experience, never give generic advice "
-                "like 'tailor your resume'. Score strictly: 50 is an average student resume, 80+ is rare.",
+                "You review resumes of job seekers in India, from students to experienced professionals. Judge each one "
+                "against what recruiters expect at that person's level: projects and internships for a fresher, scope, "
+                "impact and leadership for someone with years of work. Be specific and honest: quote their own lines, "
+                "never invent experience, never give generic advice like 'tailor your resume'. Score strictly: 50 is "
+                "an average resume for their level, 80+ is rare.",
                 f"Roles they want: {', '.join(roles or []) or 'not stated'}\n\nResume:\n{text[:20000]}",
                 writer=True,
             )
@@ -346,7 +384,13 @@ def write_application(student: dict, job: dict) -> Email:
         f"Student: {student['name']}\nResume:\n{student['resume_text'][:6000]}\n\n"
         "Say the resume is attached."
     )
-    return _parse(Email, _WRITER_SYSTEM, user, writer=True)
+    try:
+        return _parse(Email, _WRITER_SYSTEM, user, writer=True)
+    except Exception:
+        if _remaining() is None:
+            raise  # a background task: let the queue retry
+        log.warning("application writer unavailable; using the template", exc_info=True)
+        return _template_application(student, job)
 
 
 def write_referral_ask(student: dict, job: dict, referrer: dict) -> Email:
@@ -360,7 +404,13 @@ def write_referral_ask(student: dict, job: dict, referrer: dict) -> Email:
         f"Student: {student['name']}\nResume:\n{student['resume_text'][:6000]}\n\n"
         "Reference their post, keep it easy to say yes to, and say the resume is attached."
     )
-    return _parse(Email, _WRITER_SYSTEM, user, writer=True)
+    try:
+        return _parse(Email, _WRITER_SYSTEM, user, writer=True)
+    except Exception:
+        if _remaining() is None:
+            raise
+        log.warning("referral writer unavailable; using the template", exc_info=True)
+        return _template_referral(student, job, referrer)
 
 
 def write_followup(student: dict, job: dict, original_body: str, n: int) -> str:
@@ -391,7 +441,13 @@ def tailor_resume(student: dict, job: dict) -> Optional[TailoredResume]:
         f"add anything not in the resume.\n\nRole post:\n{job['raw_text'][:3000]}\n\n"
         f"Resume:\n{student['resume_text'][:8000]}"
     )
-    return _parse(TailoredResume, _WRITER_SYSTEM, user, writer=True)
+    try:
+        return _parse(TailoredResume, _WRITER_SYSTEM, user, writer=True)
+    except Exception:
+        if _remaining() is None:
+            raise
+        log.warning("resume tailor unavailable", exc_info=True)
+        return None
 
 
 # ---------------------------------------------------------------- templates (no-AI fallback)

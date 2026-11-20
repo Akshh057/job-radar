@@ -76,6 +76,7 @@ class Profile(Base):
     college: Mapped[str] = mapped_column(String(200), default="")
     degree: Mapped[str] = mapped_column(String(200), default="")
     grad_year: Mapped[Optional[int]] = mapped_column(Integer)
+    experience_years: Mapped[Optional[int]] = mapped_column(Integer)  # full-time work; None until known
     roles: Mapped[list[str]] = mapped_column(ARRAY(String), default=list)        # role categories
     cities: Mapped[list[str]] = mapped_column(ARRAY(String), default=list)
     job_types: Mapped[list[str]] = mapped_column(ARRAY(String), default=list)    # internship | full_time
@@ -85,7 +86,7 @@ class Profile(Base):
     resume_path: Mapped[str] = mapped_column(String(500), default="")  # "db:<user_id>", or a legacy disk path
     resume_text: Mapped[str] = mapped_column(Text, default="")
     resume_summary: Mapped[str] = mapped_column(Text, default="")
-    visible_to_companies: Mapped[bool] = mapped_column(Boolean, default=True)
+    visible_to_companies: Mapped[bool] = mapped_column(Boolean, default=False)  # opt-in
     # ask: every send needs a tap. auto: apply to matches >= auto_apply_min_score.
     apply_mode: Mapped[str] = mapped_column(String(10), default="ask")
     auto_apply_min_score: Mapped[int] = mapped_column(Integer, default=80)

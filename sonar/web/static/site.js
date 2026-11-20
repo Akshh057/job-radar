@@ -67,7 +67,7 @@ document.addEventListener("click", async (e) => {
     setTimeout(reset, 20000);
   });
 
-  const SLOW = 'a[href^="/auth/google"], a[href^="/auth/gmail"], a[href$="/tailor"], a[data-loading]';
+  const SLOW = 'a[href^="/auth/google"], a[href^="/auth/gmail"], a[href$="/tailor"], a[href="/app/resume"], a[data-loading]';
   document.addEventListener("click", (e) => {
     const a = e.target.closest(SLOW);
     if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target === "_blank") return;
@@ -77,4 +77,36 @@ document.addEventListener("click", async (e) => {
   });
 
   window.addEventListener("pageshow", (e) => { if (e.persisted) reset(); });
+})();
+
+/* Forms with data-confirm="question" ask first. Runs before the loading state above. */
+document.addEventListener("submit", (e) => {
+  const q = e.target.dataset.confirm;
+  if (q && !window.confirm(q)) { e.preventDefault(); e.stopImmediatePropagation(); }
+}, true);
+
+/* Save / Skip / Undo on a long list: come back to the same place instead of the top. */
+(() => {
+  const KEY = "hs-keep-scroll";
+  document.addEventListener("submit", (e) => {
+    if (e.defaultPrevented || !e.target.closest("[data-keep-scroll]")) return;
+    try { sessionStorage.setItem(KEY, JSON.stringify({ path: location.pathname, y: window.scrollY })); } catch {}
+  });
+  try {
+    const k = JSON.parse(sessionStorage.getItem(KEY) || "null");
+    sessionStorage.removeItem(KEY);
+    if (k && k.path === location.pathname) {
+      if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+      // The message would sit at the top, out of sight: show it at the bottom of the screen instead.
+      const f = document.querySelector(".flash");
+      if (f) {
+        const box = f.parentElement;
+        f.classList.add("flash-toast");
+        document.body.appendChild(f);
+        if (box && !box.children.length) box.remove();
+        setTimeout(() => f.classList.add("flash-out"), 5000);
+      }
+      window.scrollTo(0, k.y);
+    }
+  } catch {}
 })();
