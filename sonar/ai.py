@@ -139,6 +139,16 @@ def _groq(model: str, schema: type[BaseModel], system: str, user: str, temperatu
     return schema.model_validate_json(r.json()["choices"][0]["message"]["content"])
 
 
+def _rest_for(e: Exception) -> float:
+    """How long a busy model sits out: the provider's own Retry-After when it sends one
+    (Groq's per-minute token limit resets in under a minute), else QUOTA_COOLDOWN."""
+    headers = getattr(getattr(e, "response", None), "headers", None) or {}
+    try:
+        return min(max(float(headers.get("retry-after", "")), 1.0), 3600.0)
+    except (TypeError, ValueError):
+        return QUOTA_COOLDOWN
+
+
 def _chain(writer: bool) -> list[tuple[str, str]]:
     """(provider, model) to try in order: Gemini first, then each Groq model."""
     s = get_settings()
@@ -168,7 +178,7 @@ def _parse(schema: type[BaseModel], system: str, user: str, writer: bool = False
         except Exception as e:
             last = e
             if _code(e) in BUSY_CODES:
-                _resting[key] = time.monotonic() + QUOTA_COOLDOWN
+                _resting[key] = time.monotonic() + _rest_for(e)
             log.warning("%s failed (%s), trying the next model", key, _code(e) or e)
     raise last or RuntimeError("no AI model available")
 

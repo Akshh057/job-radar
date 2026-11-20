@@ -137,6 +137,7 @@ class FakeGroq:
 
         class R:
             status_code = status
+            headers = {"retry-after": "30"} if status == 429 else {}
 
             def raise_for_status(self):
                 if status != 200:
@@ -185,3 +186,11 @@ def test_every_model_failing_raises_so_the_task_retries(groq_on):
     ai.set_groq_http(FakeGroq({m: 429 for m in get_settings().groq_model_list}))
     with pytest.raises(Exception):
         ai.extract_job(POST)
+
+
+def test_busy_groq_model_rests_only_as_long_as_groq_asks(groq_on, monkeypatch):
+    import time
+    monkeypatch.setattr(get_settings(), "gemini_api_key", "")
+    ai.set_groq_http(FakeGroq({"openai/gpt-oss-120b": 429, "openai/gpt-oss-20b": fields().model_dump_json()}))
+    ai.extract_job(POST)
+    assert 25 < ai._resting["groq:openai/gpt-oss-120b"] - time.monotonic() <= 30
