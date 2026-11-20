@@ -2,16 +2,16 @@
 
 Status on 19 November 2026, `main` at `fd95c89`. Live at hiringsonar.com on the Oracle server. 75 tests pass.
 
-## Tomorrow (21 Nov): move the server to Oracle Ampere
+## Server: squeezed for now, move to Oracle Ampere when there's room
 
-The site is slow on the first visit because the VM is out of memory. Checked 20 Nov: 498 MB RAM with 7 MB free, 695 MB in swap, and the 498 MB swapfile full. The API, worker, scheduler, Postgres and Caddy don't fit, so the API gets swapped out when idle and the next visitor waits ~4 s.
+The site was slow on the first visit because the 498 MB VM was out of memory (695 MB in swap on 20 Nov).
 
-Plan: an **Always Free Ampere A1** VM (ARM, up to 4 OCPU / 24 GB; at least 1 OCPU / 6 GB).
-1. You create the A1 VM in the Oracle console (it can say "out of capacity"; retry or try another availability domain) and add the `~/.ssh/hiringsonar` key.
+✅ **Squeezed on 20 Nov.** The scheduler now runs inside the worker (`--with-scheduler`), and the scheduler service is gone. Oracle's cloud agent and performance logging (pcp), tuned and libstoragemgmt are switched off. `vm.swappiness=10` is set and Postgres runs 1 autovacuum worker. Swap fell from 642 MB to about 270 MB, and the homepage loads in about 0.5 s after 15 minutes idle (was ~4 s). Note: with the cloud agent off, the Oracle console no longer shows CPU/memory graphs or offers Run command; turn it back on with `sudo systemctl enable --now oracle-cloud-agent`.
+
+**Still to do: move to an Always Free Ampere A1 VM** (ARM, up to 4 OCPU / 24 GB). On 20 Nov Mumbai (one availability domain) was out of A1 capacity, even for 1 OCPU / 6 GB. The settings are saved as a stack in the console: open it and click Create now and then. Upgrading to Pay As You Go usually gets capacity (the free resources stay free).
+1. You create the A1 VM (name `hiringsonar-a1`, Oracle Linux 9, VCN/subnet `*-20261118-2005`, public IPv4 on, `~/.ssh/hiringsonar.pub`).
 2. I set it up from `deploy/oracle` (Postgres, systemd, Caddy, `.env`, backup cron), restore the latest nightly backup, and check row counts.
 3. Point the `hiringsonar.com` A record in Cloudflare to the new IP. Caddy gets HTTPS on its own. Check sign-in, Gmail send and `/healthz`, then retire the old VM after a few days.
-
-If A1 has no capacity: squeeze the current VM instead (scheduler inside the worker, smaller Postgres memory, lower swappiness).
 
 ## Where we are (agreed order, 19 Nov)
 
