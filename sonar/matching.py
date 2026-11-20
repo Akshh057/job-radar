@@ -14,7 +14,7 @@ from typing import Optional
 
 from sqlalchemy import delete, or_, select
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from sonar import tracks as kinds
 from sonar.fmt import indian_digits
@@ -134,8 +134,10 @@ def _record(s: Session, user_id: int, job: Job, fit: Fit) -> bool:
         insert(Match)
         .values(user_id=user_id, job_id=job.id, score=fit.score, reasons=fit.reasons, status="new")
         .on_conflict_do_nothing()
+        .returning(Match.id)
     )
-    return bool(res.rowcount)
+    # Not res.rowcount: an INSERT ... ON CONFLICT DO NOTHING that skips reports -1, which is truthy.
+    return res.scalar() is not None
 
 
 def match_job(s: Session, job_id: str) -> int:
@@ -183,7 +185,7 @@ def match_user(s: Session, user_id: int, since_days: float = BACKFILL_DAYS) -> i
 def prune_user(s: Session, p: Profile) -> int:
     """Drop open matches the profile no longer fits (say, they set 4 years and an intern role
     is still listed). Applied, skipped and referral rows stay."""
-    stale = [m.id for m in s.scalars(select(Match).where(
+    stale = [m.id for m in s.scalars(select(Match).options(joinedload(Match.job)).where(
         Match.user_id == p.user_id, Match.status.in_(("new", "notified"))))
         if score(m.job, p).blocked]
     if stale:

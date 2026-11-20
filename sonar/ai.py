@@ -373,10 +373,11 @@ class Email(BaseModel):
 
 
 _WRITER_SYSTEM = (
-    "You write short, specific emails for Indian college students and fresh graduates, sent "
-    "from their own Gmail. Plain text, no markdown, no emoji, under 140 words. Mention one or "
-    "two concrete things from the resume that fit the role. Never invent experience, numbers, "
-    "or links that are not in the resume. Sign with the student's first name."
+    "You write short, specific emails for job seekers in India, sent from their own Gmail. They "
+    "range from students to people with many years of work: write at the level the resume shows "
+    "(a senior engineer doesn't sound like a fresher). Plain text, no markdown, no emoji, under 140 "
+    "words. Mention one or two concrete things from the resume that fit the role. Never invent "
+    "experience, numbers, or links that are not in the resume. Sign with the sender's first name."
 )
 
 

@@ -7,9 +7,12 @@ Wants=network-online.target
 User=opc
 WorkingDirectory=/opt/hiringsonar
 EnvironmentFile=/opt/hiringsonar/.env
-ExecStart=/opt/hiringsonar/.venv/bin/python -m sonar worker --with-scheduler
+ExecStart=/opt/hiringsonar/.venv/bin/python -m sonar worker --with-scheduler --requeue-on-start
 Restart=always
 RestartSec=5
+# Long scrapes are cut off on restart and put back in the queue at start (--requeue-on-start),
+# so a deploy needn't wait 90 s for them.
+TimeoutStopSec=15
 MemoryHigh=260M
 
 [Install]

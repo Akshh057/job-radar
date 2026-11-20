@@ -14,6 +14,7 @@ import logging
 import os
 import signal
 import socket
+import threading
 import time
 import traceback
 from datetime import datetime, timedelta, timezone
@@ -32,6 +33,11 @@ Handler = Callable[[dict], None]
 _HANDLERS: dict[str, Handler] = {}
 
 STALE_AFTER = timedelta(minutes=15)
+
+# Long, bulk work (a LinkedIn scrape takes ~10 minutes). A worker serving all kinds runs these
+# on their own thread, so a person's "Apply for me" or referral search never waits behind them.
+BACKGROUND_KINDS = ["scrape_linkedin", "scrape_boards", "scrape_hn", "scrape_x", "reextract",
+                    "ingest_post", "match_job", "cleanup"]
 
 
 class PermanentError(Exception):
@@ -81,6 +87,7 @@ _CLAIM_SQL = text(
         SELECT id FROM tasks
         WHERE status = 'queued' AND run_at <= now()
           AND (CAST(:kinds AS text[]) IS NULL OR kind = ANY(CAST(:kinds AS text[])))
+          AND (CAST(:skip AS text[]) IS NULL OR NOT (kind = ANY(CAST(:skip AS text[]))))
         ORDER BY run_at
         FOR UPDATE SKIP LOCKED
         LIMIT 1
@@ -90,9 +97,9 @@ _CLAIM_SQL = text(
 )
 
 
-def claim_one(kinds: Optional[list[str]] = None):
+def claim_one(kinds: Optional[list[str]] = None, skip: Optional[list[str]] = None):
     with session_scope() as s:
-        row = s.execute(_CLAIM_SQL, {"kinds": kinds}).first()
+        row = s.execute(_CLAIM_SQL, {"kinds": kinds, "skip": skip}).first()
         return dict(row._mapping) if row else None
 
 
@@ -119,9 +126,9 @@ def _finish(task_id: int, ok: bool, attempts: int, max_attempts: int, err: str =
             )
 
 
-def run_one(kinds: Optional[list[str]] = None) -> bool:
+def run_one(kinds: Optional[list[str]] = None, skip: Optional[list[str]] = None) -> bool:
     """Claim and run a single task. Returns False when the queue was empty."""
-    task = claim_one(kinds)
+    task = claim_one(kinds, skip)
     if not task:
         return False
     fn = _HANDLERS.get(task["kind"])
@@ -144,21 +151,44 @@ def run_one(kinds: Optional[list[str]] = None) -> bool:
     return True
 
 
-def requeue_stale() -> int:
-    """Tasks whose worker died mid-run go back in the queue."""
+def requeue_stale(all_running: bool = False) -> int:
+    """Tasks whose worker died mid-run go back in the queue. `all_running` is for a worker
+    starting on a single-worker server: anything still marked running was cut off by the restart."""
     with session_scope() as s:
-        res = s.execute(
-            text(
-                "UPDATE tasks SET status='queued', locked_at=NULL "
-                "WHERE status='running' AND locked_at < now() - make_interval(secs => :secs)"
-            ),
-            {"secs": int(STALE_AFTER.total_seconds())},
-        )
+        if all_running:
+            res = s.execute(text("UPDATE tasks SET status='queued', locked_at=NULL WHERE status='running'"))
+        else:
+            res = s.execute(
+                text(
+                    "UPDATE tasks SET status='queued', locked_at=NULL "
+                    "WHERE status='running' AND locked_at < now() - make_interval(secs => :secs)"
+                ),
+                {"secs": int(STALE_AFTER.total_seconds())},
+            )
         return res.rowcount or 0
 
 
-def work(kinds: Optional[Iterable[str]] = None, idle_sleep: float = 1.0, once: bool = False) -> None:
-    """Worker loop. Run as many of these processes as the load needs."""
+def _loop(stop: dict, kinds: Optional[list[str]], skip: Optional[list[str]], idle_sleep: float, once: bool) -> None:
+    last_reap = 0.0
+    while not stop["flag"]:
+        if time.monotonic() - last_reap > 60:
+            requeue_stale()
+            last_reap = time.monotonic()
+        try:
+            did = run_one(kinds, skip)
+        except Exception:  # a database blip must not kill the lane
+            log.exception("worker lane error")
+            did = False
+        if once and not did:
+            return
+        if not did:
+            time.sleep(idle_sleep)
+
+
+def work(kinds: Optional[Iterable[str]] = None, idle_sleep: float = 1.0, once: bool = False,
+         requeue_on_start: bool = False) -> None:
+    """Worker loop. Run as many of these processes as the load needs. Serving all kinds, it runs
+    two lanes: background work (scrapes) on a thread, everything people wait on in the main loop."""
     import sonar.tasks  # noqa: F401  registers handlers
 
     kinds_list = list(kinds) if kinds else None
@@ -169,14 +199,14 @@ def work(kinds: Optional[Iterable[str]] = None, idle_sleep: float = 1.0, once: b
 
     signal.signal(signal.SIGTERM, _stop)
     signal.signal(signal.SIGINT, _stop)
+    if requeue_on_start:
+        n = requeue_stale(all_running=True)
+        if n:
+            log.info("requeued %s tasks cut off by the last restart", n)
     log.info("worker %s:%s started kinds=%s", socket.gethostname(), os.getpid(), kinds_list or "all")
-    last_reap = 0.0
-    while not stop["flag"]:
-        if time.monotonic() - last_reap > 60:
-            requeue_stale()
-            last_reap = time.monotonic()
-        did = run_one(kinds_list)
-        if once and not did:
-            return
-        if not did:
-            time.sleep(idle_sleep)
+    if kinds_list is None and not once:
+        threading.Thread(target=_loop, args=(stop, BACKGROUND_KINDS, None, idle_sleep * 3, False),
+                         name="background-lane", daemon=True).start()
+        _loop(stop, None, BACKGROUND_KINDS, idle_sleep, False)
+    else:
+        _loop(stop, kinds_list, None, idle_sleep, once)

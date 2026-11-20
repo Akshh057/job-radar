@@ -440,3 +440,28 @@ def test_skills_list_mentions_dont_make_a_qa_engineer():
               "code quality, Android basics, AWS.\nAngel One: built web app, React, Node backend, API, LLM features, AI.")
     kinds = infer_tracks(resume, "Full-stack engineer with 4+ years building web products. Ships LLM features.")
     assert "web" in kinds and "ai" in kinds and "qa" not in kinds and "mobile" not in kinds
+
+
+def test_rematch_does_not_count_or_auto_apply_existing_matches(monkeypatch):
+    from sonar.models import Profile
+
+    uid = make_student(experience_years=0, apply_mode="auto", auto_apply_min_score=0)
+    job_id = make_job(direct_email="hr@swiggy.in")
+    with session_scope() as s:
+        assert matching.match_user(s, uid) == 1
+        s.scalars(select(Match).where(Match.user_id == uid)).one().status = "skipped"
+    with session_scope() as s:
+        s.execute(Task.__table__.delete())
+        assert matching.match_user(s, uid) == 0
+        assert not s.scalars(select(Task).where(Task.kind == "auto_apply")).all()
+
+
+def test_user_lane_skips_background_work():
+    from sonar.queue import BACKGROUND_KINDS, claim_one, requeue_stale
+
+    with session_scope() as s:
+        enqueue(s, "scrape_linkedin", {})
+        enqueue(s, "send_application", {"application_id": 1})
+    assert claim_one(None, BACKGROUND_KINDS)["kind"] == "send_application"
+    assert claim_one(BACKGROUND_KINDS)["kind"] == "scrape_linkedin"
+    assert requeue_stale(all_running=True) == 2

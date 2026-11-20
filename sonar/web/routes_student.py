@@ -20,7 +20,7 @@ from sonar.models import (
 )
 from sonar.queue import enqueue
 from sonar import skills as skill_list
-from sonar.resumes import pdf_text, store
+from sonar.resumes import MAX_BYTES, pdf_text, store
 from sonar.services import actions, gmail, invites, plans
 from sonar.settings import get_settings
 from sonar.web.deps import flash, render, require_user, status_word, templates
@@ -48,33 +48,36 @@ def _ctx(s: Session, user: User, **kw) -> dict:
 
 
 @router.get("")
-def matches(request: Request, show: str = "open", user: User = Depends(require_user), s: Session = Depends(get_db)):
+def matches(request: Request, show: str = "open", n: int = 50, user: User = Depends(require_user), s: Session = Depends(get_db)):
     if user.role == "company":
         return RedirectResponse("/company", 303)
     p = _profile(s, user)
     if not p.resume_text:
         return RedirectResponse("/app/onboarding", 303)
     saved_ids = set(s.scalars(select(SavedJob.job_id).where(SavedJob.user_id == user.id)))
+    limit = max(25, min(n, 1000))  # "Show more" adds 50 at a time
     if show == "saved":
         rows = s.execute(
             select(Match, Job).join(SavedJob, SavedJob.job_id == Job.id)
             .outerjoin(Match, (Match.job_id == Job.id) & (Match.user_id == user.id))
-            .where(SavedJob.user_id == user.id).order_by(SavedJob.created_at.desc()).limit(100)
+            .where(SavedJob.user_id == user.id).order_by(SavedJob.created_at.desc()).limit(limit)
         ).all()
     else:
         statuses = {"open": ["new", "notified"], "applied": ["applied", "referral"], "skipped": ["skipped"]}.get(show, ["new", "notified"])
         query = (select(Match, Job).join(Job, Job.id == Match.job_id)
                  .where(Match.user_id == user.id, Match.status.in_(statuses))
-                 .order_by(Job.posted_at.desc()).limit(100))
+                 .order_by(Job.posted_at.desc()).limit(limit))
         rows = s.execute(query).all()
         # Re-match on the open list now and then (cheap, no model calls), so profiles saved before a
         # matching change, or jobs whose labels were corrected, show up without a profile save.
         last = request.session.get("matched_at", 0)
         now = datetime.now(timezone.utc).timestamp()
-        if show == "open" and (not rows or now - last > 600):
+        if show == "open" and now - last > 600:
             request.session["matched_at"] = now
-            if matching.match_user(s, user.id):
+            if not rows and matching.match_user(s, user.id):  # first visit: worth the second it takes
                 rows = s.execute(query).all()
+            elif rows:  # otherwise refresh in the background instead of slowing this page
+                enqueue(s, "match_user", {"user_id": user.id}, dedupe_key=f"match_user:{user.id}")
     invites = s.scalars(select(InterviewInvite).where(InterviewInvite.user_id == user.id,
                                                       InterviewInvite.status == "sent")).all()
     screenings = s.scalars(select(Screening).where(Screening.user_id == user.id,
@@ -84,7 +87,7 @@ def matches(request: Request, show: str = "open", user: User = Depends(require_u
     # Never a blank or near-blank page: with few open matches, show what the filters removed and the closest posts.
     why = matching.explain(s, p, exclude={j.id for _, j in rows}) if show == "open" and len(rows) < 5 else None
     return render(request, "app_matches.html", _ctx(
-        s, user, rows=rows, show=show, invites=invites, screenings=screenings, has_chat=bool(has_chat), saved_ids=saved_ids,
+        s, user, rows=rows, show=show, limit=limit, invites=invites, screenings=screenings, has_chat=bool(has_chat), saved_ids=saved_ids,
         gmail_ok=gmail.gmail_connected(s, user.id), why=why, p=p, backfill_days=matching.BACKFILL_DAYS))
 
 
@@ -98,7 +101,7 @@ def onboarding(request: Request, user: User = Depends(require_user), s: Session 
 
 
 @router.post("/onboarding")
-async def onboarding_save(
+def onboarding_save(
     request: Request,
     resume: Optional[UploadFile] = File(None),
     name: str = Form(""),
@@ -121,7 +124,7 @@ async def onboarding_save(
         user.name = name.strip()[:200]
     new_resume = False
     if resume is not None and resume.filename:
-        data = await resume.read()
+        data = resume.file.read(MAX_BYTES + 1)  # never hold more than the limit in memory
         try:
             path = store(s, user.id, data)
             text = pdf_text(data)
@@ -157,7 +160,8 @@ async def onboarding_save(
     s.flush()
     found = matching.match_user(s, user.id)
     if new_resume:
-        enqueue(s, "parse_resume", {"user_id": user.id}, dedupe_key=f"parse_resume:{user.id}")
+        # 12 tries back off to an hour apart, so a day's Gemini quota running out doesn't lose the read.
+        enqueue(s, "parse_resume", {"user_id": user.id}, dedupe_key=f"parse_resume:{user.id}", max_attempts=12)
     flash(request, f"Saved. {found} new {'match' if found == 1 else 'matches'} from the last "
                    f"{matching.BACKFILL_DAYS} days." if found else "Saved. We'll keep looking as new posts come in.")
     return RedirectResponse("/app", 303)

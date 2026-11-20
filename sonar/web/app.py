@@ -15,6 +15,7 @@ from urllib.parse import quote, urlparse
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 
 from sonar.settings import get_settings
@@ -40,6 +41,28 @@ class CachedStatic(StaticFiles):
         return resp
 
 
+class HeadAsGet:
+    """Answer HEAD like GET without the body. Routes are GET-only, so uptime monitors and link
+    previews that send HEAD got 405."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or scope["method"] != "HEAD":
+            return await self.app(scope, receive, send)
+        scope = {**scope, "method": "GET"}
+
+        async def no_body(message):
+            if message["type"] == "http.response.body":
+                message = {**message, "body": b"", "more_body": False} if not message.get("more_body") else None
+                if message is None:
+                    return
+            await send(message)
+
+        await self.app(scope, receive, no_body)
+
+
 def create_app() -> FastAPI:
     s = get_settings()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -61,6 +84,7 @@ def create_app() -> FastAPI:
             request.session["ref"] = re.sub(r"[^a-zA-Z0-9_:./-]", "", ref)[:100]
         return await call_next(request)
 
+    app.add_middleware(HeadAsGet)
     app.add_middleware(SessionMiddleware, secret_key=s.secret_key, session_cookie="hs_session",
                        max_age=60 * 60 * 24 * 30, same_site="lax", https_only=s.is_prod)
 
@@ -69,6 +93,39 @@ def create_app() -> FastAPI:
         resp = render(request, "rate_limited.html", {"minutes": max(1, round(exc.retry_after / 60))}, status_code=429)
         resp.headers["Retry-After"] = str(exc.retry_after)
         return resp
+
+    def _wants_html(request: Request) -> bool:
+        return not request.url.path.startswith(("/api/", "/webhooks/", "/static/")) and \
+            "text/html" in request.headers.get("accept", "text/html")
+
+    @app.exception_handler(StarletteHTTPException)
+    async def _http_error(request: Request, exc: StarletteHTTPException):
+        if not _wants_html(request) or exc.status_code not in (404, 405):
+            return JSONResponse({"detail": exc.detail}, status_code=exc.status_code, headers=getattr(exc, "headers", None))
+        from sonar.db import session_scope
+        from sonar.models import User
+
+        uid = request.session.get("uid")
+        with session_scope() as s:  # keep the signed-in menu on the error page
+            user = s.get(User, uid) if uid else None
+            if user:
+                s.expunge(user)
+        return render(request, "error.html", {
+            "user": user,
+            "heading": "Page not found",
+            "message": "That page doesn't exist or has moved. The job may have been taken down."},
+            status_code=exc.status_code)
+
+    @app.exception_handler(Exception)
+    async def _crash(request: Request, exc: Exception):
+        logging.getLogger("sonar.web").exception("unhandled error on %s %s", request.method, request.url.path)
+        if not _wants_html(request):
+            return JSONResponse({"detail": "Something went wrong"}, status_code=500)
+        from sonar.web.deps import templates  # not render(): the session isn't available out here
+
+        return templates.TemplateResponse(request, "error.html", {
+            "user": None, "flash": None, "heading": "Something went wrong",
+            "message": "That's on us, and we've logged it. Try again in a minute."}, status_code=500)
 
     @app.exception_handler(LoginRequired)
     async def _login(request: Request, exc: LoginRequired):

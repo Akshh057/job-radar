@@ -125,3 +125,14 @@ document.addEventListener("submit", (e) => {
   };
   setTimeout(tick, 8000);
 })();
+
+/* Phone app menu scrolls sideways: show the current page's tab, and drop the edge fade at the end. */
+(() => {
+  const nav = document.querySelector(".h-nav.is-app");
+  if (!nav) return;
+  const cur = nav.querySelector('[aria-current="page"]');
+  if (cur && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = Math.max(0, cur.offsetLeft - nav.clientWidth / 3);
+  const edge = () => nav.classList.toggle("at-end", nav.scrollLeft + nav.clientWidth >= nav.scrollWidth - 4);
+  edge();
+  nav.addEventListener("scroll", edge, { passive: true });
+})();

@@ -359,3 +359,20 @@ def test_experience_pick_is_saved(client):
     with session_scope() as s:
         assert s.scalars(select(Profile)).one().experience_years == 6
     assert 'name="experience" value="6" checked' in client.get("/app/onboarding").text
+
+
+def test_missing_page_is_a_real_page_and_head_works(client):
+    r = client.get("/no-such-page", headers={"accept": "text/html"})
+    assert r.status_code == 404 and "Page not found" in r.text and "Browse jobs" in r.text
+    assert client.get("/api/nope").json() == {"detail": "Not Found"}
+    h = client.head("/jobs")
+    assert h.status_code == 200 and h.content == b""
+
+
+def test_offline_cache_lists_the_files_pages_load(client):
+    import re
+
+    page = client.get("/jobs").text
+    sw = client.get("/sw.js").text
+    for asset in re.findall(r'/static/(site(?:-c)?\.(?:css|js)\?v=\d+)', page):
+        assert asset in sw, f"sw.js still caches an old {asset.split('?')[0]}"

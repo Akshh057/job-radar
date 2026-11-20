@@ -16,11 +16,11 @@
     {% for o in ['A', 'B'] %}
     <div class="card" data-offer>
       <h2>Offer {{ o }}</h2>
-      <div class="field"><label>Monthly stipend (₹)</label><input type="number" min="0" step="500" data-k="stipend" value="{{ 25000 if o=='A' else 15000 }}"></div>
-      <div class="field"><label>Hours per week</label><input type="number" min="1" max="80" data-k="hours" value="{{ 40 if o=='A' else 30 }}"></div>
-      <div class="field"><label>Rent / PG per month (₹)</label><input type="number" min="0" step="500" data-k="rent" value="{{ 12000 if o=='A' else 0 }}"><div class="hint">0 if you live at home or the role is remote.</div></div>
-      <div class="field"><label>Food per month (₹)</label><input type="number" min="0" step="500" data-k="food" value="{{ 6000 if o=='A' else 3000 }}"></div>
-      <div class="field"><label>Commute per month (₹)</label><input type="number" min="0" step="100" data-k="commute" value="{{ 2500 if o=='A' else 0 }}"></div>
+      <div class="field"><label for="stipend-{{ o }}">Monthly stipend (₹)</label><input type="number" min="0" step="500" id="stipend-{{ o }}" data-k="stipend" value="{{ 25000 if o=='A' else 15000 }}"></div>
+      <div class="field"><label for="hours-{{ o }}">Hours per week</label><input type="number" min="1" max="80" id="hours-{{ o }}" data-k="hours" value="{{ 40 if o=='A' else 30 }}"></div>
+      <div class="field"><label for="rent-{{ o }}">Rent / PG per month (₹)</label><input type="number" min="0" step="500" id="rent-{{ o }}" data-k="rent" value="{{ 12000 if o=='A' else 0 }}"><div class="hint">0 if you live at home or the role is remote.</div></div>
+      <div class="field"><label for="food-{{ o }}">Food per month (₹)</label><input type="number" min="0" step="500" id="food-{{ o }}" data-k="food" value="{{ 6000 if o=='A' else 3000 }}"></div>
+      <div class="field"><label for="commute-{{ o }}">Commute per month (₹)</label><input type="number" min="0" step="100" id="commute-{{ o }}" data-k="commute" value="{{ 2500 if o=='A' else 0 }}"></div>
       <div class="stats" style="margin:0">
         <div class="stat"><b data-out="keep">–</b><span>you keep / month</span></div>
         <div class="stat"><b data-out="hourly">–</b><span>stipend per hour</span></div>

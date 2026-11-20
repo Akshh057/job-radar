@@ -25,17 +25,18 @@
 <div class="wrap">
   <h1>Your matches</h1>
   <p class="lede">Hiring posts that fit your profile, newest first.</p>
-  {% if p and p.resume_text and p.experience_years is none %}
-  <div class="notice"><span>How many years have you worked full time? We couldn't read it from your resume, so you may see roles above or below your level.</span><a class="btn btn-primary" href="/app/onboarding#experience">Set my experience</a></div>
-  {% endif %}
   {% for inv in invites %}
     <div class="notice"><span><strong>{{ inv.opening.company.name }}</strong> picked you for an interview: {{ inv.opening.title }}. You never applied.</span><a class="btn btn-primary" href="/app/interviews/{{ inv.id }}">Pick a slot</a></div>
   {% endfor %}
   {% for sc in screenings %}
     <div class="notice"><span><strong>{{ sc.opening.company.name }}</strong> wants to interview you for {{ sc.opening.title }}{% if sc.stage == 'task_sent' %}: you passed, one task left{% elif sc.stage == 'interviewing' %}: you're part way through{% endif %}.</span><a class="btn btn-primary" href="/screen/{{ sc.token }}">{% if sc.stage == 'invited' %}Start{% else %}Continue{% endif %}</a></div>
   {% endfor %}
-  {% if not has_chat and (settings().telegram_bot_username or settings().whatsapp_phone_number_id) %}<div class="notice"><span>Get matches on your phone the minute they're posted.</span><a class="btn" href="/app/settings">Connect WhatsApp or Telegram</a></div>{% endif %}
-  {% if not gmail_ok %}<div class="notice"><span>Connect Gmail so Apply for me can send from your own address.</span><a class="btn" href="/auth/gmail">Connect Gmail</a></div>{% endif %}
+  {# One setup nudge at a time, most useful first, so the jobs stay near the top on a phone. #}
+  {% if p and p.resume_text and p.experience_years is none %}
+  <div class="notice"><span>How many years have you worked full time? We couldn't read it from your resume.</span><a class="btn btn-primary" href="/app/onboarding#experience">Set experience</a></div>
+  {% elif not gmail_ok %}<div class="notice"><span>Connect Gmail so Apply for me can send from your own address.</span><a class="btn" href="/auth/gmail">Connect Gmail</a></div>
+  {% elif not has_chat and (settings().telegram_bot_username or settings().whatsapp_phone_number_id) %}<div class="notice"><span>Get matches on your phone the minute they're posted.</span><a class="btn" href="/app/settings">Connect WhatsApp or Telegram</a></div>
+  {% endif %}
   <nav class="tabs" aria-label="Filter matches">
     <a href="/app?show=open" {% if show=='open' %}aria-current="page"{% endif %}>Open</a>
     <a href="/app?show=applied" {% if show=='applied' %}aria-current="page"{% endif %}>Acted on</a>
@@ -50,6 +51,7 @@
       {% endcall %}
     {% endfor %}
   </ul>
+  {% if rows|length >= limit %}<p class="more-row"><a class="btn" href="/app?show={{ show }}&n={{ limit + 50 }}#job-{{ rows[-1][1].id }}">Show more</a></p>{% endif %}
   {% endif %}
   {% if why %}
   <div class="card empty-why">

@@ -376,8 +376,8 @@ def save_referrers_from_posts(s, company: str, posts: list[dict]) -> int:
             company_key=key, company=company, name=p.get("poster_name", "")[:200],
             headline=ok["headline"], evidence=ok["evidence"], profile_url=p.get("poster_url", "")[:500],
             post_url=p["post_url"], email=(emails[0] if emails else ""),
-        ).on_conflict_do_nothing())
-        n += res.rowcount or 0
+        ).on_conflict_do_nothing().returning(Referrer.id))
+        n += res.scalar() is not None
     return n
 
 

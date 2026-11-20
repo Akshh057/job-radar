@@ -1,5 +1,9 @@
 hiringsonar.com {
 	encode zstd gzip
+	# Resumes are capped at 5 MB; refuse bigger bodies before they reach the small server.
+	request_body {
+		max_size 6MB
+	}
 	reverse_proxy 127.0.0.1:8000
 	header {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"

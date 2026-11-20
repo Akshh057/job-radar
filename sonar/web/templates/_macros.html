@@ -1,5 +1,5 @@
 {% macro job_row(job, extra=None, fit=None) -%}
-<li class="row">
+<li class="row" id="job-{{ job.id }}">
   <span class="sticker {{ job.posted_at|band }}" title="Posted {{ job.posted_at.strftime('%d %b, %H:%M UTC') }}">{{ job.posted_at|age }}</span>
   <div class="row-main">
     <a class="row-title" href="/jobs/{{ job.id }}/{{ (job.title ~ ' ' ~ job.company)|slug }}">{{ job.title }}</a>

@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse, Response
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import Session
 
 from sonar import content
@@ -234,22 +234,35 @@ def _drive_filter():
                and_(Job.is_hidden.is_(False), Job.level.in_(["fresher", "intern"])))
 
 
+_DRIVES_CACHE: dict = {"at": 0.0, "rows": None}
+
+
+def _batch_year():
+    """'2027' / '2026' / '2025' when a post names the batch, worked out in SQL so the posts' full
+    text never leaves the database (pulling it made this page take seconds)."""
+    def said(y):
+        return or_(Job.raw_text.ilike(f"%{y} batch%"), Job.raw_text.ilike(f"%{y} pass%"))
+    return func.max(case((said("2027"), "2027"), (said("2026"), "2026"), (said("2025"), "2025"), else_=""))
+
+
 @router.get("/off-campus-drives")
 def off_campus(request: Request, s: Session = Depends(get_db), user=Depends(current_user)):
-    rows = s.execute(
-        select(Job.company, func.array_agg(Job.title), func.array_agg(Job.location), func.count(),
-               func.max(Job.posted_at), func.array_agg(Job.id), func.array_agg(Job.raw_text))
-        .where(_recent(30), Job.company != "", _drive_filter())
-        .group_by(Job.company).order_by(func.max(Job.posted_at).desc()).limit(300)
-    ).all()
+    import time
+
+    if _DRIVES_CACHE["rows"] is None or time.monotonic() - _DRIVES_CACHE["at"] > 600:
+        rows = s.execute(
+            select(Job.company, func.array_agg(Job.title), func.array_agg(Job.location), func.count(),
+                   func.max(Job.posted_at), func.array_agg(Job.id), _batch_year())
+            .where(_recent(30), Job.company != "", _drive_filter())
+            .group_by(Job.company).order_by(func.max(Job.posted_at).desc()).limit(300)
+        ).all()
+        _DRIVES_CACHE.update(at=time.monotonic(), rows=rows)
     table = []
-    for company, titles, locs, n, latest, ids, texts in rows:
-        batch = next((b for b in ("2027", "2026", "2025") for t in texts if f"{b} batch" in (t or "").lower()
-                      or f"{b} pass" in (t or "").lower()), "")
+    for company, titles, locs, n, latest, ids, batch in _DRIVES_CACHE["rows"]:
         uniq = list(dict.fromkeys(t for t in titles if t))
         table.append({"company": company, "roles": uniq[:2], "more": max(0, len(uniq) - 2),
                       "where": ", ".join(dict.fromkeys(l for l in locs if l))[:60] or "India",
-                      "count": n, "latest": latest, "job_id": ids[0], "batch": batch})
+                      "count": n, "latest": latest, "job_id": ids[0], "batch": batch or ""})
     total = sum(r["count"] for r in table)
     cities = len({c for r in table for c in r["where"].split(", ") if c})
     today = sum(1 for r in table if r["latest"].date() == datetime.now(timezone.utc).date())

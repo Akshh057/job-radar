@@ -38,6 +38,9 @@ def _schema():
 
 @pytest.fixture(autouse=True)
 def _clean():
+    from sonar.web.routes_content import _DRIVES_CACHE
+
+    _DRIVES_CACHE["rows"] = None  # page cache must not carry jobs between tests
     yield
     with db.session_scope() as s:
         tables = s.execute(text(

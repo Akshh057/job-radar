@@ -329,7 +329,7 @@ def manifest():
     st = get_settings()
     return JSONResponse({
         "name": st.app_name, "short_name": st.app_name,
-        "description": "Hidden jobs and internships for students, minutes after they’re posted.",
+        "description": "Hidden jobs for every job seeker, minutes after they’re posted.",
         "start_url": "/app?source=pwa", "scope": "/", "display": "standalone",
         "background_color": "#ffffff", "theme_color": "#ffffff", "lang": "en", "categories": ["business", "education"],
         "icons": [

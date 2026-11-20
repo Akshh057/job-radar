@@ -77,6 +77,8 @@ def main() -> None:
     w = sub.add_parser("worker")
     w.add_argument("--kinds", default="", help="comma-separated task kinds (default: all)")
     w.add_argument("--with-scheduler", action="store_true", help="also run the scheduler in this process")
+    w.add_argument("--requeue-on-start", action="store_true",
+                   help="single-worker servers: put tasks cut off by the last restart back in the queue")
     sub.add_parser("scheduler")
     sub.add_parser("migrate")
     sub.add_parser("scrape")
@@ -115,7 +117,7 @@ def main() -> None:
             from sonar.scheduler import start_in_thread
 
             start_in_thread()
-        work([k for k in args.kinds.split(",") if k] or None)
+        work([k for k in args.kinds.split(",") if k] or None, requeue_on_start=args.requeue_on_start)
     elif args.cmd == "scheduler":
         from sonar.scheduler import run
 

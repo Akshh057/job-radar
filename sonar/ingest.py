@@ -113,7 +113,7 @@ def _build_job(raw: dict, max_age_days: float) -> Optional[dict]:
     level = parsed.get("experience_level", "").lower()
     return {
         **base,
-        "title": parsed["title"][:300],
+        "title": clean_title(parsed["title"], parsed.get("company", "") or "", guess_role(parsed["title"]) or ""),
         "company": parsed["company"][:200],
         # The v1 extractor knows nothing about roles. Guess from the title, then the post's opening;
         # "other" (never a role a student picks) is better than a wrong label. Gemini retries later.
@@ -286,8 +286,8 @@ def save_job(job: dict) -> bool:
                 dup.apply_type, dup.apply_contact = "email", job["direct_email"]
             log.info("duplicate of %s, not saved: %s", dup.id, job.get("post_url"))
             return False
-        res = s.execute(insert(Job).values(**job).on_conflict_do_nothing())
-        if not res.rowcount:
+        res = s.execute(insert(Job).values(**job).on_conflict_do_nothing().returning(Job.id))
+        if res.scalar() is None:  # already saved (rowcount would be -1 here, which is truthy)
             return False
         enqueue(s, "match_job", {"job_id": job["id"]}, dedupe_key=f"match_job:{job['id']}")
         return True
@@ -311,6 +311,8 @@ _HIRING_FILLER = re.compile(
     r"^\s*(?:urgent(?:ly)?\s+|now\s+|we['’]?re\s+|we\s+are\s+)?"
     r"(?:hiring\b(?:\s+(?:alert|now|update|openings?)\b)?|(?:jobs?|careers?)\s+(?:alert|update|openings?|opportunit(?:y|ies))\b)"
     r"(?=\s*(?:[!:|–—\-]|$|(?:at|for|in)\b))(?:\s+(?:at|for|in)\b)?\s*[!:|–—\-]*\s*", re.I)
+_VAGUE_TITLE = re.compile(r"^\s*(?:multiple|various|many|several)\s+(?:job\s+)?(?:openings?|roles?|positions?|vacanc(?:y|ies))\b"
+                          r"(?!\s*\()", re.I)
 _TITLE_ROLE_WORDS = {
     "software": "Software", "data": "Data", "product": "Product", "design": "Design", "marketing": "Marketing",
     "growth": "Growth", "sales": "Sales", "business": "Business", "operations": "Operations", "finance": "Finance",
@@ -322,6 +324,12 @@ def clean_title(title: str, company: str = "", role_category: str = "") -> str:
     """'Hiring Alert!' or 'HIRING: Thermax' are not job titles. Drop the filler and the company's
     own name; if nothing is left, name the role from its category ('Software role')."""
     t = (title or "").strip()
+    # "TCS is hiring Software Engineer" -> "Software Engineer"
+    m = re.match(r"^.{1,60}?\s+(?:is|are)\s+(?:now\s+)?hiring\s+(?:for\s+)?(?:an?\s+)?(.+)$", t, re.I)
+    if m:
+        t = re.sub(r"\s+(?:company|team)$", "", m.group(1), flags=re.I)
+    if _VAGUE_TITLE.match(t):
+        t = ""
     for _ in range(3):
         stripped = _HIRING_FILLER.sub("", t, count=1).strip()
         if stripped == t:
