@@ -5,10 +5,13 @@ from __future__ import annotations
 import logging
 from datetime import datetime
 
+from sqlalchemy import select
+
 from sonar import matching
 from sonar.channels import bot
 from sonar.db import session_scope
 from sonar.ingest import ingest_raw
+from sonar.models import Job
 from sonar.queue import enqueue, handler
 from sonar.services import actions
 from sonar.services.outbox import deliver, notify
@@ -19,8 +22,14 @@ log = logging.getLogger("sonar.tasks")
 
 
 def _fan_out(posts: list[dict], source: str) -> int:
-    """One ingest task per post so AI extraction runs in parallel across workers."""
+    """One ingest task per new post so AI extraction runs in parallel across workers.
+    Posts we already have are dropped here, so a scrape doesn't fill the queue with no-op tasks."""
+    from sonar.ingest import job_id_for
+
     with session_scope() as s:
+        ids = {job_id_for(p["post_url"]) for p in posts}
+        have = set(s.scalars(select(Job.id).where(Job.id.in_(ids)))) if ids else set()
+        posts = [p for p in posts if job_id_for(p["post_url"]) not in have]
         for p in posts:
             p = dict(p)
             if isinstance(p.get("posted_at"), datetime):
@@ -40,7 +49,10 @@ def _scrape_linkedin(payload: dict) -> None:
 def _scrape_boards(payload: dict) -> None:
     from sonar.sources.boards import board_posts
 
-    _fan_out(board_posts(), "boards")
+    with session_scope() as s:  # SmartRecruiters roles we have: skip their description calls
+        urls = s.scalars(select(Job.post_url).where(Job.source == "smartrecruiters")).all()
+    known = {"/".join(u.split("/")[3:5]).split("-", 1)[0].lower() for u in urls}
+    _fan_out(board_posts(known_sr=known), "boards")
 
 
 @handler("scrape_hn")

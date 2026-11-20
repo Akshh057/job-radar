@@ -165,7 +165,9 @@ def test_board_and_matching_stay_in_india(client):
     make_job(url="https://x.com/in/status/1", title="Growth Intern Pune", cities=["Pune"], location="Pune")
     page = client.get("/jobs").text
     assert "Growth Intern Pune" in page
-    assert "Marketing Intern Austin" not in page and "Staff Engineer Bengaluru" not in page
+    assert "Marketing Intern Austin" not in page
+    assert "Staff Engineer Bengaluru" in page  # the board serves every level now
+    assert "Staff Engineer Bengaluru" not in client.get("/fresher-jobs").text
 
     uid = make_student(email="riya@example.com", cities=[])
     with session_scope() as s:

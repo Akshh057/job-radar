@@ -1,9 +1,10 @@
 """Listed jobs: companies' own career pages on public applicant-tracking boards.
 
 Greenhouse, Lever, Ashby and SmartRecruiters publish every open role as public JSON meant for
-embedding on job sites, so no login and no scraping tricks. We keep only roles
-in India (or remote) that look entry-level, before any AI call, so the free
-Gemini quota goes to jobs a student could actually get.
+embedding on job sites, so no login and no scraping tricks. We keep every role in India (or
+remote), at every level, since the board serves all job seekers. Entry-level roles are marked
+`entry`; only those are read by the AI, the rest are read by rules (the board already gives a
+clean title, company and location), so the free Gemini quota isn't spent on them.
 
 Boards to watch come from data/boards.txt, one per line:
     greenhouse:<board token>     e.g. greenhouse:razorpaysoftwareprivatelimited
@@ -58,9 +59,12 @@ def _text(raw_html: str) -> str:
 
 
 def is_candidate(title: str, location: str) -> bool:
-    if TOO_SENIOR.search(title) or not ENTRY_LEVEL.search(title):
-        return False
-    return bool(INDIA.search(location))
+    """Any role in India, or remote with India in the location."""
+    return bool(title.strip()) and bool(INDIA.search(location))
+
+
+def is_entry(title: str) -> bool:
+    return bool(ENTRY_LEVEL.search(title)) and not TOO_SENIOR.search(title)
 
 
 def _ts(v) -> datetime | None:
@@ -85,9 +89,10 @@ def clean_company(name: str) -> str:
     return name
 
 
-def _raw(source: str, company: str, title: str, location: str, url: str, desc: str, posted) -> dict:
+def _raw(source: str, company: str, title: str, location: str, url: str, desc: str, posted, entry=None) -> dict:
     return {
         "listed": True,
+        "entry": is_entry(title) if entry is None else entry,
         "source": source,
         "post_url": url,
         "title": title.strip(),
@@ -145,10 +150,14 @@ def ashby(name: str, client: httpx.Client) -> list[dict]:
 SR_ENTRY_LEVELS = {"internship", "entry_level"}
 
 
-def smartrecruiters(name: str, client: httpx.Client) -> list[dict]:
-    """SmartRecruiters lists India roles server-side; descriptions need one call per kept role."""
+SR_DETAILS_PER_RUN = 120  # description calls per company per run; the rest wait for the next run
+
+
+def smartrecruiters(name: str, client: httpx.Client, known: set[str] | None = None) -> list[dict]:
+    """SmartRecruiters lists India roles server-side; descriptions need one call per role, so
+    roles we already have (`known` holds "<company>/<id>") are skipped before that call."""
     base = f"https://api.smartrecruiters.com/v1/companies/{name}/postings"
-    out, offset = [], 0
+    out, offset, details = [], 0, 0
     while offset < 2000:  # Bosch has ~650 India roles; stop well before anything runaway
         r = client.get(base, params={"country": "in", "limit": 100, "offset": offset})
         r.raise_for_status()
@@ -156,9 +165,12 @@ def smartrecruiters(name: str, client: httpx.Client) -> list[dict]:
         for j in page.get("content", []):
             title, loc = j.get("name", ""), (j.get("location") or {}).get("fullLocation", "")
             level = ((j.get("experienceLevel") or {}).get("id") or "").lower()
-            entry_by_level = level in SR_ENTRY_LEVELS and not TOO_SENIOR.search(title) and INDIA.search(loc)
-            if not (entry_by_level or is_candidate(title, loc)):
+            if not is_candidate(title, loc) or f"{name}/{j.get('id')}".lower() in (known or set()):
                 continue
+            if details >= SR_DETAILS_PER_RUN:
+                continue
+            details += 1
+            entry = is_entry(title) or (level in SR_ENTRY_LEVELS and not TOO_SENIOR.search(title))
             try:
                 d = client.get(f"{base}/{j['id']}").json()
             except (httpx.HTTPError, ValueError) as e:
@@ -171,7 +183,7 @@ def smartrecruiters(name: str, client: httpx.Client) -> list[dict]:
             if company.isupper():
                 company = company.title()
             url = d.get("postingUrl") or f"https://jobs.smartrecruiters.com/{name}/{j['id']}"
-            out.append(_raw("smartrecruiters", company, title, loc, url, desc, j.get("releasedDate")))
+            out.append(_raw("smartrecruiters", company, title, loc, url, desc, j.get("releasedDate"), entry=entry))
         offset += page.get("limit") or 100
         if offset >= (page.get("totalFound") or 0):
             break
@@ -181,13 +193,16 @@ def smartrecruiters(name: str, client: httpx.Client) -> list[dict]:
 FETCHERS = {"greenhouse": greenhouse, "lever": lever, "ashby": ashby, "smartrecruiters": smartrecruiters}
 
 
-def board_posts(boards: list[tuple[str, str]] | None = None) -> list[dict]:
+def board_posts(boards: list[tuple[str, str]] | None = None, known_sr: set[str] | None = None) -> list[dict]:
     boards = boards if boards is not None else load_boards()
     posts: list[dict] = []
     with httpx.Client(timeout=20, headers={"User-Agent": "HiringSonar/1.0 (job board)"}) as client:
         for kind, name in boards:
             try:
-                posts.extend(FETCHERS[kind](name, client))
+                if kind == "smartrecruiters":
+                    posts.extend(smartrecruiters(name, client, known_sr))
+                else:
+                    posts.extend(FETCHERS[kind](name, client))
             except Exception as e:  # one dead board must not stop the rest
                 log.warning("board %s:%s failed: %s", kind, name, e)
     return posts

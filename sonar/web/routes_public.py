@@ -40,8 +40,8 @@ def _recent(days: int = 30):
 
 def _query_jobs(s: Session, q: str = "", city: str = "", job_type: str = "", role: str = "",
                 level: str = "", remote: bool = False, page: int = 1, days: int = 30, extra=None):
-    # The board is for students in India: no jobs from other markets, no experienced-only roles.
-    conds = [_recent(days), Job.market == "india", or_(Job.level.is_(None), Job.level != "experienced")]
+    # The board is for job seekers in India at every level: no jobs from other markets.
+    conds = [_recent(days), Job.market == "india"]
     if q:
         conds.append(Job.search.op("@@")(func.websearch_to_tsquery("english", q)))
     if city:
@@ -51,7 +51,10 @@ def _query_jobs(s: Session, q: str = "", city: str = "", job_type: str = "", rol
     if role:
         conds.append(Job.role_category == role)
     if level:
-        conds.append(Job.level.in_(level.split(",")))
+        conds.append(or_(Job.level.in_(level.split(",")), Job.level.is_(None)) if "" in level.split(",")
+                     else Job.level.in_(level.split(",")))
+        if "experienced" not in level:  # fresher and intern pages: nothing that asks for 2+ years
+            conds.append(or_(Job.min_years.is_(None), Job.min_years < 2))
     if remote:
         conds.append(Job.remote.is_(True))
     if extra is not None:

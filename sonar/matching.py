@@ -136,7 +136,7 @@ BACKFILL_DAYS = 21  # a new or edited profile is matched against this much histo
 AUTO_APPLY_MAX_AGE = timedelta(days=2)  # never auto-send to old posts found by a backfill
 
 
-def _recent_jobs(s: Session, days: float, limit: int = 1500):
+def _recent_jobs(s: Session, days: float, limit: int = 4000):
     since = datetime.now(timezone.utc) - timedelta(days=days)
     return s.scalars(select(Job).where(Job.posted_at >= since).order_by(Job.posted_at.desc()).limit(limit))
 

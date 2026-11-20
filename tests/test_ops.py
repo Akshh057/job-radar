@@ -160,26 +160,44 @@ def sr_post(id_, name, city="Bengaluru, KA, India", level="mid_senior_level"):
             "location": {"fullLocation": city}, "experienceLevel": {"id": level}}
 
 
-def test_smartrecruiters_keeps_entry_level_india_roles_and_pages_through():
+def test_smartrecruiters_keeps_india_roles_marks_entry_and_skips_known():
     from sonar.sources.boards import smartrecruiters
 
     page1 = {"totalFound": 150, "limit": 100, "content": [
         sr_post("1", "Analyst - Finance"),                          # entry by title
         sr_post("2", "Platform Engineer", level="entry_level"),     # entry by SmartRecruiters level
-        sr_post("3", "Senior Product Manager"),                      # too senior
-    ] + [sr_post(str(i), "Area Sales Manager") for i in range(4, 101)]}
+        sr_post("3", "Senior Product Manager"),                      # kept, not entry
+        sr_post("4", "Area Sales Manager"),                          # already on the board: no description call
+        sr_post("5", "Store Lead", city="Dubai, UAE"),               # outside India
+    ]}
     page2 = {"totalFound": 150, "limit": 100, "content": [sr_post("200", "Social Media Intern", city="Mumbai, MH, India")]}
     details = {i: {"postingUrl": f"https://jobs.smartrecruiters.com/SWIGGY/{i}",
                    "jobAd": {"sections": {"jobDescription": {"title": "About", "text": "<p>Work on things.</p>"}}}}
-               for i in ("1", "2", "200")}
+               for i in ("1", "2", "3", "200")}
     http = FakeHTTP([page1, page2], details)
-    posts = smartrecruiters("Swiggy", http)
-    assert [p["title"] for p in posts] == ["Analyst - Finance", "Platform Engineer", "Social Media Intern"]
+    posts = smartrecruiters("Swiggy", http, known={"swiggy/4"})
+    assert [p["title"] for p in posts] == ["Analyst - Finance", "Platform Engineer", "Senior Product Manager",
+                                           "Social Media Intern"]
+    assert [p["entry"] for p in posts] == [True, True, False, True]
     assert posts[0]["company"] == "Swiggy" and posts[0]["source"] == "smartrecruiters"
     assert posts[0]["post_url"] == "https://jobs.smartrecruiters.com/SWIGGY/1"
     assert "Work on things." in posts[0]["raw_text"]
-    # Descriptions are fetched only for kept roles.
-    assert sum(1 for u in http.urls if not u.endswith("/postings")) == 3
+    assert sum(1 for u in http.urls if not u.endswith("/postings")) == 4  # known and non-India roles skipped
+
+
+def test_experienced_board_role_is_read_by_rules_without_ai(monkeypatch):
+    from sonar import ai
+    from sonar.ingest import build_job
+    from sonar.sources.boards import _raw
+
+    def boom(*a, **k):
+        raise AssertionError("no AI call for an experienced board role")
+
+    monkeypatch.setattr(ai, "extract_job", boom)
+    raw = _raw("greenhouse", "Acme", "Senior Backend Engineer", "Pune, India", "https://boards.greenhouse.io/acme/jobs/9",
+               "<p>You have 5+ years of experience with Go.</p>", "2026-11-16T10:00:00Z")
+    job = build_job(raw, 2.0)
+    assert job["level"] == "experienced" and job["min_years"] == 5 and job["cities"] == ["Pune"]
 
 
 def test_boards_file_parses_every_kind():

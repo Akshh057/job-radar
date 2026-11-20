@@ -129,11 +129,12 @@ def test_rate_limiter_blocks_past_rpm(monkeypatch):
 
 
 def test_listed_board_job_never_uses_description_email(monkeypatch):
-    from sonar.sources.boards import _raw, is_candidate
+    from sonar.sources.boards import _raw, is_candidate, is_entry
 
     assert is_candidate("Software Engineer Intern", "Bengaluru, India")
-    assert not is_candidate("Senior Software Engineer", "Bengaluru")
+    assert is_candidate("Senior Software Engineer", "Bengaluru")  # every level is kept now
     assert not is_candidate("Software Engineer Intern", "San Francisco, CA")
+    assert is_entry("Software Engineer Intern") and not is_entry("Senior Software Engineer")
     raw = _raw("greenhouse", "Acme Job Board", "Data Analyst Intern", "Bengaluru, India",
                "https://boards.greenhouse.io/acme/jobs/1",
                "<p>Need accommodations? Email accommodations@acme.com</p>", "2026-11-16T10:00:00Z")

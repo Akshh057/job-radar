@@ -83,6 +83,8 @@ def _build_job(raw: dict, max_age_days: float) -> Optional[dict]:
     }
 
     fields = None
+    if listed and raw.get("entry", True) is False:
+        return _listed_fallback(base, raw)  # experienced board roles are read by rules; the AI quota stays for posts
     try:
         fields = ai.extract_job(text, base["poster_name"], base["poster_title"], url)
     except Exception as e:  # AI outage must not stop ingestion
@@ -157,10 +159,48 @@ def guess_role(text: str) -> str:
     return next((r for r, rx in _ROLE_WORDS if re.search(rx, low)), "")
 
 
+_SENIOR_TITLE = re.compile(r"\b(senior|sr\.?|staff|principal|lead|head|director|manager|vp|vice president|architect|"
+                           r"(engineer|developer|sde)[- ]?(ii|iii|iv|2|3|4))\b", re.I)
+_ENTRY_TITLE = re.compile(r"\b(trainee|graduate|fresher|new grad|entry[- ]level|junior|jr\.?|apprentice|campus|"
+                          r"early career|(sde|engineer)[- ]?(i|1))\b", re.I)
+_VERY_SENIOR = re.compile(r"\b(staff|principal|director|head|vp|vice president|architect)\b", re.I)
+_SENIOR_ONLY = re.compile(r"\b(senior|sr\.?|lead|manager)\b", re.I)
+_YEARS = re.compile(r"(\d{1,2})\s*(?:\+|plus)?\s*(?:-|to|–)?\s*(?:\d{1,2}\s*)?\+?\s*(?:years?|yrs?)\b", re.I)
+
+
+def years_asked(text: str) -> Optional[int]:
+    """Smallest 'N years' a description asks for (e.g. '3-5 years of experience' -> 3), ignoring
+    numbers that clearly aren't experience (company age, 'years old')."""
+    found = []
+    for m in _YEARS.finditer(text or ""):
+        tail = (text[m.end():m.end() + 30]).lower()
+        if "old" in tail or "in business" in tail or "history" in tail:
+            continue
+        n = int(m.group(1))
+        if 0 < n <= 25:
+            found.append(n)
+    return min(found) if found else None
+
+
+def _level_from(title: str, text: str) -> tuple[str, Optional[int]]:
+    low = title.lower()
+    years = years_asked(text)
+    if "intern" in low:
+        return "intern", None
+    if _SENIOR_TITLE.search(title) or (years is not None and years >= 2):
+        if years is None:  # no number in the text: a typical bar for the title, so a 2-year person isn't sent a VP role
+            years = 8 if _VERY_SENIOR.search(title) else 4 if _SENIOR_ONLY.search(title) else 2
+        return "experienced", years
+    if _ENTRY_TITLE.search(title) or years == 0:
+        return "fresher", years
+    return "", years  # unclear: matching treats it as open, years decide if given
+
+
 def _listed_fallback(base: dict, raw: dict) -> dict:
     """No AI: a career-board posting already has a clean title, company and location."""
     title = raw.get("title", "")
     low = title.lower()
+    level, min_years = _level_from(title, raw.get("raw_text", ""))
     role = guess_role(low) or "other"
     location = raw.get("location", "")
     cities = [canonical_city(c) for c in re.split(r"[,/;|-]", location) if canonical_city(c) in INDIAN_CITIES][:6]
@@ -170,7 +210,8 @@ def _listed_fallback(base: dict, raw: dict) -> dict:
         "company": raw.get("company", "")[:200],
         "role_category": role,
         "job_type": "internship" if "intern" in low else "full_time",
-        "level": "intern" if "intern" in low else "fresher",
+        "level": level,
+        "min_years": min_years,
         "cities": cities,
         "remote": "remote" in location.lower(),
         "location": location[:200],
