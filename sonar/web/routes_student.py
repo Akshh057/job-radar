@@ -10,6 +10,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from sonar import ai, matching
+from sonar import tracks as kinds
 from sonar.ai import ROLE_CATEGORIES
 from sonar.channels.bot import connect_code
 from sonar.db import get_db
@@ -90,8 +91,10 @@ def matches(request: Request, show: str = "open", user: User = Depends(require_u
 @router.get("/onboarding")
 def onboarding(request: Request, user: User = Depends(require_user), s: Session = Depends(get_db)):
     p = _profile(s, user)
+    matching.person_tracks(p)  # show what we read from the resume, ready to change
     return render(request, "onboarding.html", _ctx(
-        s, user, p=p, roles=ROLE_CATEGORIES, cities=sorted(INDIAN_CITIES), skill_choices=skill_list.choices(s)))
+        s, user, p=p, roles=ROLE_CATEGORIES, cities=sorted(INDIAN_CITIES), skill_choices=skill_list.choices(s),
+        track_labels=kinds.LABELS))
 
 
 @router.post("/onboarding")
@@ -100,6 +103,8 @@ async def onboarding_save(
     resume: Optional[UploadFile] = File(None),
     name: str = Form(""),
     roles: list[str] = Form([]),
+    tracks: list[str] = Form([]),
+    hidden_words: str = Form(""),
     cities: list[str] = Form([]),
     job_types: list[str] = Form([]),
     remote_ok: bool = Form(False),
@@ -135,6 +140,8 @@ async def onboarding_save(
         return RedirectResponse("/app/onboarding", 303)
 
     p.roles = [r for r in roles if r in ROLE_CATEGORIES]
+    p.tracks = [t for t in tracks if t in kinds.TRACKS]  # empty: worked out from the resume again
+    p.hidden_words = [w.strip().lower() for w in hidden_words.split(",") if w.strip()][:30]
     p.cities = [c for c in cities if c in INDIAN_CITIES]
     p.job_types = [j for j in job_types if j in ("internship", "full_time")] or ["internship", "full_time"]
     p.remote_ok = remote_ok

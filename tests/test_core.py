@@ -396,3 +396,38 @@ def test_years_filled_when_ai_is_down(monkeypatch):
     run_one()
     with session_scope() as s:
         assert s.get(Profile, uid).experience_years == 4
+
+
+# ---------------------------------------------------------------- kinds of work
+
+def test_fullstack_dev_never_gets_qa_sap_hardware_or_manager_roles():
+    uid = make_student(experience_years=4, job_types=["full_time"], roles=["software"],
+                       resume_text="Full-stack engineer, 4 years. React, Next.js, Node, Golang backend, Postgres. "
+                                   "Built LLM features and web products end to end.")
+    keep = make_job(url="https://www.linkedin.com/posts/k-1", title="Senior Full Stack Developer", level="experienced",
+                    job_type="full_time", role_category="software")
+    for i, t in enumerate(["QA Engineer II", "Senior Odoo Developer", "SAP S/4 HANA ABAP Developer",
+                           "Specialist Hardware Engineer", "Embedded SW engineer - EPT2", "Engineering Manager",
+                           "Technical Support Engineer 2", "IN_RBIC_PLC & Industry automation engineer"]):
+        make_job(url=f"https://www.linkedin.com/posts/x-{i}", title=t, level="experienced", job_type="full_time",
+                 role_category="software")
+    with session_scope() as s:
+        matching.match_user(s, uid)
+        assert [m.job_id for m in s.scalars(select(Match).where(Match.user_id == uid))] == [keep]
+
+
+def test_picked_kinds_and_hidden_words_win():
+    from sonar.models import Profile
+
+    uid = make_student(experience_years=3, job_types=["full_time"], roles=["software"],
+                       resume_text="Full-stack engineer. React and Node.")
+    qa = make_job(url="https://www.linkedin.com/posts/q-1", title="Senior Automation QA Engineer", level="experienced",
+                  job_type="full_time", role_category="software")
+    php = make_job(url="https://www.linkedin.com/posts/q-2", title="PHP Full Stack Developer", level="experienced",
+                   job_type="full_time", role_category="software")
+    with session_scope() as s:
+        p = s.get(Profile, uid)
+        p.tracks, p.hidden_words = ["web", "qa"], ["php"]
+        matching.match_user(s, uid)
+        ids = {m.job_id for m in s.scalars(select(Match).where(Match.user_id == uid))}
+        assert qa in ids and php not in ids

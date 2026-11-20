@@ -271,6 +271,13 @@ class ResumeProfile(BaseModel):
                                   "college projects don't count: 0 for a student or fresher")
     skills: list[str] = Field(description="Up to 20 skills/tools, lowercase")
     suggested_roles: list[RoleCategory] = Field(description="1-3 role categories this person fits best")
+    tracks: list[Literal["web", "mobile", "ai", "devops", "qa", "security", "erp", "hardware", "support",
+                         "management", "research"]] = Field(
+        default_factory=list,
+        description="Only for tech people: the kinds of work their jobs so far have been, 1-3. web = full-stack, "
+                    "frontend or backend; ai = AI/ML/data; devops = SRE/cloud/infra; qa = testing; erp = SAP, "
+                    "Salesforce and similar platforms; hardware = embedded/electronics/mechanical; support = support "
+                    "or solutions engineering; management = managing engineers. Don't add one for a side mention.")
     summary: str = Field(description="Three sentences in third person: background, strongest work, what they want")
 
 

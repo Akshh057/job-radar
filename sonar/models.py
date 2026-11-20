@@ -78,6 +78,8 @@ class Profile(Base):
     grad_year: Mapped[Optional[int]] = mapped_column(Integer)
     experience_years: Mapped[Optional[int]] = mapped_column(Integer)  # full-time work; None until known
     roles: Mapped[list[str]] = mapped_column(ARRAY(String), default=list)        # role categories
+    tracks: Mapped[list[str]] = mapped_column(ARRAY(String), default=list)       # kinds of tech work (sonar.tracks)
+    hidden_words: Mapped[list[str]] = mapped_column(ARRAY(String), default=list)  # never match titles with these
     cities: Mapped[list[str]] = mapped_column(ARRAY(String), default=list)
     job_types: Mapped[list[str]] = mapped_column(ARRAY(String), default=list)    # internship | full_time
     remote_ok: Mapped[bool] = mapped_column(Boolean, default=True)

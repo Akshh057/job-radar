@@ -16,6 +16,7 @@ from sqlalchemy import delete, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from sonar import tracks as kinds
 from sonar.fmt import indian_digits
 from sonar.models import Job, Match, Profile, User
 from sonar.queue import enqueue
@@ -33,6 +34,13 @@ class Fit:
 
 _ENTRY_TITLE = re.compile(r"\b(intern|internship|interns|fresher|freshers|trainee|graduate engineer trainee|"
                           r"campus|new grad|entry[- ]level|apprentice)\b", re.I)
+
+
+def person_tracks(p: Profile) -> list[str]:
+    """Their picked kinds of work, else what their resume shows (worked out once and kept)."""
+    if not p.tracks and p.resume_text:
+        p.tracks = kinds.infer_tracks(p.resume_text, p.resume_summary or "") or []
+    return p.tracks or []
 
 
 def entry_level(job: Job) -> bool:
@@ -56,6 +64,9 @@ def score(job: Job, p: Profile) -> Fit:
         return Fit(0, blocked="entry-level role")
     if job.market and job.market != "india" and not job.remote:
         return Fit(0, blocked="outside India")
+    why_not = kinds.blocked(job.title, job.role_category, person_tracks(p), p.hidden_words or [])
+    if why_not:
+        return Fit(0, blocked=why_not)
     if p.min_stipend and job.stipend_max and job.stipend_max < p.min_stipend:
         return Fit(0, blocked="pays below your minimum")
     if p.job_types and job.job_type and job.job_type not in p.job_types:
@@ -216,7 +227,9 @@ def explain(s: Session, p: Profile, days: float = BACKFILL_DAYS, near_limit: int
             continue
         fit = score(job, p)
         if fit.blocked:
-            key = _BLOCK_GROUP.get(fit.blocked) or ("job_type" if fit.blocked.endswith(" only") else "experience")
+            key = (_BLOCK_GROUP.get(fit.blocked) or ("job_type" if fit.blocked.endswith(" only") else
+                   "hidden" if fit.blocked.startswith("you hid") else
+                   "kind" if fit.blocked.endswith(" role") or fit.blocked == "different kind of work" else "experience"))
             blocked[key] = blocked.get(key, 0) + 1
         elif p.roles and job.role_category not in p.roles and job.role_category not in ("", "other"):
             blocked["roles"] = blocked.get("roles", 0) + 1  # a sales post is never "close" for a software pick

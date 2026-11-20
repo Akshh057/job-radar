@@ -114,6 +114,9 @@ def apply_parsed(s, user_id: int) -> None:
         p.skills = [s.lower() for s in parsed.skills][:20]
     if not p.roles:
         p.roles = [r for r in parsed.suggested_roles if r in ROLE_CATEGORIES]
+    if not p.tracks and parsed.tracks:
+        from sonar.tracks import TRACKS
+        p.tracks = [t for t in parsed.tracks if t in TRACKS]
     if not p.college:
         p.college = parsed.college[:200]
     if not p.degree:

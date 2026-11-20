@@ -16,6 +16,16 @@
       <div class="choices">{% for r in roles %}<label class="choice"><input type="checkbox" name="roles" value="{{ r }}" {% if r in p.roles %}checked{% endif %}><span>{{ "HR" if r == "hr" else r|capitalize }}</span></label>{% endfor %}</div>
       <div class="hint">Leave empty and we'll use what your resume suggests.</div>
     </fieldset>
+    <fieldset id="kinds" class="field" style="border:0;padding:0;margin:0 0 18px">
+      <legend style="font-weight:600;font-size:.875rem;margin-bottom:6px">Kind of tech work</legend>
+      <div class="choices">{% for k, label in track_labels.items() %}<label class="choice"><input type="checkbox" name="tracks" value="{{ k }}" {% if k in p.tracks %}checked{% endif %}><span>{{ label }}</span></label>{% endfor %}</div>
+      <div class="hint">For software and data roles. We only show these kinds; QA, SAP, hardware or manager roles stay hidden unless you tick them. Leave empty and we'll read it from your resume.</div>
+    </fieldset>
+    <div class="field">
+      <label for="hidden_words">Hide jobs with these words in the title</label>
+      <input id="hidden_words" name="hidden_words" type="text" value="{{ (p.hidden_words or [])|join(', ') }}" placeholder="odoo, php, sales">
+      <div class="hint">Separate with commas.</div>
+    </div>
     <fieldset class="field" style="border:0;padding:0;margin:0 0 18px">
       <legend style="font-weight:600;font-size:.875rem;margin-bottom:6px">Cities</legend>
       <div class="choices">{% for c in cities %}<label class="choice"><input type="checkbox" name="cities" value="{{ c }}" {% if c in p.cities %}checked{% endif %}><span>{{ c }}</span></label>{% endfor %}</div>

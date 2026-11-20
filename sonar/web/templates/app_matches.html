@@ -62,6 +62,8 @@
         {% elif key == 'cities' %}<b>{{ n }}</b> are in cities you didn't pick
         {% elif key == 'roles' %}<b>{{ n }}</b> are other roles than {{ p.roles|join(', ') }}
         {% elif key == 'job_type' %}<b>{{ n }}</b> are {{ 'full-time jobs' if p.job_types == ['internship'] else 'internships' }}, which you unchecked
+        {% elif key == 'kind' %}<b>{{ n }}</b> are other kinds of work than you picked
+        {% elif key == 'hidden' %}<b>{{ n }}</b> have words you hid in the title
         {% elif key == 'entry' %}<b>{{ n }}</b> are internships or entry-level roles, below your {{ p.experience_years }}+ years
         {% else %}<b>{{ n }}</b> ask for more experience than your resume shows{% endif %}</li>
       {% endfor %}
