@@ -122,3 +122,66 @@ def test_reextract_stops_quietly_when_gemini_is_out_of_quota(ai_on):
     make_job(ai_extracted=False)
     ai.set_client(FakeClient(RuntimeError("429 quota")))
     assert reextract_recent() == 0
+
+
+class FakeGroq:
+    """Stands in for httpx.Client: each model in `replies` answers with JSON or an HTTP status."""
+
+    def __init__(self, replies):
+        self.replies, self.calls = replies, []
+
+    def post(self, path, json=None, headers=None):
+        self.calls.append(json["model"])
+        reply = self.replies[json["model"]]
+        status = reply if isinstance(reply, int) else 200
+
+        class R:
+            status_code = status
+
+            def raise_for_status(self):
+                if status != 200:
+                    err = RuntimeError(f"HTTP {status}")
+                    err.response = self
+                    raise err
+
+            def json(self):
+                return {"choices": [{"message": {"content": reply}}]}
+        return R()
+
+
+class Quota(Exception):
+    code = 429
+
+
+@pytest.fixture
+def groq_on(ai_on, monkeypatch):
+    monkeypatch.setattr(get_settings(), "groq_api_key", "gk")
+    monkeypatch.setattr(get_settings(), "groq_rpm", 0)
+    yield
+    ai.set_groq_http(None)
+
+
+def test_groq_takes_over_when_gemini_is_out_of_quota(groq_on):
+    gemini = FakeClient(Quota("RESOURCE_EXHAUSTED"))
+    ai.set_client(gemini)
+    groq = FakeGroq({"openai/gpt-oss-120b": fields(title="Sales Associate", role_category="sales").model_dump_json()})
+    ai.set_groq_http(groq)
+    job = ai.extract_job(POST)
+    assert job.title == "Sales Associate" and groq.calls == ["openai/gpt-oss-120b"]
+    ai.extract_job(POST)  # Gemini rests after a 429 instead of being asked again
+    assert len(gemini.calls) == 1 and len(groq.calls) == 2
+
+
+def test_next_groq_model_when_one_is_out_of_quota(groq_on, monkeypatch):
+    monkeypatch.setattr(get_settings(), "gemini_api_key", "")
+    groq = FakeGroq({"openai/gpt-oss-120b": 429, "openai/gpt-oss-20b": fields().model_dump_json()})
+    ai.set_groq_http(groq)
+    assert ai.extract_job(POST).company == "Swiggy"
+    assert groq.calls == ["openai/gpt-oss-120b", "openai/gpt-oss-20b"]
+
+
+def test_every_model_failing_raises_so_the_task_retries(groq_on):
+    ai.set_client(FakeClient(Quota("RESOURCE_EXHAUSTED")))
+    ai.set_groq_http(FakeGroq({m: 429 for m in get_settings().groq_model_list}))
+    with pytest.raises(Exception):
+        ai.extract_job(POST)

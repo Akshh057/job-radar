@@ -33,6 +33,11 @@ class Settings(BaseSettings):
     ai_model_writer: str = "gemini-3.5-flash"
     # Requests per minute this process allows itself (stay under the free-tier limit).
     ai_rpm: int = 10
+    # Groq (console.groq.com), the backup when Gemini is out of quota or busy. Free-tier
+    # quotas are per model, so each model in the list adds its own daily allowance.
+    groq_api_key: str = ""
+    groq_models: str = "openai/gpt-oss-120b,openai/gpt-oss-20b,qwen/qwen3.8-27b"
+    groq_rpm: int = 25  # free tier allows 30 a minute per model
 
     # Google OAuth (sign-in + Gmail send)
     google_client_id: str = ""
@@ -84,7 +89,11 @@ class Settings(BaseSettings):
 
     @property
     def ai_enabled(self) -> bool:
-        return bool(self.gemini_api_key)
+        return bool(self.gemini_api_key or self.groq_api_key)
+
+    @property
+    def groq_model_list(self) -> list[str]:
+        return [m.strip() for m in self.groq_models.split(",") if m.strip()]
 
     @property
     def admin_email_set(self) -> set[str]:
@@ -115,7 +124,7 @@ class Settings(BaseSettings):
         if not self.google_enabled:
             problems.append("GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET: needed for sign-in (dev sign-in is off in prod)")
         if not self.ai_enabled:
-            problems.append("GEMINI_API_KEY: without it job titles and companies are read by regex and often come out wrong")
+            problems.append("GEMINI_API_KEY or GROQ_API_KEY: without one job titles and companies are read by regex and often come out wrong")
         if self.support_email.endswith("@example.com"):
             problems.append("SUPPORT_EMAIL: a real inbox, shown on legal and help pages")
         return problems

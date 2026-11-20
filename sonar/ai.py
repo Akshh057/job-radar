@@ -1,4 +1,4 @@
-"""Every AI call in the product lives here (Google Gemini).
+"""Every AI call in the product lives here (Google Gemini, with Groq as the backup).
 
 Cost model: the model reads each *job* once (extract_job) and each *resume* once
 (parse_resume). Matching students to jobs is then plain SQL + scoring in
@@ -7,10 +7,11 @@ Writing calls (applications, referral asks, follow-ups) only run when a student
 asks for that action.
 
 We run on the Gemini free tier for now, so every call goes through a small
-per-process rate limiter (AI_RPM). A 429 from Google raises, and the task queue
-retries the task later with backoff.
+per-process rate limiter (AI_RPM). When a model is out of quota or busy, the call moves
+on to the next one (Gemini, then each Groq model in GROQ_MODELS); only when all fail
+does it raise, and the task queue retries the task later with backoff.
 
-When GEMINI_API_KEY is unset every function degrades to a heuristic or a
+When neither GEMINI_API_KEY nor GROQ_API_KEY is set, every function degrades to a heuristic or a
 template, so the pipeline still runs end to end in development.
 """
 
@@ -54,6 +55,7 @@ def set_client(c) -> None:
     """Swap in a fake client (tests)."""
     global _client
     _client = c
+    _resting.clear()
 
 
 class _RateLimiter:
@@ -82,39 +84,93 @@ _limiter = _RateLimiter()
 
 
 BUSY_CODES = {429, 500, 502, 503, 504}
+QUOTA_COOLDOWN = 600  # seconds a model sits out after saying it's out of quota or overloaded
+
+_groq_limiter = _RateLimiter()
+_resting: dict[str, float] = {}  # "provider:model" -> monotonic time it may be tried again
+_groq_http = None
 
 
-def _parse(schema: type[BaseModel], system: str, user: str, writer: bool = False):
-    """One structured call. `writer` picks the better (slower) model."""
+def set_groq_http(c) -> None:
+    """Swap in a fake HTTP client for Groq (tests)."""
+    global _groq_http
+    _groq_http = c
+    _resting.clear()
+
+
+def _code(e: Exception):
+    return getattr(e, "code", None) or getattr(getattr(e, "response", None), "status_code", None)
+
+
+def _gemini(model: str, schema: type[BaseModel], system: str, user: str, temperature: float):
     from google.genai import types
 
-    s = get_settings()
-    config = types.GenerateContentConfig(
-        system_instruction=system,
-        response_mime_type="application/json",
-        response_schema=schema,
-        temperature=0.2 if not writer else 0.6,
-    )
-    _limiter.wait(s.ai_rpm)
-    try:
-        resp = client().models.generate_content(
-            model=s.ai_model_writer if writer else s.ai_model_fast, contents=user, config=config)
-    except Exception as e:
-        # The writer model is often "experiencing high demand" (503) or out of free quota (429).
-        # One retry on the lighter model keeps emails going; anything else, or a second failure,
-        # raises so the task queue retries later.
-        if not (writer and getattr(e, "code", None) in BUSY_CODES):
-            raise
-        log.warning("%s busy (%s), falling back to %s", s.ai_model_writer, e.code, s.ai_model_fast)
-        _limiter.wait(s.ai_rpm)
-        resp = client().models.generate_content(model=s.ai_model_fast, contents=user, config=config)
+    _limiter.wait(get_settings().ai_rpm)
+    resp = client().models.generate_content(model=model, contents=user, config=types.GenerateContentConfig(
+        system_instruction=system, response_mime_type="application/json",
+        response_schema=schema, temperature=temperature))
     parsed = resp.parsed
     if parsed is None:
         # Blocked by safety filters or the output didn't match the schema.
         raise ValueError("model returned no structured output")
-    if isinstance(parsed, dict):
-        parsed = schema.model_validate(parsed)
-    return parsed
+    return schema.model_validate(parsed) if isinstance(parsed, dict) else parsed
+
+
+def _groq(model: str, schema: type[BaseModel], system: str, user: str, temperature: float):
+    """Groq's OpenAI-compatible chat API with a JSON schema; the reply is checked with pydantic."""
+    import httpx
+
+    global _groq_http
+    if _groq_http is None:
+        _groq_http = httpx.Client(base_url="https://api.groq.com/openai/v1", timeout=60)
+    _groq_limiter.wait(get_settings().groq_rpm)
+    body = {
+        "model": model, "temperature": temperature, "max_completion_tokens": 2000,
+        "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+        # Best-effort mode: strict mode needs every field required, which our schemas don't do.
+        "response_format": {"type": "json_schema", "json_schema": {
+            "name": schema.__name__, "schema": schema.model_json_schema(), "strict": False}},
+    }
+    if model.startswith("openai/gpt-oss"):
+        body["reasoning_effort"] = "low"  # reading a post needs little thinking; saves tokens
+    r = _groq_http.post("/chat/completions", json=body,
+                        headers={"Authorization": f"Bearer {get_settings().groq_api_key}"})
+    r.raise_for_status()
+    return schema.model_validate_json(r.json()["choices"][0]["message"]["content"])
+
+
+def _chain(writer: bool) -> list[tuple[str, str]]:
+    """(provider, model) to try in order: Gemini first, then each Groq model."""
+    s = get_settings()
+    out = []
+    if s.gemini_api_key:
+        out += [("gemini", s.ai_model_writer)] if writer else []
+        out += [("gemini", s.ai_model_fast)]
+    if s.groq_api_key:
+        out += [("groq", m) for m in s.groq_model_list]
+    return out
+
+
+def _parse(schema: type[BaseModel], system: str, user: str, writer: bool = False):
+    """One structured call. Tries Gemini, then each Groq model, skipping any that recently
+    ran out of quota. `writer` starts with the better (slower) Gemini model. If every model
+    fails, the last error is raised so the task queue retries later."""
+    temperature = 0.6 if writer else 0.2
+    last: Exception | None = None
+    now = time.monotonic()
+    for provider, model in _chain(writer):
+        key = f"{provider}:{model}"
+        if _resting.get(key, 0) > now:
+            continue
+        try:
+            call = _gemini if provider == "gemini" else _groq
+            return call(model, schema, system, user, temperature)
+        except Exception as e:
+            last = e
+            if _code(e) in BUSY_CODES:
+                _resting[key] = time.monotonic() + QUOTA_COOLDOWN
+            log.warning("%s failed (%s), trying the next model", key, _code(e) or e)
+    raise last or RuntimeError("no AI model available")
 
 
 # ---------------------------------------------------------------- jobs
@@ -155,7 +211,7 @@ _JOB_SYSTEM = (
 def extract_job(raw_text: str, poster_name: str = "", poster_headline: str = "", url: str = "") -> Optional[JobFields]:
     if not get_settings().ai_enabled:
         return None
-    user = f"Poster: {poster_name}\nPoster headline: {poster_headline}\nURL: {url}\n\nPost:\n{raw_text[:8000]}"
+    user = f"Poster: {poster_name}\nPoster headline: {poster_headline}\nURL: {url}\n\nPost:\n{raw_text[:3500]}"
     return _parse(JobFields, _JOB_SYSTEM, user)
 
 
