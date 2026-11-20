@@ -144,6 +144,8 @@ label.file-pick { display: flex; align-items: center; gap: .75rem; flex-wrap: wr
 .app-meta { display: flex; flex-wrap: wrap; gap: .375rem .75rem; align-items: center; margin-top: .5rem; color: var(--ink-soft); }
 .app-update { display: flex; gap: .5rem; align-items: center; }
 .app-update select { width: auto; min-width: 9rem; }
+.app-actions { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+.app-actions form { margin: 0; }
 
 /* Job page on a phone: the Apply card comes right after the title, not below the whole post */
 @media (max-width: 899px) {

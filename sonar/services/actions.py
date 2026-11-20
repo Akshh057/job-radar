@@ -221,6 +221,7 @@ def send_application(app_id: int) -> None:
         app.sent_at = now()
         app.gmail_message_id = sent.message_id
         app.gmail_thread_id = sent.thread_id
+        app.rfc_message_id = sent.rfc_message_id
         app.error = ""
         app.next_followup_at = now() + timedelta(days=get_settings().followup_after_days)
         notify(s, user_id, f"app_sent:{app_id}",
@@ -245,38 +246,74 @@ def apply_now(s, user_id: int, job_id: str, approved: bool) -> tuple[Application
 
 # ---------------------------------------------------------------- follow-ups
 
+MAX_FOLLOWUPS = 2
+
+
+def followup_due(app: Application) -> bool:
+    return (app.status == "sent" and bool(app.gmail_message_id) and app.followups_sent < MAX_FOLLOWUPS
+            and app.next_followup_at is not None and app.next_followup_at <= now())
+
+
 def process_followups(limit: int = 200) -> int:
+    """Gmail is send-only, so we can't tell whether they replied. Ask the person instead."""
     with session_scope() as s:
-        ids = s.scalars(select(Application.id).where(
-            Application.status == "sent", Application.next_followup_at <= now()).limit(limit)).all()
-    for app_id in ids:
-        with session_scope() as s:
-            enqueue(s, "followup", {"application_id": app_id}, dedupe_key=f"followup:{app_id}")
-    return len(ids)
+        apps = s.scalars(select(Application).where(
+            Application.status == "sent", Application.next_followup_at <= now(),
+            Application.followup_asked_at.is_(None), Application.followups_sent < MAX_FOLLOWUPS,
+        ).with_for_update(skip_locked=True).limit(limit)).all()
+        for app in apps:
+            if not app.gmail_message_id:
+                continue
+            app.followup_asked_at = now()
+            n = app.followups_sent + 1
+            notify(s, app.user_id, f"followup_ask:{app.id}:{n}",
+                   f"No reply from {app.job.company or 'them'} about {app.job.title} yet? "
+                   f"I can send a short {'second ' if n == 2 else ''}follow-up in the same thread.\n\n"
+                   "If they already wrote back, tap They replied and I'll stop asking.",
+                   buttons=[{"label": "Send follow-up", "data": f"fu:{app.id}"},
+                            {"label": "They replied", "data": f"rp:{app.id}"}],
+                   links=[{"label": "Open tracker", "url": _dash("/applications")}])
+        return len(apps)
+
+
+def request_followup(s, app_id: int, user_id: int) -> str:
+    """The person said yes. Shared by chat and web."""
+    app = s.get(Application, app_id)
+    if not app or app.user_id != user_id:
+        return "I couldn't find that application."
+    if app.status != "sent":
+        return f"That one is marked {app.status}, so no follow-up."
+    if not followup_due(app):
+        return "No follow-up is due for that one yet."
+    enqueue(s, "followup", {"application_id": app.id}, dedupe_key=f"followup:{app.id}:{app.followups_sent + 1}")
+    return f"Sending a follow-up to {app.to_email} from your Gmail."
+
+
+def mark_replied(s, app_id: int, user_id: int) -> str:
+    app = s.get(Application, app_id)
+    if not app or app.user_id != user_id:
+        return "I couldn't find that application."
+    if app.status == "sent":
+        app.status = "replied"
+    app.next_followup_at = None
+    return f"Nice! Marked {app.job.title} at {app.job.company or 'the company'} as replied. No more follow-ups."
 
 
 def followup(app_id: int) -> None:
     with session_scope() as s:
         app = s.scalars(select(Application).where(Application.id == app_id).with_for_update()).first()
-        if not app or app.status != "sent" or not app.next_followup_at or app.next_followup_at > now():
-            return
-        replied, first_msg_id = gmail.thread_status(s, app.user_id, app.gmail_thread_id)
-        if replied:
-            app.status = "replied"
-            app.next_followup_at = None
-            notify(s, app.user_id, f"replied:{app.id}",
-                   f"{app.job.company or 'They'} replied to your application for {app.job.title}. Check your Gmail!")
-            return
-        if app.followups_sent >= 2:
-            app.next_followup_at = None
+        if not app or not followup_due(app):
             return
         body = ai.write_followup(_student(s, app.user_id), _job(app.job), app.body, app.followups_sent + 1)
         # Mark before sending: a crash here skips one follow-up rather than sending two.
         app.followups_sent += 1
-        app.next_followup_at = now() + timedelta(days=get_settings().followup_after_days)
-        user_id, to, subject, thread = app.user_id, app.to_email, app.subject, app.gmail_thread_id
+        app.followup_asked_at = None
+        app.next_followup_at = (now() + timedelta(days=get_settings().followup_after_days)
+                                if app.followups_sent < MAX_FOLLOWUPS else None)
+        user_id, to, subject, thread, first_id = (app.user_id, app.to_email, app.subject,
+                                                  app.gmail_thread_id, app.rfc_message_id)
     with session_scope() as s:
-        gmail.send(s, user_id, to, f"Re: {subject}", body, thread_id=thread, in_reply_to=first_msg_id)
+        gmail.send(s, user_id, to, f"Re: {subject}", body, thread_id=thread, in_reply_to=first_id)
 
 
 # ---------------------------------------------------------------- referrals

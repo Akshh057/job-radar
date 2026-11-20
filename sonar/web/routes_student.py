@@ -22,9 +22,10 @@ from sonar import skills as skill_list
 from sonar.resumes import pdf_text, store
 from sonar.services import actions, gmail, invites, plans
 from sonar.settings import get_settings
-from sonar.web.deps import flash, render, require_user, status_word
+from sonar.web.deps import flash, render, require_user, status_word, templates
 
 router = APIRouter(prefix="/app")
+templates.env.globals.update(followup_due=actions.followup_due)
 
 WEB_AI_SECONDS = 20  # longest a page waits for the AI before using a plain fallback
 TRACKER_STATES = ["manual", "draft", "queued", "sent", "replied", "interview", "offer", "rejected", "failed"]
@@ -276,6 +277,14 @@ def application_status(request: Request, app_id: int, status: str = Form(...), b
         if status != "sent":
             app.next_followup_at = None
         flash(request, f"Marked as {status_word(status).lower()}: {app.job.title}.")
+    return RedirectResponse(back if back.startswith("/") and not back.startswith("//") else "/app/applications", 303)
+
+
+@router.post("/applications/{app_id}/followup")
+def application_followup(request: Request, app_id: int, back: str = Form("/app/applications"),
+                         user: User = Depends(require_user), s: Session = Depends(get_db)):
+    """We can't see replies (gmail.send only), so each follow-up waits for the person's tap."""
+    flash(request, actions.request_followup(s, app_id, user.id))
     return RedirectResponse(back if back.startswith("/") and not back.startswith("//") else "/app/applications", 303)
 
 

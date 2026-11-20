@@ -11,7 +11,7 @@ description: {app} is a job agent for college students and new graduates. It fin
 - **Checks them.** Every listing goes through a scam check before we show it or apply to it. Posts that ask for fees, promise daily earnings or impersonate a big company are dropped.
 - **Applies for you.** It writes a short email that fits the post and sends it with your resume from your own Gmail. You choose: send straight away, or review first.
 - **Gets you referrals.** It finds people at the company who have publicly offered referrals and writes the ask.
-- **Follows up.** Two polite follow-ups, five days apart, and it stops as soon as someone replies.
+- **Follows up.** After five days with no reply, it offers a short follow-up (two at most) and sends it only when you say so.
 - **Exclusive interviews.** Partner companies pick students directly. If you're not picked after an interview, you're told why.
 
 ## Who it's for

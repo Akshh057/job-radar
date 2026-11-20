@@ -11,7 +11,7 @@ This page explains what {legal_entity} ("we") collects and why.
 
 - **Account:** your name and email from Google sign-in.
 - **Profile:** your resume, the text we read from it, college, graduation year, the roles, cities and stipend you want.
-- **Gmail permissions** (only if you connect Gmail): permission to send email as you, and to read the headers of threads we started so we notice replies. We never read the body of any email, and nothing outside threads we started.
+- **Gmail permissions** (only if you connect Gmail): permission to send email as you. We can't read your email at all.
 - **Chat:** your Telegram or WhatsApp ID and the messages you send the bot.
 - **Activity:** what you apply to, save, skip, and your application statuses.
 

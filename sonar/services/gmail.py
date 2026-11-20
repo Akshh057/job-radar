@@ -2,9 +2,10 @@
 
 Two-step consent on purpose:
 1. Sign-in asks only for openid/email/profile.
-2. "Connect Gmail" later asks for gmail.send + gmail.metadata (incremental auth).
-Both Gmail scopes are Google "restricted" scopes: fine for up to 100 test users,
-public launch needs Google's OAuth verification + CASA security assessment.
+2. "Connect Gmail" later asks for gmail.send only (incremental auth).
+gmail.send is a "sensitive" scope: fine for up to 100 test users, public launch
+needs Google's OAuth verification (no CASA assessment, unlike gmail.metadata).
+We can't read threads, so people mark replies themselves and approve each follow-up.
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ import os
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
+from email.utils import make_msgid
 from typing import Optional
 from urllib.parse import urlencode
 
@@ -34,7 +36,6 @@ GMAIL = "https://gmail.googleapis.com/gmail/v1/users/me"
 SIGNIN_SCOPES = ["openid", "email", "profile"]
 GMAIL_SCOPES = [
     "https://www.googleapis.com/auth/gmail.send",
-    "https://www.googleapis.com/auth/gmail.metadata",
 ]
 
 
@@ -122,17 +123,20 @@ def _access_token(s: Session, user_id: int) -> tuple[str, str]:
 class Sent:
     message_id: str
     thread_id: str
+    rfc_message_id: str = ""  # our own Message-ID header, so follow-ups can reply to it
 
 
 def build_mime(
     sender: str, to: str, subject: str, body: str,
     attachment_path: str = "", attachment_name: str = "",
-    in_reply_to: str = "", attachment_data: bytes | None = None,
+    in_reply_to: str = "", attachment_data: bytes | None = None, message_id: str = "",
 ) -> bytes:
     msg = EmailMessage()
     msg["From"] = sender
     msg["To"] = to
     msg["Subject"] = subject
+    if message_id:
+        msg["Message-ID"] = message_id
     if in_reply_to:
         msg["In-Reply-To"] = in_reply_to
         msg["References"] = in_reply_to
@@ -158,8 +162,11 @@ def send(
 
     token, sender = _access_token(s, user_id)
     data = resumes.read(s, attachment_path) if attachment_path else None
+    # We set the Message-ID ourselves: gmail.send can't read it back, and follow-ups need it to thread.
+    rfc_id = make_msgid(domain=(sender.rpartition("@")[2] or "gmail.com"))
     raw = base64.urlsafe_b64encode(
-        build_mime(sender, to, subject, body, "", attachment_name or "Resume.pdf", in_reply_to, attachment_data=data)
+        build_mime(sender, to, subject, body, "", attachment_name or "Resume.pdf", in_reply_to,
+                   attachment_data=data, message_id=rfc_id)
     ).decode()
     payload = {"raw": raw}
     if thread_id:
@@ -170,24 +177,5 @@ def send(
         raise PermanentError("gmail scope missing")
     r.raise_for_status()
     data = r.json()
-    return Sent(data["id"], data["threadId"])
+    return Sent(data["id"], data["threadId"], rfc_id)
 
-
-def thread_status(s: Session, user_id: int, thread_id: str) -> tuple[bool, str]:
-    """(someone else replied?, Message-ID of the first message for threading follow-ups)"""
-    token, me = _access_token(s, user_id)
-    r = httpx.get(
-        f"{GMAIL}/threads/{thread_id}",
-        params=[("format", "metadata"), ("metadataHeaders", "From"), ("metadataHeaders", "Message-ID")],
-        headers={"Authorization": f"Bearer {token}"}, timeout=20,
-    )
-    r.raise_for_status()
-    first_id = ""
-    replied = False
-    for i, m in enumerate(r.json().get("messages", [])):
-        headers = {h["name"].lower(): h["value"] for h in m.get("payload", {}).get("headers", [])}
-        if i == 0:
-            first_id = headers.get("message-id", "")
-        if me.lower() not in headers.get("from", "").lower():
-            replied = True
-    return replied, first_id

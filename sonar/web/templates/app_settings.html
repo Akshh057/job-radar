@@ -31,7 +31,7 @@
     {% if gmail_ok %}
       <p>Connected. Applications and referral asks go out from your address. You can revoke access any time in your <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener">Google account</a>.</p>
     {% else %}
-      <p class="muted">We need permission to send email as you, and to see whether people replied to threads we sent. We never read your other email.</p>
+      <p class="muted">We only ask for permission to send email as you. We can't read any of your email.</p>
       <a class="btn btn-primary" href="/auth/gmail">Connect Gmail</a>
     {% endif %}
   </div>

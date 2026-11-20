@@ -215,3 +215,72 @@ def test_telegram_connect_code_round_trip():
     assert len(code) <= 64 and set(code) <= set("0123456789abcdef-")
     assert bot.read_connect_code(code) == 42
     assert bot.read_connect_code(code[:-1] + ("0" if code[-1] != "0" else "1")) is None
+
+
+# ---------------------------------------------------------------- follow-ups (gmail.send only)
+
+def test_gmail_asks_for_send_scope_only():
+    assert gmail.GMAIL_SCOPES == ["https://www.googleapis.com/auth/gmail.send"]
+    raw = gmail.build_mime("riya@example.com", "hr@x.in", "Hi", "Body", message_id="<abc@example.com>")
+    assert b"Message-ID: <abc@example.com>" in raw
+
+
+def _sent_app(monkeypatch, sends):
+    uid = make_student(gmail=True)
+    job_id = make_job()
+    monkeypatch.setattr(gmail, "send", lambda s, *a, **k: sends.append((a, k)) or gmail.Sent("m1", "t1", "<first@example.com>"))
+    with session_scope() as s:
+        app, _ = actions.apply_now(s, uid, job_id, approved=True)
+        app_id = app.id
+    drain()
+    with session_scope() as s:
+        app = s.get(Application, app_id)
+        assert app.rfc_message_id == "<first@example.com>"
+        app.next_followup_at = datetime.now(timezone.utc)  # five days have passed
+    return uid, app_id
+
+
+def test_followup_waits_for_a_tap_then_threads(sent_telegram, monkeypatch):
+    sends = []
+    uid, app_id = _sent_app(monkeypatch, sends)
+
+    # The scan only asks; nothing is sent, and asking twice doesn't repeat the message.
+    assert actions.process_followups() == 1
+    assert actions.process_followups() == 0
+    drain()
+    assert len(sends) == 1
+    ask = [m for m in sent_telegram if "No reply from Swiggy" in m["text"]]
+    assert len(ask) == 1 and [b["label"] for b in ask[0]["buttons"]] == ["Send follow-up", "They replied"]
+
+    bot.handle(Inbound("telegram", "1001", data=f"fu:{app_id}"))
+    bot.handle(Inbound("telegram", "1001", data=f"fu:{app_id}"))  # double tap
+    drain()
+    assert len(sends) == 2
+    args, kw = sends[1]
+    assert args[2].startswith("Re: ") and kw["thread_id"] == "t1" and kw["in_reply_to"] == "<first@example.com>"
+    with session_scope() as s:
+        app = s.get(Application, app_id)
+        assert app.followups_sent == 1 and app.next_followup_at and app.followup_asked_at is None
+
+
+def test_they_replied_stops_followups(sent_telegram, monkeypatch):
+    sends = []
+    uid, app_id = _sent_app(monkeypatch, sends)
+    actions.process_followups()
+    bot.handle(Inbound("telegram", "1001", data=f"rp:{app_id}"))
+    bot.handle(Inbound("telegram", "1001", data=f"fu:{app_id}"))
+    drain()
+    assert len(sends) == 1
+    with session_scope() as s:
+        app = s.get(Application, app_id)
+        assert app.status == "replied" and app.next_followup_at is None
+
+
+def test_no_third_followup(sent_telegram, monkeypatch):
+    sends = []
+    uid, app_id = _sent_app(monkeypatch, sends)
+    with session_scope() as s:
+        s.get(Application, app_id).followups_sent = 2
+    assert actions.process_followups() == 0
+    with session_scope() as s:
+        assert actions.request_followup(s, app_id, uid) == "No follow-up is due for that one yet."

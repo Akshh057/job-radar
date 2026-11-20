@@ -70,7 +70,7 @@ def google_start(request: Request, next: str = "/app", role: str = "student"):
 
 @router.get("/auth/gmail", dependencies=[Depends(signin_limit)])
 def gmail_start(request: Request, next: str = "/app/settings", user: User = Depends(require_user)):
-    """Second consent: send mail + read thread metadata (reply tracking)."""
+    """Second consent: send mail only (gmail.send). We never read the mailbox."""
     if not get_settings().google_enabled:
         flash(request, "Google isn't configured on this server yet (GOOGLE_CLIENT_ID).")
         return RedirectResponse("/app/settings", 303)

@@ -164,6 +164,10 @@ def _handle_button(s, link, uid: int, data: str, key: str) -> None:
             return
         actions.approve_application(s, app.id, uid)
         _reply(s, link, key, f"Sending to {app.to_email}…")
+    elif kind == "fu" and arg.isdigit():
+        _reply(s, link, key, actions.request_followup(s, int(arg), uid))
+    elif kind == "rp" and arg.isdigit():
+        _reply(s, link, key, actions.mark_replied(s, int(arg), uid))
     elif kind == "r":
         _reply(s, link, key, actions.request_referral(s, uid, arg))
     elif kind == "sr":

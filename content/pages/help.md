@@ -17,7 +17,7 @@ Your own Gmail, with your resume attached. Replies land in your inbox like any o
 
 ## What Gmail access do you ask for?
 
-Two permissions: **send email**, and **read message headers (not bodies) of threads we started**, so we can stop follow-ups when someone replies. We can't read your other email. You can revoke access any time in your Google account.
+One permission: **send email as you**. We can't read any of your email, so when someone replies, mark it in your tracker and we stop offering follow-ups. You can revoke access any time in your Google account.
 
 ## What is a hidden job?
 

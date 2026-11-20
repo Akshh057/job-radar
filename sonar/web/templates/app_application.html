@@ -43,6 +43,32 @@
         <h3>{{ app.subject }}</h3>
         <div class="post-text">{{ app.body }}</div>
       </div>
+      {% if followup_due(app) %}
+      <div class="card">
+        <h2>No reply yet?</h2>
+        <p class="muted">We can send a short follow-up in the same thread from your Gmail. If they already replied, mark it so we stop asking.</p>
+        <div class="app-actions">
+          <form method="post" action="/app/applications/{{ app.id }}/followup">
+            <input type="hidden" name="back" value="/app/applications/{{ app.id }}">
+            <button class="btn btn-primary" type="submit">Send follow-up</button>
+          </form>
+          <form method="post" action="/app/applications/{{ app.id }}/status">
+            <input type="hidden" name="back" value="/app/applications/{{ app.id }}">
+            <input type="hidden" name="status" value="replied">
+            <button class="btn" type="submit">They replied</button>
+          </form>
+        </div>
+      </div>
+      {% elif app.status == 'sent' and app.gmail_message_id %}
+      <div class="card">
+        <p class="muted small" style="margin:0">Got a reply? Mark it so we don't offer a follow-up.</p>
+        <form class="app-update" method="post" action="/app/applications/{{ app.id }}/status" style="margin-top:.5rem">
+          <input type="hidden" name="back" value="/app/applications/{{ app.id }}">
+          <select name="status" aria-label="Status">{% for st in ['sent', 'replied', 'interview', 'offer', 'rejected'] %}<option value="{{ st }}" {% if st == app.status %}selected{% endif %}>{{ st|status_word }}</option>{% endfor %}</select>
+          <button class="btn" type="submit">Update</button>
+        </form>
+      </div>
+      {% endif %}
     {% endif %}
   </div>
   <aside class="card">

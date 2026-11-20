@@ -229,10 +229,13 @@ class Application(Base):
     body: Mapped[str] = mapped_column(Text, default="")
     gmail_message_id: Mapped[str] = mapped_column(String(100), default="")
     gmail_thread_id: Mapped[str] = mapped_column(String(100), default="")
+    rfc_message_id: Mapped[str] = mapped_column(String(300), default="")  # Message-ID header we set
     error: Mapped[str] = mapped_column(Text, default="")
     sent_at: Mapped[Optional[datetime]] = mapped_column(TS)
     followups_sent: Mapped[int] = mapped_column(Integer, default=0)
+    # When a follow-up becomes due. We can't see replies (gmail.send only), so we ask first.
     next_followup_at: Mapped[Optional[datetime]] = mapped_column(TS, index=True)
+    followup_asked_at: Mapped[Optional[datetime]] = mapped_column(TS)
     created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
 
     job: Mapped[Job] = relationship()

@@ -42,7 +42,7 @@ These need your accounts, so only you can do them. Step-by-step instructions are
 Test each one on a staging address before inviting students.
 
 - [x] Google sign-in, then connecting Gmail, then **sending one real application from your own Gmail** with the resume attached. Tested on localhost on 18 Nov 2026: the email arrived with the PDF attached.
-- [ ] A follow-up email five days later, and the follow-up stopping once someone replies (needs the `gmail.metadata` scope).
+- [ ] Follow-ups: five days after sending, the tracker (and chat) offers Send follow-up; tap it and check the email lands in the same thread for the recipient. They replied should stop the offers.
 - [ ] Referral ask sent from Gmail.
 - [ ] Gemini extraction on a day of real posts: check titles, companies, cities and the scam filter by eye.
 - [ ] AI-written application emails and resume reviews: read 10 of each before trusting them.
@@ -52,14 +52,13 @@ Test each one on a staging address before inviting students.
 - [ ] Invite a friend on the live site: share your link, sign up from another Google account, upload a resume, and check Settings shows +5.
 - [ ] `/admin/leads` on the live site: read a few messages, send one yourself, and mark it contacted.
 
-## 3. Google's review: decide this before submitting
+## 3. Google's review
 
-Until Google verifies the app, only **100 test users** can sign in, and they see an "unverified app" warning. That's fine for a closed beta.
+✅ **Decided 21 Nov: launch with `gmail.send` only.** Connect Gmail asks for one permission. We set each email's Message-ID ourselves so follow-ups thread, and since we can't see replies, follow-ups wait for the person's tap (Send follow-up / They replied in the tracker and chat).
 
-- `gmail.send` is a *sensitive* scope. It needs app verification: a privacy policy, a homepage and a demo video. This takes days to weeks.
-- `gmail.metadata` (spotting replies so follow-ups stop) is a *restricted* scope. It also needs a **paid yearly security assessment (CASA)**.
-
-**Suggestion:** launch with `gmail.send` only, as Hopin does, and let students mark replies in the tracker. Add reply detection back once revenue covers the assessment. This needs a small code change, so ask and I'll do it.
+- `gmail.send` is a *sensitive* scope: until Google verifies the app, only **100 test users**, with an "unverified app" warning. Verification needs a privacy policy, a homepage and a demo video, and takes days to weeks. No CASA assessment.
+- Later, once revenue covers the yearly CASA assessment, `gmail.metadata` can bring back automatic reply detection.
+- In the Google Cloud console, remove `gmail.metadata` from the OAuth consent screen's scopes if it was added there.
 
 ## 4. Product gaps compared with Hopin
 
