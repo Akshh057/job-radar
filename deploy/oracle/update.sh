@@ -9,5 +9,5 @@ git archive --format=tar.gz main | ssh -i "$KEY" "$HOST" '
   set -e; cd /opt/hiringsonar
   tar -xzf - -C /opt/hiringsonar
   .venv/bin/pip install -q -r requirements.txt
-  sudo systemctl restart hiringsonar-api hiringsonar-worker hiringsonar-scheduler
+  sudo systemctl restart hiringsonar-api hiringsonar-worker
   sleep 10; curl -s http://127.0.0.1:8000/healthz; echo'

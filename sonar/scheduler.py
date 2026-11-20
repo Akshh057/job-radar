@@ -7,6 +7,7 @@ scheduler can't create a duplicate while the first task is queued or running.
 from __future__ import annotations
 
 import logging
+import threading
 import time
 
 from sonar.db import session_scope
@@ -37,7 +38,17 @@ def run(tick: float = 10.0) -> None:
         now = time.monotonic()
         for kind, every, enabled in schedule():
             if enabled and now - last.get(kind, -1e9) >= every:
-                with session_scope() as s:
-                    enqueue(s, kind, {}, dedupe_key=f"periodic:{kind}", max_attempts=2)
-                last[kind] = now
+                try:
+                    with session_scope() as s:
+                        enqueue(s, kind, {}, dedupe_key=f"periodic:{kind}", max_attempts=2)
+                    last[kind] = now
+                except Exception:  # a database blip must not stop the schedule; retry next tick
+                    log.exception("could not enqueue %s", kind)
         time.sleep(tick)
+
+
+def start_in_thread() -> threading.Thread:
+    """Run the scheduler inside another process (the worker), saving a process on small servers."""
+    t = threading.Thread(target=run, name="scheduler", daemon=True)
+    t.start()
+    return t

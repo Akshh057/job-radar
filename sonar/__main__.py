@@ -2,6 +2,7 @@
 
   api                 web app + webhooks (uvicorn)
   worker [--kinds a,b] queue worker; run as many as load needs
+                      (--with-scheduler also runs the scheduler inside it)
   scheduler           enqueues periodic scrapes/follow-ups
   migrate             apply database migrations
   scrape              queue one scrape of every source now
@@ -75,6 +76,7 @@ def main() -> None:
     api.add_argument("--reload", action="store_true")
     w = sub.add_parser("worker")
     w.add_argument("--kinds", default="", help="comma-separated task kinds (default: all)")
+    w.add_argument("--with-scheduler", action="store_true", help="also run the scheduler in this process")
     sub.add_parser("scheduler")
     sub.add_parser("migrate")
     sub.add_parser("scrape")
@@ -109,6 +111,10 @@ def main() -> None:
     elif args.cmd == "worker":
         from sonar.queue import work
 
+        if args.with_scheduler:
+            from sonar.scheduler import start_in_thread
+
+            start_in_thread()
         work([k for k in args.kinds.split(",") if k] or None)
     elif args.cmd == "scheduler":
         from sonar.scheduler import run

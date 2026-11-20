@@ -7,10 +7,10 @@ Wants=network-online.target
 User=opc
 WorkingDirectory=/opt/hiringsonar
 EnvironmentFile=/opt/hiringsonar/.env
-ExecStart=/opt/hiringsonar/.venv/bin/python -m sonar worker
+ExecStart=/opt/hiringsonar/.venv/bin/python -m sonar worker --with-scheduler
 Restart=always
 RestartSec=5
-MemoryHigh=220M
+MemoryHigh=260M
 
 [Install]
 WantedBy=multi-user.target
