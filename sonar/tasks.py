@@ -87,11 +87,24 @@ def _match_user(payload: dict) -> None:
 
 @handler("parse_resume")
 def _parse_resume(payload: dict) -> None:
-    from sonar.resumes import apply_parsed
+    from sonar.models import Profile
+    from sonar.resumes import apply_parsed, estimate_years
 
-    with session_scope() as s:
-        apply_parsed(s, payload["user_id"])
-        enqueue(s, "match_user", {"user_id": payload["user_id"]}, dedupe_key=f"match_user:{payload['user_id']}")
+    uid = payload["user_id"]
+    try:
+        with session_scope() as s:
+            apply_parsed(s, uid)
+            enqueue(s, "match_user", {"user_id": uid}, dedupe_key=f"match_user:{uid}")
+    except Exception:
+        # The AI is out of quota or down: fill the years from the text now, so matching
+        # doesn't wait on it, and let the task retry for the rest.
+        with session_scope() as s:
+            p = s.get(Profile, uid)
+            if p and p.experience_years is None and p.resume_text:
+                p.experience_years = estimate_years(p.resume_text)
+                if p.experience_years is not None:
+                    enqueue(s, "match_user", {"user_id": uid}, dedupe_key=f"match_user:{uid}")
+        raise
 
 
 @handler("notify_matches")

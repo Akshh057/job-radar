@@ -382,3 +382,17 @@ def test_years_read_from_resume_without_ai():
     assert estimate_years("Backend engineer, 4+ years of experience with Go") == 4
     assert estimate_years("Zepto - SDE   Jan 2022 - Present\nAcme - Intern  Jan 2021 - Jun 2021") >= 4
     assert estimate_years("B.Com student at Gargi College, 2023 - 2026") is None
+
+
+def test_years_filled_when_ai_is_down(monkeypatch):
+    from sonar import ai
+    from sonar.models import Profile
+
+    uid = make_student(resume_text="Software engineer. 4+ years of experience building Go services at Angel One.")
+    monkeypatch.setattr(ai, "parse_resume", lambda text: (_ for _ in ()).throw(RuntimeError("no AI model available")))
+    with session_scope() as s:
+        enqueue(s, "parse_resume", {"user_id": uid})
+    import sonar.tasks  # noqa: F401
+    run_one()
+    with session_scope() as s:
+        assert s.get(Profile, uid).experience_years == 4
