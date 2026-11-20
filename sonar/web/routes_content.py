@@ -245,18 +245,35 @@ def _batch_year():
     return func.max(case((said("2027"), "2027"), (said("2026"), "2026"), (said("2025"), "2025"), else_=""))
 
 
-@router.get("/off-campus-drives")
-def off_campus(request: Request, s: Session = Depends(get_db), user=Depends(current_user)):
+def _refresh_drives() -> None:
     import time
 
-    if _DRIVES_CACHE["rows"] is None or time.monotonic() - _DRIVES_CACHE["at"] > 600:
-        rows = s.execute(
-            select(Job.company, func.array_agg(Job.title), func.array_agg(Job.location), func.count(),
-                   func.max(Job.posted_at), func.array_agg(Job.id), _batch_year())
-            .where(_recent(30), Job.company != "", _drive_filter())
-            .group_by(Job.company).order_by(func.max(Job.posted_at).desc()).limit(300)
-        ).all()
+    from sonar.db import session_scope
+
+    try:
+        with session_scope() as s:
+            rows = s.execute(
+                select(Job.company, func.array_agg(Job.title), func.array_agg(Job.location), func.count(),
+                       func.max(Job.posted_at), func.array_agg(Job.id), _batch_year())
+                .where(_recent(30), Job.company != "", _drive_filter())
+                .group_by(Job.company).order_by(func.max(Job.posted_at).desc()).limit(300)
+            ).all()
         _DRIVES_CACHE.update(at=time.monotonic(), rows=rows)
+    finally:
+        _DRIVES_CACHE["busy"] = False
+
+
+@router.get("/off-campus-drives")
+def off_campus(request: Request, s: Session = Depends(get_db), user=Depends(current_user)):
+    import threading
+    import time
+
+    if _DRIVES_CACHE["rows"] is None:  # first visit since the server started: build it now
+        _refresh_drives()
+    elif time.monotonic() - _DRIVES_CACHE["at"] > 600 and not _DRIVES_CACHE.get("busy"):
+        # Older than 10 minutes: show what we have and rebuild in the background (the query takes ~2 s).
+        _DRIVES_CACHE["busy"] = True
+        threading.Thread(target=_refresh_drives, daemon=True).start()
     table = []
     for company, titles, locs, n, latest, ids, batch in _DRIVES_CACHE["rows"]:
         uniq = list(dict.fromkeys(t for t in titles if t))
