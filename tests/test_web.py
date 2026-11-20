@@ -334,7 +334,9 @@ def test_referral_search_shows_on_the_web(client):
     jid = make_job()
     login(client, "riya@example.com")
     r = client.post(f"/app/jobs/{jid}/referral", follow_redirects=True)
-    assert r.status_code == 200 and "result shows up here" in r.text and "Searching" in r.text
+    assert r.status_code == 200 and "Searching" in r.text and "updates by itself" in r.text
+    assert r.text.count("Looking for people at") == 1  # the card only, no duplicate banner
+    assert client.get("/app/referrals/searching").json() == {"searching": 1}
 
 
 def test_skip_and_move_back(client):

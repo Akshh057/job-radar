@@ -3,13 +3,18 @@
 {% block main %}
 <div class="wrap">
   <h1>Referrals</h1>
-  <p class="lede">People who posted publicly that they refer at their company. We draft the ask; nothing goes out until you tap Send. If they didn't share an email, copy the message and send it on LinkedIn.</p>
+  <p class="lede">People at the company who posted that they'll refer. We write the ask; nothing goes out until you send it.</p>
   {% for x in searches %}
-  <div class="card ref-search">
-    <p style="margin:0">{% if x.state == 'searching' %}<span class="status plain queued">Searching</span> Looking for people at <strong>{{ x.job.company }}</strong> who give referrals, for {{ x.job.title }}. This takes a few minutes; refresh to check.
-      {% elif x.state == 'none' %}<span class="status plain">Nobody found</span> No one at <strong>{{ x.job.company }}</strong> has posted that they give referrals. Applying directly is your best move for {{ x.job.title }}.
-      {% else %}<span class="status plain failed">Couldn't search</span> The search for <strong>{{ x.job.company }}</strong> failed. Try Ask for a referral again later.{% endif %}</p>
-    {% if x.state == 'none' %}<form class="inline" method="post" action="/app/jobs/{{ x.job.id }}/apply" style="margin-top:.75rem"><button class="btn btn-primary" type="submit">Apply now</button></form>{% endif %}
+  <div class="card ref-search"{% if x.state == 'searching' %} data-ref-poll{% endif %}>
+    {% if x.state == 'searching' %}
+    <p style="margin:0"><span class="status plain queued">Searching</span> Looking for people at <strong>{{ x.job.company }}</strong> who offer referrals, for <a href="/jobs/{{ x.job.id }}">{{ x.job.title }}</a>.</p>
+    <p class="small muted" style="margin:.5rem 0 0">Usually about two minutes. This page updates by itself.</p>
+    {% elif x.state == 'none' %}
+    <p style="margin:0"><span class="status plain">Nobody found</span> No one at <strong>{{ x.job.company }}</strong> has posted that they'll refer. Applying directly is your best move for <a href="/jobs/{{ x.job.id }}">{{ x.job.title }}</a>.</p>
+    <form class="inline" method="post" action="/app/jobs/{{ x.job.id }}/apply" style="margin-top:.75rem"><button class="btn btn-primary" type="submit">Apply now</button></form>
+    {% else %}
+    <p style="margin:0"><span class="status plain failed">Couldn't search</span> The search for <strong>{{ x.job.company }}</strong> failed. Try Get a referral again later.</p>
+    {% endif %}
   </div>
   {% endfor %}
   {% for r in reqs %}
@@ -17,8 +22,9 @@
     <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap">
       <div>
         <h2 style="margin:0">{{ r.referrer.name }} <span class="status plain {{ r.status }}">{{ r.status|status_word('referral') }}</span></h2>
-        <p class="small muted" style="margin:2px 0 0">{{ r.referrer.headline[:140] }}</p>
-        <p class="small" style="margin:4px 0 0">For {{ r.job.title }} at {{ r.job.company }}</p>
+        {% if r.referrer.headline %}<p class="small muted" style="margin:2px 0 0">{{ r.referrer.headline[:140] }}</p>{% endif %}
+        <p class="small" style="margin:4px 0 0">For <a href="/jobs/{{ r.job.id }}">{{ r.job.title }}</a> at {{ r.job.company }}</p>
+        {% if r.referrer.evidence %}<p class="small muted" style="margin:6px 0 0">They wrote: “{{ r.referrer.evidence[:200] }}”</p>{% endif %}
       </div>
       <div class="btn-row" style="align-items:start">
         <a class="btn" href="{{ r.referrer.post_url }}" target="_blank" rel="noopener">Their post</a>

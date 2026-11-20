@@ -250,7 +250,8 @@ class Referrer(Base):
     company_key: Mapped[str] = mapped_column(String(200), index=True)  # normalised company name
     company: Mapped[str] = mapped_column(String(200), default="")
     name: Mapped[str] = mapped_column(String(200), default="")
-    headline: Mapped[str] = mapped_column(String(300), default="")
+    headline: Mapped[str] = mapped_column(String(300), default="")  # their job there, e.g. "Engineer at Rubrik"
+    evidence: Mapped[str] = mapped_column(String(400), default="")  # words from the post that offer referrals
     profile_url: Mapped[str] = mapped_column(String(500), default="")
     post_url: Mapped[str] = mapped_column(String(1000), unique=True)
     email: Mapped[str] = mapped_column(String(320), default="")

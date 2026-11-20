@@ -110,3 +110,18 @@ document.addEventListener("submit", (e) => {
     }
   } catch {}
 })();
+
+/* Referrals page: while a search runs, check every 8 s and reload once it's done (stop after 10 min). */
+(() => {
+  if (!document.querySelector("[data-ref-poll]")) return;
+  let tries = 0;
+  const tick = async () => {
+    if (++tries > 75) return;
+    try {
+      const r = await fetch("/app/referrals/searching", { headers: { Accept: "application/json" } });
+      if (r.ok && (await r.json()).searching === 0) { location.reload(); return; }
+    } catch {}
+    setTimeout(tick, 8000);
+  };
+  setTimeout(tick, 8000);
+})();

@@ -393,16 +393,50 @@ def write_application(student: dict, job: dict) -> Email:
         return _template_application(student, job)
 
 
-def write_referral_ask(student: dict, job: dict, referrer: dict) -> Email:
+class ReferrerCheck(BaseModel):
+    works_at_company: bool = Field(description="The poster says they work at the company now (not just sharing its jobs)")
+    offers_referrals: bool = Field(description="The poster offers to refer people there. False if they say they can't refer, "
+                                               "ask for a referral themselves, or only list openings")
+    role: str = Field(description="Their job at the company in a few words, e.g. 'Software engineer at Rubrik'; '' if unknown")
+    quote: str = Field(description="Under 25 words copied from the post that show the referral offer; '' if none")
+
+
+_REFERRER_SYSTEM = (
+    "You check LinkedIn posts for a job seeker who wants a referral. Only say yes when the post itself "
+    "shows the poster works at the named company and offers to refer people there. Recruiters, "
+    "job-list curators, career coaches and people looking for jobs are not referrers. Never guess."
+)
+
+
+def check_referrer(company: str, poster_name: str, text: str) -> Optional[ReferrerCheck]:
+    """None when the AI isn't available (the caller falls back to strict keyword rules)."""
     if not get_settings().ai_enabled:
-        return _template_referral(student, job, referrer)
+        return None
+    try:
+        return _parse(ReferrerCheck, _REFERRER_SYSTEM,
+                      f"Company: {company}\nPoster: {poster_name}\n\nPost:\n{text[:4000]}")
+    except Exception:
+        log.warning("referrer check unavailable; using keyword rules", exc_info=True)
+        return None
+
+
+def write_referral_ask(student: dict, job: dict, referrer: dict, by_email: bool = True) -> Email:
+    if not get_settings().ai_enabled:
+        return _template_referral(student, job, referrer, by_email)
+    said = referrer.get("evidence", "")
     user = (
-        f"Write a referral request to {referrer['name']} ({referrer.get('headline', '')}), who "
-        f"posted publicly that they give referrals at {job['company']}.\n"
-        f"Their post: {referrer.get('post_url', '')}\n"
-        f"Role: {job['title']} — {job.get('post_url', '')}\n\n"
-        f"Student: {student['name']}\nResume:\n{student['resume_text'][:6000]}\n\n"
-        "Reference their post, keep it easy to say yes to, and say the resume is attached."
+        f"Write a referral request to {referrer['name']}"
+        + (f" ({referrer['headline']})" if referrer.get("headline") else "")
+        + f", who works at {job['company']}.\n"
+        + (f'In a LinkedIn post they wrote: "{said}"\n' if said else "")
+        + f"Role: {job['title']} at {job['company']} — {job.get('post_url', '')}\n\n"
+        f"Job seeker: {student['name']}\nResume:\n{student['resume_text'][:6000]}\n\n"
+        "Only mention their post if the quote above is given, and say nothing about it beyond the quote. "
+        "If the role reads like a category ('Software role') rather than a real title, refer to it as "
+        "an open role at the company instead of inventing a title. Keep it easy to say yes to. "
+        + ("Say the resume is attached." if by_email else
+           "This goes as a LinkedIn message: under 90 words, no subject line needed, no resume attached, "
+           "so offer to share the resume instead.")
     )
     try:
         return _parse(Email, _WRITER_SYSTEM, user, writer=True)
@@ -470,11 +504,12 @@ def _template_application(student: dict, job: dict) -> Email:
     return Email(subject=f"Application: {job['title']} — {student['name']}", body=body)
 
 
-def _template_referral(student: dict, job: dict, referrer: dict) -> Email:
+def _template_referral(student: dict, job: dict, referrer: dict, by_email: bool = True) -> Email:
+    resume = "My resume is attached." if by_email else "Happy to share my resume if that helps."
     body = (
-        f"Hi {_first(referrer.get('name', ''))},\n\nI saw your post offering referrals at {job['company']}. "
-        f"I'm applying for the {job['title']} role ({job.get('post_url', '')}) and would be grateful for a "
-        f"referral if my profile looks like a fit. My resume is attached.\n\nThank you,\n{_first(student['name'])}"
+        f"Hi {_first(referrer.get('name', ''))},\n\nI saw your post about referrals at {job['company']}. "
+        f"I'm applying for the {job['title']} opening ({job.get('post_url', '')}) and would be grateful for a "
+        f"referral if my profile looks like a fit. {resume}\n\nThank you,\n{_first(student['name'])}"
     )
     return Email(subject=f"Referral request: {job['title']} at {job['company']}", body=body)
 

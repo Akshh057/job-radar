@@ -321,23 +321,68 @@ def followup(app_id: int) -> None:
 EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
 
 
+# A referrer must work at the company and offer to refer. Posts that only list openings,
+# people asking for referrals, and "I cannot refer" all mention "refer" too.
+_CANNOT_REFER = re.compile(
+    r"\b(?:can ?not|can['’]?t|unable to|not able to|won['’]?t|don['’]?t|do not)\s+(?:give\s+|provide\s+|offer\s+)?refer", re.I)
+_SEEKS_REFERRAL = re.compile(
+    r"\b(?:looking for|need|seeking|requesting|asking for)\s+(?:a\s+)?referrals?\b|\bcan\s+(?:any(?:one|body)|someone)\s+refer\b"
+    r"|#?open\s?to\s?work\b|\bnot the recruiter\b", re.I)
+_OFFERS_REFERRAL = re.compile(
+    r"\b(?:happy|glad|can|could|will|willing|able)\s+to\s+refer\b|\bi\s+(?:can|will|['’]ll)\s+refer\b|\bi['’]ll\s+refer\b"
+    r"|\b(?:dm|message|ping)\s+(?:me\s+)?for\s+(?:a\s+)?referrals?\b|\breferrals?\s+(?:are\s+)?(?:open|available)\b"
+    r"|\b(?:drop|share|send)\s+(?:me\s+)?(?:your|ur)\s+(?:resume|cv)s?\b", re.I)
+
+
+def _works_there(company: str, text: str) -> bool:
+    c = re.escape(company.strip())
+    return bool(re.search(
+        rf"\b(?:i\s+(?:work|am working)\s+(?:at|in|with)|we\s+at|my\s+team\s+at|join\s+(?:us|me|my team)\s+at)\s+{c}\b"
+        rf"|\b(?:my|our)\s+(?:team|company|org)\b.{{0,80}}\b{c}\b|\b{c}\b.{{0,80}}\b(?:my|our)\s+team\b"
+        r"|\bwe['’]?re\s+hiring\b|\bwe\s+are\s+hiring\b|\bmy\s+team\s+is\s+hiring\b", text, re.I | re.S))
+
+
+def referrer_check(company: str, post: dict) -> Optional[dict]:
+    """{"headline", "evidence"} when the poster is someone at `company` offering referrals, else None."""
+    text = post.get("raw_text", "")
+    key = ai.normalise_company(company)
+    if not key or key not in re.sub(r"[^a-z0-9]+", "", f"{post.get('poster_headline', '')} {text}".lower()):
+        return None
+    if _CANNOT_REFER.search(text) or _SEEKS_REFERRAL.search(text):
+        return None
+    verdict = ai.check_referrer(company, post.get("poster_name", ""), text)
+    if verdict is not None:
+        if not (verdict.works_at_company and verdict.offers_referrals):
+            return None
+        return {"headline": verdict.role[:300], "evidence": verdict.quote[:400]}
+    m = _OFFERS_REFERRAL.search(text)
+    if not m or not _works_there(company, text):
+        return None
+    start = max(0, text.rfind(".", 0, m.start()) + 1)
+    end = text.find(".", m.end())
+    return {"headline": post.get("poster_headline", "")[:300],
+            "evidence": " ".join(text[start:end if end != -1 else None].split())[:400]}
+
+
 def save_referrers_from_posts(s, company: str, posts: list[dict]) -> int:
     key = ai.normalise_company(company)
     n = 0
     for p in posts:
-        blob = f"{p.get('poster_headline', '')} {p.get('raw_text', '')}".lower()
-        if key and key not in re.sub(r"[^a-z0-9]+", "", blob):
-            continue
-        if not any(w in blob for w in ("refer", "referral")):
+        ok = referrer_check(company, p)
+        if not ok:
             continue
         emails = [e for e in EMAIL_RE.findall(p.get("raw_text", "")) if not e.endswith((".png", ".jpg"))]
         res = s.execute(insert(Referrer).values(
             company_key=key, company=company, name=p.get("poster_name", "")[:200],
-            headline=p.get("poster_headline", "")[:300], profile_url=p.get("poster_url", "")[:500],
+            headline=ok["headline"], evidence=ok["evidence"], profile_url=p.get("poster_url", "")[:500],
             post_url=p["post_url"], email=(emails[0] if emails else ""),
         ).on_conflict_do_nothing())
         n += res.rowcount or 0
     return n
+
+
+SEARCHING_MSG = ("Looking for people at {company} who've posted that they give referrals. "
+                 "This usually takes about two minutes.")
 
 
 def request_referral(s, user_id: int, job_id: str) -> str:
@@ -353,11 +398,11 @@ def request_referral(s, user_id: int, job_id: str) -> str:
     if not refs:
         enqueue(s, "find_referrers", {"company": job.company, "user_id": user_id, "job_id": job_id},
                 dedupe_key=f"find_referrers:{ai.normalise_company(job.company)}:{user_id}")
-        return (f"Looking for people at {job.company} who've posted that they give referrals. "
-                "This takes a few minutes; the result shows up here.")
+        return SEARCHING_MSG.format(company=job.company)
     ref = refs[0]
     email = ai.write_referral_ask(_student(s, user_id), _job(job),
-                                  {"name": ref.name, "headline": ref.headline, "post_url": ref.post_url})
+                                  {"name": ref.name, "headline": ref.headline, "evidence": ref.evidence,
+                                   "post_url": ref.post_url}, by_email=bool(ref.email))
     req = ReferralRequest(user_id=user_id, job_id=job_id, referrer_id=ref.id, subject=email.subject[:300],
                           message=email.body, status="draft" if ref.email else "manual")
     s.add(req)
@@ -365,7 +410,7 @@ def request_referral(s, user_id: int, job_id: str) -> str:
     m = s.scalars(select(Match).where(Match.user_id == user_id, Match.job_id == job_id)).first()
     if m and m.status != "applied":
         m.status = "referral"
-    who = f"{ref.name} ({ref.headline[:80]})"
+    who = f"{ref.name} ({ref.headline[:80]})" if ref.headline else ref.name
     if ref.email:
         notify(s, user_id, f"ref_draft:{req.id}",
                f"Found {who}, who posted they refer at {job.company}.\n\nI'll send this from your Gmail:\n\n{email.body}",

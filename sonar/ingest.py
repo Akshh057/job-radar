@@ -305,6 +305,38 @@ def ingest_raw(raw: dict, max_age_days: float) -> bool:
     return saved
 
 
+# Only strips filler that ends in punctuation, the end, or "at/for <company>", so
+# "Hiring Manager Associate" keeps its title.
+_HIRING_FILLER = re.compile(
+    r"^\s*(?:urgent(?:ly)?\s+|now\s+|we['’]?re\s+|we\s+are\s+)?"
+    r"(?:hiring\b(?:\s+(?:alert|now|update|openings?)\b)?|(?:jobs?|careers?)\s+(?:alert|update|openings?|opportunit(?:y|ies))\b)"
+    r"(?=\s*(?:[!:|–—\-]|$|(?:at|for|in)\b))(?:\s+(?:at|for|in)\b)?\s*[!:|–—\-]*\s*", re.I)
+_TITLE_ROLE_WORDS = {
+    "software": "Software", "data": "Data", "product": "Product", "design": "Design", "marketing": "Marketing",
+    "growth": "Growth", "sales": "Sales", "business": "Business", "operations": "Operations", "finance": "Finance",
+    "consulting": "Consulting", "hr": "HR", "content": "Content",
+}
+
+
+def clean_title(title: str, company: str = "", role_category: str = "") -> str:
+    """'Hiring Alert!' or 'HIRING: Thermax' are not job titles. Drop the filler and the company's
+    own name; if nothing is left, name the role from its category ('Software role')."""
+    t = (title or "").strip()
+    for _ in range(3):
+        stripped = _HIRING_FILLER.sub("", t, count=1).strip()
+        if stripped == t:
+            break
+        t = stripped
+    key = ai.normalise_company(company)
+    parts = [p.strip(" !.:-") for p in re.split(r"\s*[|–—]\s*", t)]
+    parts = [p for p in parts if p and (not key or ai.normalise_company(p) != key)]
+    t = " – ".join(parts).strip(" !.:-")
+    if len(t) >= 3:
+        return t[:300]
+    word = _TITLE_ROLE_WORDS.get(role_category, "")
+    return f"{word} role" if word else "Open role"
+
+
 def ai_fields(fields, text: str, poster_name: str, url: str, raw: dict, listed: bool) -> dict:
     """Job columns from a Gemini extraction (everything except the post's identity fields)."""
     cities = [canonical_city(c) for c in fields.cities][:6]
@@ -312,9 +344,10 @@ def ai_fields(fields, text: str, poster_name: str, url: str, raw: dict, listed: 
     # description is usually an accommodations or privacy address, never an inbox
     # for applications.
     email = "" if listed else (fields.apply_email or heuristics.extract_direct_email(text))
+    company = (raw.get("company") if listed else fields.company or poster_name)[:200]
     return {
-        "title": fields.title[:300],
-        "company": (raw.get("company") if listed else fields.company or poster_name)[:200],
+        "title": clean_title(fields.title, company, fields.role_category),
+        "company": company,
         **({"title": raw["title"][:300]} if listed else {}),
         "role_category": fields.role_category,
         "job_type": "" if fields.job_type == "unknown" else fields.job_type,

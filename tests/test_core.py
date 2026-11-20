@@ -284,3 +284,65 @@ def test_no_third_followup(sent_telegram, monkeypatch):
     assert actions.process_followups() == 0
     with session_scope() as s:
         assert actions.request_followup(s, app_id, uid) == "No follow-up is due for that one yet."
+
+
+# ---------------------------------------------------------------- referrers
+
+_CURATOR = """Looking for jobs in Strategy and Operations? Google is hiring.
+6. AMER Deal Structuring Manager - Rubrik https://lnkd.in/x
+Remember it's a mix of online applications, cold emailing, obtaining referrals.
+Please note I am spotlighting these opportunities and am not the recruiter or hiring manager. I cannot refer as well."""
+
+
+def _post(text, name="Anant Agarwal", url="https://www.linkedin.com/posts/a-1"):
+    return {"raw_text": text, "poster_name": name, "poster_headline": "", "poster_url": "", "post_url": url}
+
+
+def test_referrer_must_work_there_and_offer():
+    assert actions.referrer_check("Rubrik", _post(_CURATOR)) is None
+    assert actions.referrer_check("Rubrik", _post("Rubrik is hiring interns! Looking for a referral, can anyone refer me?")) is None
+    assert actions.referrer_check("Rubrik", _post("Great talk by the Rubrik CEO. Happy to refer friends to my gym.")) is None
+    ok = actions.referrer_check("Rubrik", _post(
+        "My team at Rubrik is hiring SDE interns in Bengaluru. Happy to refer, DM me your resume. #hiring"))
+    assert ok and "Happy to refer" in ok["evidence"]
+
+
+def test_referrer_search_skips_curators(sent_telegram, monkeypatch):
+    from sonar.models import Referrer, ReferralRequest
+    from sonar.sources import scrape
+
+    uid = make_student()
+    job_id = make_job(company="Rubrik", title="Software role")
+    monkeypatch.setattr(scrape, "referrer_posts", lambda company: [_post(_CURATOR)])
+    with session_scope() as s:
+        actions.request_referral(s, uid, job_id)
+    drain()
+    with session_scope() as s:
+        assert s.scalar(select(func.count()).select_from(Referrer)) == 0
+        assert s.scalar(select(func.count()).select_from(ReferralRequest)) == 0
+    assert any("couldn't find anyone at Rubrik" in m["text"] for m in sent_telegram)
+
+
+def test_linkedin_ask_does_not_claim_an_attachment(sent_telegram, monkeypatch):
+    from sonar.models import ReferralRequest
+    from sonar.sources import scrape
+
+    uid = make_student()
+    job_id = make_job(company="Rubrik", title="Software role")
+    monkeypatch.setattr(scrape, "referrer_posts", lambda company: [_post(
+        "I work at Rubrik and my team is hiring. Happy to refer good folks.", name="Meera Rao")])
+    with session_scope() as s:
+        actions.request_referral(s, uid, job_id)
+    drain()
+    with session_scope() as s:
+        req = s.scalars(select(ReferralRequest)).one()
+        assert req.status == "manual" and "attached" not in req.message and "resume" in req.message
+
+
+def test_generic_titles_are_cleaned():
+    from sonar.ingest import clean_title
+
+    assert clean_title("Hiring Alert!", "Rubrik", "software") == "Software role"
+    assert clean_title("HIRING: THERMAX LIMITED", "Thermax Limited", "") == "Open role"
+    assert clean_title("Hiring for Data Analyst", "Zeta", "data") == "Data Analyst"
+    assert clean_title("Hiring Manager Associate", "Zeta", "") == "Hiring Manager Associate"

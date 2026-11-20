@@ -188,7 +188,10 @@ def save_job(request: Request, job_id: str, back: str = Form("/app"), user: User
 @router.post("/jobs/{job_id}/referral")
 def referral(request: Request, job_id: str, user: User = Depends(require_user), s: Session = Depends(get_db)):
     with ai.time_limit(WEB_AI_SECONDS):
-        flash(request, actions.request_referral(s, user.id, job_id))
+        msg = actions.request_referral(s, user.id, job_id)
+    job = s.get(Job, job_id)
+    if not (job and msg == actions.SEARCHING_MSG.format(company=job.company)):
+        flash(request, msg)  # a search in progress already has its own card on the page
     return RedirectResponse("/app/referrals", 303)
 
 
@@ -309,6 +312,15 @@ def _referrer_searches(s: Session, user: User, reqs: list) -> list[dict]:
         state = {"queued": "searching", "running": "searching", "done": "none"}.get(t.status, "failed")
         out.append({"job": job, "state": state})
     return out
+
+
+@router.get("/referrals/searching")
+def referrals_searching(user: User = Depends(require_user), s: Session = Depends(get_db)):
+    """Polled by the referrals page while a search runs, so it can refresh itself when done."""
+    n = s.scalar(select(func.count()).select_from(Task).where(
+        Task.kind == "find_referrers", Task.payload["user_id"].as_integer() == user.id,
+        Task.status.in_(("queued", "running"))))
+    return {"searching": n or 0}
 
 
 @router.post("/referrals/{req_id}/send")
