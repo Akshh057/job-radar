@@ -171,7 +171,7 @@ legend { font-weight: 600; font-size: var(--t-small); margin-bottom: .5rem; padd
 .sticker.fresh, .sticker.early { background: var(--sun); color: var(--sun-ink); }
 .sticker.today { background: var(--blue-tint); color: var(--blue-ink); }
 .sticker.old { background: var(--paper); color: var(--ink-soft); box-shadow: inset 0 0 0 1px var(--line); }
-.feed { list-style: none; margin: 0; padding: 0 .25rem; display: grid; background: var(--white); border: 1px solid var(--line); border-radius: var(--r-surface); }
+.feed { list-style: none; margin: 0; padding: 0 .25rem; display: grid; grid-template-columns: minmax(0, 1fr); /* one long title must not widen every row */ background: var(--white); border: 1px solid var(--line); border-radius: var(--r-surface); }
 .feed > li + li { border-top: 1px solid var(--line); }
 .row { display: flex; gap: 1.125rem; align-items: center; padding: 1.125rem 1.25rem; border-radius: 16px; transition: background-color .2s var(--ease); }
 .row:hover { background: var(--paper); }
@@ -186,8 +186,8 @@ legend { font-weight: 600; font-size: var(--t-small); margin-bottom: .5rem; padd
 .why { display: flex; flex-wrap: wrap; gap: .375rem; margin-top: .5rem; }
 .tag { font-size: .8125rem; padding: .1875rem .625rem; border-radius: var(--r-pill); background: var(--mint-tint); color: var(--mint-ink); font-weight: 600; }
 @media (max-width: 640px) {
-  .row { flex-wrap: wrap; padding: 1rem; gap: .75rem; }
-  .row-actions { width: 100%; padding-left: 4rem; flex-wrap: wrap; }
+  .row { flex-wrap: wrap; padding: 1rem; gap: .75rem; align-items: flex-start; }
+  .row .sticker { margin-top: .125rem; }
   .row-title, .row-sub { white-space: normal; }
   .row-pay { width: 100%; padding-left: 4rem; }
 }
@@ -196,6 +196,10 @@ legend { font-weight: 600; font-size: var(--t-small); margin-bottom: .5rem; padd
 @container (max-width: 1040px) {
   .row { flex-wrap: wrap; }
   .row-actions { width: 100%; padding-left: 4rem; flex-wrap: wrap; }
+}
+/* on a phone the buttons use the full width, so all four fit on one line */
+@container (max-width: 560px) {
+  .row-actions { padding-left: 0; }
 }
 
 
