@@ -55,17 +55,14 @@ def job_tracks(title: str) -> set[str]:
 
 
 def infer_tracks(resume_text: str, summary: str = "") -> list[str]:
-    """A person's kinds of work from their resume when they haven't picked any. The summary
-    and the top of the resume say what they do; specialist kinds need to show up repeatedly,
-    so one "wrote tests" bullet doesn't make a developer a QA engineer."""
-    head = f"{summary}\n{(resume_text or '')[:1500]}"
-    body = resume_text or ""
+    """A person's kinds of work from their resume when they haven't picked any. Skills lists
+    mention "testing", "Android" or "AWS" in passing, so: specialist kinds (QA, SAP, hardware...)
+    only from the summary of what they do; the others from the summary or 3+ mentions."""
+    lead = _clean(summary or (resume_text or "")[:300])
+    body = _clean(resume_text)
     out = []
     for k, rx in _RX.items():
-        if k in EXCLUSIVE:
-            if len(rx.findall(head)) >= 2 or len(rx.findall(body)) >= 5:
-                out.append(k)
-        elif rx.search(head) or len(rx.findall(body)) >= 2:
+        if rx.search(lead) or (k not in EXCLUSIVE and len(rx.findall(body)) >= 3):
             out.append(k)
     return out
 

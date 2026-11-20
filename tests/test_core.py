@@ -431,3 +431,12 @@ def test_picked_kinds_and_hidden_words_win():
         matching.match_user(s, uid)
         ids = {m.job_id for m in s.scalars(select(Match).where(Match.user_id == uid))}
         assert qa in ids and php not in ids
+
+
+def test_skills_list_mentions_dont_make_a_qa_engineer():
+    from sonar.tracks import infer_tracks
+
+    resume = ("Akshat. Full-stack engineer.\nSkills: React, Svelte, Go, Postgres, Jest testing, Playwright testing, "
+              "code quality, Android basics, AWS.\nAngel One: built web app, React, Node backend, API, LLM features, AI.")
+    kinds = infer_tracks(resume, "Full-stack engineer with 4+ years building web products. Ships LLM features.")
+    assert "web" in kinds and "ai" in kinds and "qa" not in kinds and "mobile" not in kinds
