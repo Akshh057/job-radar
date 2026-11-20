@@ -47,7 +47,8 @@ def test_failed_task_retries_then_dies():
 def test_score_explains_and_blocks():
     from sonar.models import Profile
 
-    p = Profile(roles=["data"], cities=["Bengaluru"], job_types=["internship"], skills=["sql"], remote_ok=True, min_stipend=0)
+    p = Profile(roles=["data"], cities=["Bengaluru"], job_types=["internship"], skills=["sql"], remote_ok=True, min_stipend=0,
+                experience_years=0)
     good = Job(role_category="data", cities=["Bengaluru"], job_type="internship", level="intern", skills=["sql"], remote=False)
     fit = matching.score(good, p)
     assert fit.score >= 80 and "Bengaluru" in fit.reasons
@@ -346,3 +347,38 @@ def test_generic_titles_are_cleaned():
     assert clean_title("HIRING: THERMAX LIMITED", "Thermax Limited", "") == "Open role"
     assert clean_title("Hiring for Data Analyst", "Zeta", "data") == "Data Analyst"
     assert clean_title("Hiring Manager Associate", "Zeta", "") == "Hiring Manager Associate"
+
+
+# ---------------------------------------------------------------- experience
+
+def test_experienced_person_never_sees_entry_roles():
+    uid = make_student(experience_years=4, job_types=["full_time"])
+    make_job(url="https://www.linkedin.com/posts/a-intern", title="SDE Intern", level="intern", job_type="full_time")
+    make_job(url="https://www.linkedin.com/posts/a-fresh", title="Software Engineer", level="fresher", job_type="full_time")
+    make_job(url="https://www.linkedin.com/posts/a-gr", title="Graduate Engineer Trainee", level="", job_type="full_time")
+    keep = make_job(url="https://www.linkedin.com/posts/a-exp", title="Backend Engineer", level="experienced",
+                    job_type="full_time", min_years=3)
+    with session_scope() as s:
+        matching.match_user(s, uid)
+        assert [m.job_id for m in s.scalars(select(Match).where(Match.user_id == uid))] == [keep]
+
+
+def test_setting_years_removes_old_entry_matches():
+    from sonar.models import Profile
+
+    uid = make_student(job_types=["full_time"])  # years unknown
+    intern = make_job(url="https://www.linkedin.com/posts/b-intern", title="SDE Intern", level="intern", job_type="full_time")
+    with session_scope() as s:
+        matching.match_user(s, uid)
+        assert s.scalars(select(Match).where(Match.job_id == intern)).first()
+        s.get(Profile, uid).experience_years = 4
+        matching.match_user(s, uid)
+        assert not s.scalars(select(Match).where(Match.job_id == intern)).first()
+
+
+def test_years_read_from_resume_without_ai():
+    from sonar.resumes import estimate_years
+
+    assert estimate_years("Backend engineer, 4+ years of experience with Go") == 4
+    assert estimate_years("Zepto - SDE   Jan 2022 - Present\nAcme - Intern  Jan 2021 - Jun 2021") >= 4
+    assert estimate_years("B.Com student at Gargi College, 2023 - 2026") is None

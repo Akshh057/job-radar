@@ -7,11 +7,12 @@ matching a new job against every student is a single query plus arithmetic.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-from sqlalchemy import or_, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -30,18 +31,28 @@ class Fit:
     blocked: Optional[str] = None
 
 
+_ENTRY_TITLE = re.compile(r"\b(intern|internship|interns|fresher|freshers|trainee|graduate engineer trainee|"
+                          r"campus|new grad|entry[- ]level|apprentice)\b", re.I)
+
+
+def entry_level(job: Job) -> bool:
+    return (job.level in ("intern", "fresher") or job.job_type == "internship" or job.min_years == 0
+            or bool(_ENTRY_TITLE.search(job.title or "")))
+
+
 def score(job: Job, p: Profile) -> Fit:
     reasons: list[str] = []
     pts = 0
 
-    # Hard blockers first. Experience comes from the resume (or the person's own pick);
-    # unknown counts as new to work until the resume has been read.
+    # Hard blockers first. Experience comes from the person's pick or their resume. While it's
+    # unknown we don't guess a level either way (the matches page asks them for it).
+    known = p.experience_years is not None
     yrs = p.experience_years or 0
-    if job.min_years is not None and job.min_years > yrs + 1:  # one year short is still worth a try
+    if known and job.min_years is not None and job.min_years > yrs + 1:  # one year short is still worth a try
         return Fit(0, blocked=f"needs {job.min_years}+ years")
-    if job.level == "experienced" and job.min_years is None and yrs < 2:
+    if known and job.level == "experienced" and job.min_years is None and yrs < 2:
         return Fit(0, blocked="experienced hires only")
-    if yrs >= 2 and (job.level in ("intern", "fresher") or job.job_type == "internship"):
+    if known and yrs >= 2 and entry_level(job):
         return Fit(0, blocked="entry-level role")
     if job.market and job.market != "india" and not job.remote:
         return Fit(0, blocked="outside India")
@@ -75,10 +86,10 @@ def score(job: Job, p: Profile) -> Fit:
     elif not job.job_type:
         pts += 7
 
-    if yrs < 2 and job.level in ("intern", "fresher"):
+    if known and yrs < 2 and job.level in ("intern", "fresher"):
         pts += 10
         reasons.append("open to freshers" if job.level == "fresher" else "intern role")
-    elif yrs >= 2 and (job.level == "experienced" or (job.min_years and job.min_years <= yrs + 1)):
+    elif known and yrs >= 2 and (job.level == "experienced" or (job.min_years and job.min_years <= yrs + 1)):
         pts += 10
         reasons.append(f"fits your {yrs}+ years")
 
@@ -146,6 +157,7 @@ def match_user(s: Session, user_id: int, since_days: float = BACKFILL_DAYS) -> i
     p = s.get(Profile, user_id)
     if not p or not p.resume_text:
         return 0
+    prune_user(s, p)
     n = 0
     for job in _recent_jobs(s, since_days):
         fit = score(job, p)
@@ -155,6 +167,17 @@ def match_user(s: Session, user_id: int, since_days: float = BACKFILL_DAYS) -> i
             n += 1
             _after_match(s, p, job, fit)
     return n
+
+
+def prune_user(s: Session, p: Profile) -> int:
+    """Drop open matches the profile no longer fits (say, they set 4 years and an intern role
+    is still listed). Applied, skipped and referral rows stay."""
+    stale = [m.id for m in s.scalars(select(Match).where(
+        Match.user_id == p.user_id, Match.status.in_(("new", "notified"))))
+        if score(m.job, p).blocked]
+    if stale:
+        s.execute(delete(Match).where(Match.id.in_(stale)))
+    return len(stale)
 
 
 def _after_match(s: Session, p: Profile, job: Job, fit: Fit) -> None:

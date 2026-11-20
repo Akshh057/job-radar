@@ -25,6 +25,9 @@
 <div class="wrap">
   <h1>Your matches</h1>
   <p class="lede">Hiring posts that fit your profile, newest first.</p>
+  {% if p and p.resume_text and p.experience_years is none %}
+  <div class="notice"><span>How many years have you worked full time? We couldn't read it from your resume, so you may see roles above or below your level.</span><a class="btn btn-primary" href="/app/onboarding#experience">Set my experience</a></div>
+  {% endif %}
   {% for inv in invites %}
     <div class="notice"><span><strong>{{ inv.opening.company.name }}</strong> picked you for an interview: {{ inv.opening.title }}. You never applied.</span><a class="btn btn-primary" href="/app/interviews/{{ inv.id }}">Pick a slot</a></div>
   {% endfor %}

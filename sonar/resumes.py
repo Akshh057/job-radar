@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import os
+import re
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -37,6 +38,48 @@ def store(s, user_id: int, data: bytes) -> str:
     return f"db:{user_id}"
 
 
+_STATED_YEARS = re.compile(
+    r"(\d{1,2}(?:\.\d)?)\s*\+?\s*(?:years?|yrs?)\b(?:\s+of)?(?:\s+\w+){0,3}?\s+(?:experience|exp)\b"
+    r"|(?:experience|exp)\s*(?:of|:|-)?\s*(\d{1,2}(?:\.\d)?)\s*\+?\s*(?:years?|yrs?)\b", re.I)
+_MONTHS = "jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec"
+_RANGE = re.compile(
+    rf"(?:({_MONTHS})[a-z]*\.?\s*)?((?:19|20)\d{{2}})\s*(?:-|–|—|to)\s*"
+    rf"(?:(present|current|now|till date|date)|(?:({_MONTHS})[a-z]*\.?\s*)?((?:19|20)\d{{2}}))", re.I)
+
+
+def estimate_years(text: str) -> Optional[int]:
+    """Years of full-time work from resume text, without the AI: a stated "4+ years of experience",
+    else the span of dated job ranges (lines mentioning internships or degrees are skipped)."""
+    stated = [float(a or b) for a, b in _STATED_YEARS.findall(text or "")]
+    stated = [y for y in stated if y <= 40]
+    if stated:
+        return int(max(stated))
+    now = datetime.now(timezone.utc)
+    months = lambda m: (["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
+                        .index(m[:3].lower()) if m else 0)
+    spans = []
+    for line in (text or "").splitlines():
+        if re.search(r"\bintern(ship)?\b|\b(b\.?tech|b\.?e|m\.?tech|b\.?sc|b\.?com|mba|degree|university|college|school|cgpa|gpa)\b",
+                     line, re.I):
+            continue
+        for m1, y1, present, m2, y2 in _RANGE.findall(line):
+            start = int(y1) * 12 + months(m1)
+            end = now.year * 12 + now.month - 1 if present else int(y2) * 12 + months(m2)
+            if 0 < end - start <= 40 * 12:
+                spans.append((start, end))
+    if not spans:
+        return None
+    total, cur_s, cur_e = 0, None, None
+    for a, b in sorted(spans):  # merge overlaps so two jobs at once aren't counted twice
+        if cur_e is None or a > cur_e:
+            total += (cur_e - cur_s) if cur_e is not None else 0
+            cur_s, cur_e = a, b
+        else:
+            cur_e = max(cur_e, b)
+    total += cur_e - cur_s
+    return total // 12
+
+
 def read(s, ref: str) -> Optional[bytes]:
     """The PDF behind a Profile.resume_path reference, or None."""
     if not ref:
@@ -57,6 +100,8 @@ def apply_parsed(s, user_id: int) -> None:
     if not p or not p.resume_text:
         return
     parsed = ai.parse_resume(p.resume_text)
+    if p.experience_years is None and (parsed is None or parsed.years_experience is None):
+        p.experience_years = estimate_years(p.resume_text)
     if parsed is None:
         if not p.skills:
             words = {w.strip(".,()").lower() for w in p.resume_text.split()}

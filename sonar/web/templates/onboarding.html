@@ -21,7 +21,7 @@
       <div class="choices">{% for c in cities %}<label class="choice"><input type="checkbox" name="cities" value="{{ c }}" {% if c in p.cities %}checked{% endif %}><span>{{ c }}</span></label>{% endfor %}</div>
       <label class="check" style="margin-top:10px"><input type="checkbox" name="remote_ok" value="true" {% if p.remote_ok %}checked{% endif %}> Remote roles are fine too</label>
     </fieldset>
-    <fieldset class="field" style="border:0;padding:0;margin:0 0 18px">
+    <fieldset id="experience" class="field" style="border:0;padding:0;margin:0 0 18px">
       <legend style="font-weight:600;font-size:.875rem;margin-bottom:6px">Work experience</legend>
       <div class="choices">
         {% for v, label in [(0, 'New to work'), (1, '1–2 years'), (3, '3–5 years'), (6, '6–9 years'), (10, '10+ years')] %}
