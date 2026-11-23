@@ -340,6 +340,28 @@ def application_followup(request: Request, app_id: int, back: str = Form("/app/a
     return RedirectResponse(back if back.startswith("/") and not back.startswith("//") else "/app/applications", 303)
 
 
+@router.post("/applications/{app_id}/delete")
+def application_delete(request: Request, app_id: int, back: str = Form("/app/applications"),
+                       user: User = Depends(require_user), s: Session = Depends(get_db)):
+    """Remove a single application from the tracker (and cancel its send task if still queued)."""
+    app = s.get(Application, app_id)
+    if not app or app.user_id != user.id:
+        _404()
+    dest = back if back.startswith("/") and not back.startswith("//") else "/app/applications"
+    if app.status == "sending":
+        flash(request, "This email is being sent right now. Wait a moment and try again.")
+        return RedirectResponse(f"/app/applications/{app.id}", 303)
+    title = app.job.title if app.job else "application"
+    if app.status == "queued":
+        s.execute(delete(Task).where(
+            Task.status == "queued",
+            Task.dedupe_key.in_([f"send_app:{app.id}", f"send_app_later:{app.id}"]),
+        ))
+    s.delete(app)
+    flash(request, f"Deleted application for {title}.")
+    return RedirectResponse(dest, 303)
+
+
 @router.get("/referrals")
 def referrals(request: Request, user: User = Depends(require_user), s: Session = Depends(get_db)):
     reqs = s.scalars(select(ReferralRequest).where(ReferralRequest.user_id == user.id)

@@ -265,3 +265,46 @@ def test_global_board_ingestion_detects_us_europe_and_remote():
 def test_csrf_blocks_cross_site_sec_fetch_site(client):
     r = client.post("/logout", headers={"Sec-Fetch-Site": "cross-site"})
     assert r.status_code == 403
+
+
+def test_student_can_delete_single_application_and_cancels_queued_task(client):
+    from sonar.models import Task
+    from sonar.queue import enqueue
+
+    uid = make_student(email="delapp@example.com")
+    j1 = make_job(url="https://linkedin.com/posts/del1", title="Draft Role")
+    j2 = make_job(url="https://linkedin.com/posts/del2", title="Queued Role")
+    j3 = make_job(url="https://linkedin.com/posts/del3", title="Sending Role")
+    with session_scope() as s:
+        a1 = Application(user_id=uid, job_id=j1, status="draft", to_email="hr@acme.in", subject="Hi", body="Body")
+        a2 = Application(user_id=uid, job_id=j2, status="queued", to_email="hr@acme.in", subject="Hi", body="Body")
+        a3 = Application(user_id=uid, job_id=j3, status="sending", to_email="hr@acme.in", subject="Hi", body="Body")
+        s.add_all([a1, a2, a3])
+        s.flush()
+        enqueue(s, "send_application", {"application_id": a2.id}, dedupe_key=f"send_app:{a2.id}")
+        a1_id, a2_id, a3_id = a1.id, a2.id, a3.id
+
+    # Another user cannot delete it
+    login(client, "other@example.com")
+    assert client.post(f"/app/applications/{a1_id}/delete", follow_redirects=False).status_code == 404
+
+    login(client, "delapp@example.com")
+    assert f"/app/applications/{a1_id}/delete" in client.get("/app/applications").text
+    assert f"/app/applications/{a1_id}/delete" in client.get(f"/app/applications/{a1_id}").text
+
+    # Delete draft
+    r1 = client.post(f"/app/applications/{a1_id}/delete", follow_redirects=False)
+    assert r1.status_code == 303
+    # Delete queued (also cancels its queued task)
+    r2 = client.post(f"/app/applications/{a2_id}/delete", follow_redirects=False)
+    assert r2.status_code == 303
+    # In-flight sending cannot be deleted
+    r3 = client.post(f"/app/applications/{a3_id}/delete", follow_redirects=False)
+    assert r3.status_code == 303
+
+    with session_scope() as s:
+        assert s.get(Application, a1_id) is None
+        assert s.get(Application, a2_id) is None
+        assert s.get(Application, a3_id) is not None
+        assert s.scalars(select(Task).where(Task.dedupe_key == f"send_app:{a2_id}")).first() is None
+

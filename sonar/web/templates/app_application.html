@@ -75,7 +75,14 @@
     <h2>The post</h2>
     <p class="small muted">{{ app.job.poster_name }} · {{ app.job.posted_at|age }} ago</p>
     <p class="small">{{ app.job.summary }}</p>
-    <a class="btn" href="{{ app.job.post_url }}" target="_blank" rel="noopener">Open original</a>
+    <div class="btn-row">
+      <a class="btn" href="{{ app.job.post_url }}" target="_blank" rel="noopener">Open original</a>
+      {% if app.status != 'sending' %}
+      <form class="inline" method="post" action="/app/applications/{{ app.id }}/delete" data-confirm="Delete this application from your tracker?">
+        <button class="btn btn-ghost btn-danger" type="submit">Delete application</button>
+      </form>
+      {% endif %}
+    </div>
   </aside>
 </div>
 {% endblock %}

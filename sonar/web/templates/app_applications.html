@@ -48,9 +48,26 @@
         </select>
         <button class="btn" type="submit">Update</button>
       </form>
+      <form class="inline" method="post" action="/app/applications/{{ a.id }}/delete" data-confirm="Delete this application from your tracker?">
+        <input type="hidden" name="back" value="/app/applications{% if show != 'all' %}?show={{ show }}{% endif %}">
+        <button class="btn btn-ghost btn-danger" type="submit">Delete</button>
+      </form>
       </div>
       {% elif a.status in ('draft', 'failed') %}
-      <a class="btn btn-primary" href="/app/applications/{{ a.id }}">{{ 'Review and send' if a.status == 'draft' else 'Fix and resend' }}</a>
+      <div class="app-actions">
+        <a class="btn btn-primary" href="/app/applications/{{ a.id }}">{{ 'Review and send' if a.status == 'draft' else 'Fix and resend' }}</a>
+        <form class="inline" method="post" action="/app/applications/{{ a.id }}/delete" data-confirm="Delete this application from your tracker?">
+          <input type="hidden" name="back" value="/app/applications{% if show != 'all' %}?show={{ show }}{% endif %}">
+          <button class="btn btn-ghost btn-danger" type="submit">Delete</button>
+        </form>
+      </div>
+      {% elif a.status == 'queued' %}
+      <div class="app-actions">
+        <form class="inline" method="post" action="/app/applications/{{ a.id }}/delete" data-confirm="Cancel and delete this queued application?">
+          <input type="hidden" name="back" value="/app/applications{% if show != 'all' %}?show={{ show }}{% endif %}">
+          <button class="btn btn-ghost btn-danger" type="submit">Cancel &amp; delete</button>
+        </form>
+      </div>
       {% endif %}
     </li>
     {% endfor %}
