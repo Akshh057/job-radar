@@ -23,7 +23,7 @@
     <div><label for="role">Role</label>
       <select id="role" name="role"><option value="">Any role</option>{% for k, v in roles.items() %}<option value="{{ k }}" {% if filters.role == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
     <div><label for="type">Type</label>
-      <select id="type" name="type"><option value="">Jobs and internships</option><option value="internship" {% if filters.job_type=='internship' %}selected{% endif %}>Internships</option><option value="full_time" {% if filters.job_type=='full_time' %}selected{% endif %}>Full-time</option></select></div>
+      <select id="type" name="type"><option value="">All types</option><option value="internship" {% if filters.job_type=='internship' %}selected{% endif %}>Internships</option><option value="full_time" {% if filters.job_type=='full_time' %}selected{% endif %}>Full-time</option></select></div>
     {% endif %}
     <button class="btn btn-primary" type="submit">Show jobs</button>
   </form>

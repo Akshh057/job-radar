@@ -70,8 +70,9 @@ h3 { font-weight: 700; letter-spacing: -0.02em; }
 .table th { background: var(--paper); }
 .table tr:hover td { background: #fafafc; }
 .stat b { font-weight: 800; letter-spacing: -0.04em; }
-.tabs a { border-width: 1px; }
+.tabs a { border-width: 1px; background: rgba(255, 255, 255, .8); }
 .tabs a:hover { border-color: var(--ink); }
+.ph-body .tabs a[aria-current="page"], .tabs a[aria-current="page"] { background: var(--ink); border-color: var(--ink); color: #fff; }
 .fit { background: var(--ink); }
 .row-actions .btn { padding: 0 .875rem; font-weight: 600; }
 .row-actions .btn-ghost { padding: 0 .375rem; }

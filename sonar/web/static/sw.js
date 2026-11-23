@@ -1,9 +1,9 @@
 /* HiringSonar service worker: makes the site installable and shows a friendly page when offline.
    Pages always come from the network (job lists change by the minute); only the shell assets
    and the offline page are cached. */
-const CACHE = "hs-shell-v4";
+const CACHE = "hs-shell-v5";
 // Keep these versions in step with base.html, or the offline page loads without its styles.
-const SHELL = ["/offline", "/static/site.css?v=18", "/static/site-c.css?v=13", "/static/site.js?v=14",
+const SHELL = ["/offline", "/static/site.css?v=18", "/static/site-c.css?v=14", "/static/site.js?v=14",
   "/static/icons/icon-192.png"];
 
 self.addEventListener("install", (e) => {
