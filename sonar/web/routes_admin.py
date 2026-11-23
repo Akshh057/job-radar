@@ -17,7 +17,8 @@ from sqlalchemy.orm import Session
 from sonar.ai import normalise_company
 from sonar.db import get_db
 from sonar.models import (
-    Application, Company, CompanyLead, Job, LeadOutreach, Match, OAuthToken, OutboxMessage, Task, User,
+    AlertSubscription, Application, Company, CompanyLead, FeaturedSubmission, Job, LeadOutreach, Match, OAuthToken,
+    OutboxMessage, Task, User,
 )
 from sonar.web.deps import flash, render, require_admin
 
@@ -87,6 +88,8 @@ def admin_home(request: Request, user: User = Depends(require_admin), s: Session
         "dead": s.scalars(select(Task).where(Task.status == "dead").order_by(Task.finished_at.desc().nullslast())
                           .limit(20)).all(),
         "leads": s.scalars(select(CompanyLead).order_by(CompanyLead.created_at.desc()).limit(20)).all(),
+        "featured": s.scalars(select(FeaturedSubmission).order_by(FeaturedSubmission.created_at.desc()).limit(20)).all(),
+        "alert_subs": _count(s, select(func.count()).select_from(AlertSubscription)),
     })
 
 

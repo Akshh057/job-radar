@@ -38,8 +38,8 @@
         </form>
       </div>
     {% else %}
-      <div class="card">
-        <p class="small muted">To {{ app.to_email }}{% if app.sent_at %} · sent {{ app.sent_at|ist }}{% endif %}</p>
+      <div class="card"{% if app.status in ('queued', 'sending') %} data-app-poll="/app/applications/{{ app.id }}/status"{% endif %}>
+        <p class="small muted">To {{ app.to_email }}{% if app.sent_at %} · sent {{ app.sent_at|ist }}{% elif app.status in ('queued', 'sending') %} · sending from your Gmail…{% endif %}</p>
         <h3>{{ app.subject }}</h3>
         <div class="post-text">{{ app.body }}</div>
       </div>

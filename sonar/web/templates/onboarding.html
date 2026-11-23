@@ -26,9 +26,19 @@
       <input id="hidden_words" name="hidden_words" type="text" value="{{ (p.hidden_words or [])|join(', ') }}" placeholder="odoo, php, sales">
       <div class="hint">Separate with commas.</div>
     </div>
+    <fieldset id="markets" class="field" style="border:0;padding:0;margin:0 0 18px">
+      <legend style="font-weight:600;font-size:.875rem;margin-bottom:6px">Where you want to work</legend>
+      <div class="choices">{% for m in markets %}<label class="choice"><input type="checkbox" name="markets" value="{{ m }}" {% if m in picked_markets %}checked{% endif %}><span>{{ market_labels[m] }}</span></label>{% endfor %}</div>
+      <div class="hint">Pick one or more regions. Global Remote includes worldwide remote roles.</div>
+    </fieldset>
     <fieldset class="field" style="border:0;padding:0;margin:0 0 18px">
-      <legend style="font-weight:600;font-size:.875rem;margin-bottom:6px">Cities</legend>
-      <div class="choices">{% for c in cities %}<label class="choice"><input type="checkbox" name="cities" value="{{ c }}" {% if c in p.cities %}checked{% endif %}><span>{{ c }}</span></label>{% endfor %}</div>
+      <legend style="font-weight:600;font-size:.875rem;margin-bottom:6px">Cities (optional)</legend>
+      {% for m in ('india', 'us', 'europe') %}
+      <div class="city-group" data-market-group="{{ m }}">
+        <p class="small muted" style="margin:8px 0 6px;font-weight:600">{{ market_labels[m] }}</p>
+        <div class="choices">{% for c in cities_by_market[m] %}<label class="choice"><input type="checkbox" name="cities" value="{{ c }}" {% if c in p.cities %}checked{% endif %}><span>{{ c }}</span></label>{% endfor %}</div>
+      </div>
+      {% endfor %}
       <label class="check" style="margin-top:10px"><input type="checkbox" name="remote_ok" value="true" {% if p.remote_ok %}checked{% endif %}> Remote roles are fine too</label>
     </fieldset>
     <fieldset id="experience" class="field" style="border:0;padding:0;margin:0 0 18px">
@@ -47,7 +57,7 @@
         <label class="choice"><input type="checkbox" name="job_types" value="full_time" {% if 'full_time' in p.job_types %}checked{% endif %}><span>Full-time</span></label>
       </div>
     </fieldset>
-    <div class="field"><label for="min_stipend">Minimum stipend / salary per month</label><div class="money"><span aria-hidden="true">₹</span><input id="min_stipend" name="min_stipend" type="text" inputmode="numeric" autocomplete="off" value="{{ p.min_stipend|indian if p.min_stipend else '' }}" placeholder="0" data-indian></div><div class="hint">Posts that state a lower number are skipped. Most posts don't state pay, so those still come through.</div></div>
+    <div class="field" data-india-only><label for="min_stipend">Minimum stipend / salary per month (India)</label><div class="money"><span aria-hidden="true">₹</span><input id="min_stipend" name="min_stipend" type="text" inputmode="numeric" autocomplete="off" value="{{ p.min_stipend|indian if p.min_stipend else '' }}" placeholder="0" data-indian></div><div class="hint">India posts that state a lower ₹ number are skipped. Posts without stated pay still come through.</div></div>
     <div class="field skill-field" data-skills='{{ skill_choices|tojson }}'>
       <label for="skills">Skills</label>
       <input id="skills" name="skills" type="text" value="{{ p.skills|join(', ') }}" placeholder="sql, excel, python, figma">
@@ -64,4 +74,4 @@
   {% if p.resume_summary %}<div class="card"><h2>What we read from your resume</h2><p class="muted" style="margin:0">{{ p.resume_summary }}</p></div>{% endif %}
 </div>
 {% endblock %}
-{% block scripts %}{{ super() }}<script src="/static/profile.js?v=2" defer></script>{% endblock %}
+{% block scripts %}{{ super() }}<script src="/static/profile.js?v=3" defer></script>{% endblock %}

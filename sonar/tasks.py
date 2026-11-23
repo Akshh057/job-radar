@@ -55,6 +55,13 @@ def _scrape_boards(payload: dict) -> None:
     _fan_out(board_posts(known_sr=known), "boards")
 
 
+@handler("scrape_feeds")
+def _scrape_feeds(payload: dict) -> None:
+    from sonar.sources.feeds import all_feed_posts
+
+    _fan_out(all_feed_posts(), "feeds")
+
+
 @handler("scrape_hn")
 def _scrape_hn(payload: dict) -> None:
     _fan_out(scrape.hn_posts(), "hn")
@@ -172,7 +179,7 @@ def _find_referrers(payload: dict) -> None:
             notify(s, payload["user_id"], f"no_referrer:{payload['user_id']}:{payload['job_id']}",
                    f"I couldn't find anyone at {payload['company']} who has posted that they give referrals. "
                    "Applying directly is your best move here.",
-                   buttons=[{"label": "Apply for me", "data": f"a:{payload['job_id']}"}])
+                   buttons=[{"label": "Apply for me", "data": f"af:{payload['job_id']}"}])
 
 
 @handler("cleanup")

@@ -24,7 +24,20 @@
         {% for i in invites %}<tr>
           <td>{% if i.status == 'booked' %}<strong>{{ i.user.name }}</strong><br><span class="small">{{ i.user.email }}</span><br><a class="small" href="/company/invites/{{ i.id }}/resume">Resume</a>{% else %}{{ (i.user.name or 'Student').split(' ')[0] }}{% endif %}</td>
           <td>{{ i.opening.title }}</td>
-          <td><span class="status {{ i.status }}">{{ i.status }}</span>{% if i.booked_slot %}<br><span class="small" data-utc="{{ i.booked_slot.isoformat() }}"></span>{% endif %}</td>
+          <td>
+            <span class="status {{ i.status }}">{{ i.status }}</span>{% if i.booked_slot %}<br><span class="small" data-utc="{{ i.booked_slot.isoformat() }}"></span>{% endif %}
+            {% if i.outcome %}<br><span class="status {{ i.outcome }}">{{ i.outcome|replace('_', ' ') }}</span>
+            {% elif i.status == 'booked' %}
+            <details style="margin-top:6px"><summary class="small">Record outcome</summary>
+              <form method="post" action="/company/invites/{{ i.id }}/outcome" style="margin-top:8px;min-width:200px">
+                <input type="hidden" name="back" value="/company">
+                <div class="field" style="margin-bottom:6px"><select name="outcome" aria-label="Outcome"><option value="selected">Selected</option><option value="not_selected">Not selected</option></select></div>
+                <div class="field" style="margin-bottom:6px"><textarea name="feedback" rows="2" placeholder="Feedback (required if not selected)"></textarea></div>
+                <button class="btn" type="submit">Save</button>
+              </form>
+            </details>
+            {% endif %}
+          </td>
         </tr>{% endfor %}
       </tbody></table></div>{% else %}<div class="card"><p class="muted" style="margin:0">No invites yet.</p></div>{% endif %}
     </div>

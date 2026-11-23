@@ -28,16 +28,26 @@
       </div>
       <div class="btn-row" style="align-items:start">
         <a class="btn" href="{{ r.referrer.post_url }}" target="_blank" rel="noopener">Their post</a>
-        {% if r.status == 'draft' %}
-          {% if gmail_ok %}<form class="inline" method="post" action="/app/referrals/{{ r.id }}/send"><button class="btn btn-primary" type="submit">Send to {{ r.referrer.email }}</button></form>
-          {% else %}<a class="btn btn-primary" href="/auth/gmail?next=/app/referrals">Connect Gmail to send</a>{% endif %}
+        {% if r.status == 'draft' and not gmail_ok %}
+          <a class="btn btn-primary" href="/auth/gmail?next=/app/referrals">Connect Gmail to send</a>
         {% endif %}
       </div>
     </div>
-    <details {% if r.status in ('draft','manual') %}open{% endif %}><summary>Message</summary>
+    {% if r.status == 'draft' %}
+    <form method="post" action="/app/referrals/{{ r.id }}/send" style="margin-top:12px">
+      <div class="field"><label for="ref-sub-{{ r.id }}">Subject</label><input id="ref-sub-{{ r.id }}" name="subject" type="text" value="{{ r.subject }}" required></div>
+      <div class="field"><label for="ref-msg-{{ r.id }}">Message</label><textarea id="ref-msg-{{ r.id }}" name="message" rows="6" required>{{ r.message }}</textarea></div>
+      <div class="btn-row">
+        {% if gmail_ok %}<button class="btn btn-primary" type="submit">Send to {{ r.referrer.email }}</button>{% endif %}
+        <button class="btn" type="button" data-copy="#ref-msg-{{ r.id }}">Copy message</button>
+      </div>
+    </form>
+    {% else %}
+    <details {% if r.status == 'manual' %}open{% endif %}><summary>Message</summary>
       <div class="post-text" id="ref-msg-{{ r.id }}" style="margin-top:8px">{{ r.message }}</div>
       <button class="btn{% if r.status == 'manual' %} btn-primary{% endif %}" type="button" data-copy="#ref-msg-{{ r.id }}" style="margin-top:.75rem">Copy message</button>
     </details>
+    {% endif %}
   </div>
   {% else %}
   {% if not searches %}<div class="card"><p class="muted" style="margin:0">No referral asks yet. Tap Referral on any <a href="/app">match</a>.</p></div>{% endif %}

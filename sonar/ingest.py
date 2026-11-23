@@ -17,6 +17,9 @@ from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 
 from sonar import ai
+from sonar.markets import (
+    ALL_CITIES, CITY_ALIASES, INDIAN_CITIES, canonical_city, detect_market, extract_cities,
+)
 from sonar.scam import scam_reasons
 from sonar.db import session_scope
 from sonar.models import Job, Match
@@ -26,19 +29,6 @@ from sonar.settings import get_settings
 import extractor as heuristics  # v1 regex extractor, kept as the no-AI fallback
 
 log = logging.getLogger("sonar.ingest")
-
-CITY_ALIASES = {
-    "bangalore": "Bengaluru", "bengaluru": "Bengaluru", "gurgaon": "Gurugram", "gurugram": "Gurugram",
-    "bombay": "Mumbai", "mumbai": "Mumbai", "delhi": "Delhi", "new delhi": "Delhi", "noida": "Noida",
-    "hyderabad": "Hyderabad", "pune": "Pune", "chennai": "Chennai", "kolkata": "Kolkata",
-    "ahmedabad": "Ahmedabad", "jaipur": "Jaipur", "kochi": "Kochi", "chandigarh": "Chandigarh",
-    "indore": "Indore", "coimbatore": "Coimbatore",
-}
-INDIAN_CITIES = set(CITY_ALIASES.values())
-
-
-def canonical_city(c: str) -> str:
-    return CITY_ALIASES.get(c.strip().lower(), c.strip().title())
 
 
 def job_id_for(post_url: str) -> str:
@@ -83,8 +73,8 @@ def _build_job(raw: dict, max_age_days: float) -> Optional[dict]:
     }
 
     fields = None
-    if listed and raw.get("entry", True) is False:
-        return _listed_fallback(base, raw)  # experienced board roles are read by rules; the AI quota stays for posts
+    if listed and (raw.get("structured") or raw.get("entry", True) is False):
+        return _listed_fallback(base, raw)  # structured feeds and experienced board roles skip AI; quota stays for posts
     try:
         fields = ai.extract_job(text, base["poster_name"], base["poster_title"], url)
     except Exception as e:  # AI outage must not stop ingestion
@@ -109,8 +99,10 @@ def _build_job(raw: dict, max_age_days: float) -> Optional[dict]:
     if not parsed:
         return None
     location = parsed.get("location", "")
-    cities = [canonical_city(c) for c in re.split(r"[,/]| or ", location) if canonical_city(c) in INDIAN_CITIES]
+    cities = extract_cities(location)
+    remote = "remote" in location.lower()
     level = parsed.get("experience_level", "").lower()
+    market = detect_market(location, cities, remote) if (location or cities) else parsed.get("market", "india")
     return {
         **base,
         "title": clean_title(parsed["title"], parsed.get("company", "") or "", guess_role(parsed["title"]) or ""),
@@ -121,9 +113,9 @@ def _build_job(raw: dict, max_age_days: float) -> Optional[dict]:
         "job_type": "internship" if "intern" in (parsed["title"] + text[:400]).lower() else "full_time",
         "level": "intern" if "intern" in level else ("fresher" if "fresher" in level or "0-" in level else ""),
         "cities": cities,
-        "remote": "remote" in location.lower(),
+        "remote": remote,
         "location": location,
-        "market": parsed.get("market", "india"),
+        "market": market,
         "skills": [t.lower() for t in parsed.get("tags", [])],
         "tags": [t.lower() for t in parsed.get("tags", [])],
         "salary_range": parsed.get("salary_range", ""),
@@ -197,28 +189,36 @@ def _level_from(title: str, text: str) -> tuple[str, Optional[int]]:
 
 
 def _listed_fallback(base: dict, raw: dict) -> dict:
-    """No AI: a career-board posting already has a clean title, company and location."""
+    """No AI: a career-board or structured feed posting already has clean fields."""
     title = raw.get("title", "")
     low = title.lower()
-    level, min_years = _level_from(title, raw.get("raw_text", ""))
-    role = guess_role(low) or "other"
+    inferred_level, inferred_years = _level_from(title, raw.get("raw_text", ""))
+    level = raw.get("level") or inferred_level
+    min_years = raw["min_years"] if raw.get("min_years") is not None else inferred_years
+    role = guess_role(low) or guess_role(raw.get("summary", "")) or "other"
     location = raw.get("location", "")
-    cities = [canonical_city(c) for c in re.split(r"[,/;|-]", location) if canonical_city(c) in INDIAN_CITIES][:6]
+    cities = extract_cities(location)
+    remote = bool(raw.get("remote") or "remote" in location.lower())
+    market = detect_market(location, cities, remote)
+    skills = [str(s).strip().lower()[:40] for s in (raw.get("skills") or []) if str(s).strip()][:8]
+    job_type = raw.get("job_type") or ("internship" if "intern" in low else "full_time")
+    summary = (raw.get("summary") or f"{title} at {raw.get('company', '')}, {location}.").strip()[:500]
     return {
         **base,
         "title": title[:300],
         "company": raw.get("company", "")[:200],
         "role_category": role,
-        "job_type": "internship" if "intern" in low else "full_time",
+        "job_type": job_type,
         "level": level,
         "min_years": min_years,
         "cities": cities,
-        "remote": "remote" in location.lower(),
+        "remote": remote,
         "location": location[:200],
-        "market": "india",
-        "skills": [],
-        "tags": [],
-        "summary": f"{title} at {raw.get('company', '')}, {location}.",
+        "market": market,
+        "skills": skills,
+        "tags": skills[:6],
+        "salary_range": (raw.get("salary_range") or "")[:100],
+        "summary": summary,
         "direct_email": "",
         "apply_type": "link",
         "apply_contact": base["post_url"],
@@ -353,6 +353,8 @@ def ai_fields(fields, text: str, poster_name: str, url: str, raw: dict, listed: 
     # for applications.
     email = "" if listed else (fields.apply_email or heuristics.extract_direct_email(text))
     company = (raw.get("company") if listed else fields.company or poster_name)[:200]
+    location = ", ".join(cities) or (raw.get("location", "") if listed else "") or ("Remote" if fields.remote else "")
+    market = detect_market(location or raw.get("location", ""), cities, fields.remote) if (cities or location) else "india"
     return {
         "title": clean_title(fields.title, company, fields.role_category),
         "company": company,
@@ -363,8 +365,8 @@ def ai_fields(fields, text: str, poster_name: str, url: str, raw: dict, listed: 
         "min_years": fields.min_years,
         "cities": cities,
         "remote": fields.remote,
-        "location": ", ".join(cities) or ("Remote" if fields.remote else ""),
-        "market": "india" if (not cities or any(c in INDIAN_CITIES for c in cities)) else "global",
+        "location": location[:200],
+        "market": market,
         "skills": [s.lower() for s in fields.skills][:8],
         "tags": [s.lower() for s in fields.skills][:6],
         "stipend_min": fields.stipend_min_inr_month,

@@ -6,11 +6,20 @@
 {% block page_head %}
   <h1>{{ h1 }}</h1>
   <p class="lede">{{ intro or description }}</p>
+  {% if canonical == '/jobs' %}
+  <nav class="tabs market-tabs" aria-label="Market">
+    <a href="/jobs{% if q %}?q={{ q|urlencode }}{% endif %}" {% if not filters.market %}aria-current="page"{% endif %}>All markets</a>
+    {% for m in markets %}
+    <a href="/jobs?market={{ m }}{% if q %}&q={{ q|urlencode }}{% endif %}" {% if filters.market == m %}aria-current="page"{% endif %}>{{ market_labels[m] }}</a>
+    {% endfor %}
+  </nav>
+  {% endif %}
   <form method="get" class="filters" role="search">
-    <div class="f-q"><label for="q">Search</label><input id="q" type="search" name="q" value="{{ q }}" placeholder="analyst, figma, sql…"></div>
+    {% if canonical == '/jobs' and filters.market %}<input type="hidden" name="market" value="{{ filters.market }}">{% endif %}
+    <div class="f-q"><label for="q">Search</label><input id="q" type="search" name="q" value="{{ q }}" placeholder="engineer, analyst, figma, sql…"></div>
     {% if canonical == '/jobs' %}
     <div><label for="city">City</label>
-      <select id="city" name="city"><option value="">Any city</option>{% for c in city_slugs %}<option value="{{ c|slug }}" {% if filters.city == c %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></div>
+      <select id="city" name="city"><option value="">Any city</option>{% for m in ('india', 'us', 'europe') %}{% if not filters.market or filters.market == m %}<optgroup label="{{ market_labels[m] }}">{% for c in cities_by_market[m] %}<option value="{{ c|slug }}" {% if filters.city == c %}selected{% endif %}>{{ c }}</option>{% endfor %}</optgroup>{% endif %}{% endfor %}</select></div>
     <div><label for="role">Role</label>
       <select id="role" name="role"><option value="">Any role</option>{% for k, v in roles.items() %}<option value="{{ k }}" {% if filters.role == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
     <div><label for="type">Type</label>
@@ -30,9 +39,9 @@
     <ul class="feed">{% for j in jobs %}{{ job_row(j) }}{% endfor %}</ul>
     {% if pages > 1 %}
     <nav class="pager" aria-label="Pages">
-      {% if page > 1 %}<a class="btn" href="?q={{ q|urlencode }}&page={{ page-1 }}">Newer</a>{% endif %}
+      {% if page > 1 %}<a class="btn" href="?{{ pager_prefix }}page={{ page-1 }}">Newer</a>{% endif %}
       <span class="muted">Page {{ page }} of {{ pages }}</span>
-      {% if page < pages %}<a class="btn" href="?q={{ q|urlencode }}&page={{ page+1 }}">Older</a>{% endif %}
+      {% if page < pages %}<a class="btn" href="?{{ pager_prefix }}page={{ page+1 }}">Older</a>{% endif %}
     </nav>
     {% endif %}
   {% else %}

@@ -83,3 +83,36 @@ smartrecruiters:ServiceNow                 # (88)
 smartrecruiters:Wabtec                     # (82)
 smartrecruiters:NielsenIQ                  # (75)
 smartrecruiters:Continental                # (12)
+
+# High-growth YC, US, UK/Europe & Global Remote companies (verified 24 Nov 2026)
+ashby:linear                               # Linear
+ashby:ramp                                 # Ramp
+ashby:replit                               # Replit
+ashby:perplexity                           # Perplexity
+ashby:elevenlabs                           # ElevenLabs
+ashby:cursor                               # Cursor
+ashby:supabase                             # Supabase
+ashby:resend                               # Resend
+ashby:posthog                              # PostHog
+ashby:modal                                # Modal
+ashby:vanta                                # Vanta
+ashby:harvey                               # Harvey
+ashby:sierra                               # Sierra
+ashby:mercor                               # Mercor
+ashby:crusoe                               # Crusoe
+ashby:deliveroo                            # Deliveroo
+ashby:multiverse                           # Multiverse
+greenhouse:cloudflare                      # Cloudflare
+greenhouse:discord                         # Discord
+greenhouse:pinterest                       # Pinterest
+greenhouse:reddit                          # Reddit
+greenhouse:robinhood                       # Robinhood
+greenhouse:instacart                       # Instacart
+greenhouse:brex                            # Brex
+greenhouse:chime                           # Chime
+greenhouse:monzo                           # Monzo
+greenhouse:wise                            # Wise
+lever:spotify                              # Spotify
+lever:palantir                             # Palantir
+lever:zoox                                 # Zoox
+lever:outreach                             # Outreach

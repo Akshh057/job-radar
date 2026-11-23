@@ -29,6 +29,22 @@
     });
   });
 
+  // Markets: show city groups for checked markets (or all if none checked), and show ₹ stipend only when India is picked.
+  const marketInputs = [...document.querySelectorAll('input[name="markets"]')];
+  if (marketInputs.length) {
+    const syncMarkets = () => {
+      const picked = new Set(marketInputs.filter((i) => i.checked).map((i) => i.value));
+      document.querySelectorAll("[data-market-group]").forEach((grp) => {
+        grp.hidden = picked.size > 0 && !picked.has(grp.dataset.marketGroup);
+      });
+      document.querySelectorAll("[data-india-only]").forEach((el) => {
+        el.hidden = picked.size > 0 && !picked.has("india");
+      });
+    };
+    marketInputs.forEach((i) => i.addEventListener("change", syncMarkets));
+    syncMarkets();
+  }
+
   const field = document.querySelector(".skill-field");
   if (!field) return;
   const MAX = 25, SHOWN = 24;

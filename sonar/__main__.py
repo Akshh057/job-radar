@@ -130,7 +130,9 @@ def main() -> None:
         from sonar.settings import get_settings
 
         with session_scope() as s:
-            for kind in ("scrape_linkedin", "scrape_hn") + (("scrape_x",) if get_settings().x_bearer_token else ()):
+            for kind in ("scrape_linkedin", "scrape_hn", "scrape_feeds", "scrape_boards") + (
+                ("scrape_x",) if get_settings().x_bearer_token else ()
+            ):
                 enqueue(s, kind, {}, dedupe_key=f"periodic:{kind}")
         print("queued; a worker will pick them up")
     elif args.cmd == "seed-demo":

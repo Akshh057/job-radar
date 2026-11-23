@@ -133,7 +133,8 @@ def test_listed_board_job_never_uses_description_email(monkeypatch):
 
     assert is_candidate("Software Engineer Intern", "Bengaluru, India")
     assert is_candidate("Senior Software Engineer", "Bengaluru")  # every level is kept now
-    assert not is_candidate("Software Engineer Intern", "San Francisco, CA")
+    assert is_candidate("Software Engineer Intern", "San Francisco, CA")  # US, UK/Europe & Remote are kept now
+    assert not is_candidate("Software Engineer Intern", "Dubai, UAE")
     assert is_entry("Software Engineer Intern") and not is_entry("Senior Software Engineer")
     raw = _raw("greenhouse", "Acme Job Board", "Data Analyst Intern", "Bengaluru, India",
                "https://boards.greenhouse.io/acme/jobs/1",

@@ -1,12 +1,12 @@
 {% extends "base.html" %}
-{% block title %}{{ settings().app_name }}: internships and new-grad jobs, minutes after they’re posted{% endblock %}
-{% block description %}{{ settings().app_name }} watches LinkedIn, X and {{ boards }} company career pages for internships and entry-level roles, sends you the ones that fit, and applies from your own Gmail.{% endblock %}
+{% block title %}{{ settings().app_name }}: hidden jobs across India, US, Europe &amp; Remote, minutes after they’re posted{% endblock %}
+{% block description %}{{ settings().app_name }} watches LinkedIn, X, Hacker News and {{ boards }} company career pages across India, the US, UK/Europe and Remote, sends you roles that fit, and applies from your own Gmail.{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="/static/home.css?v=16">
 {% endblock %}
 {% block body_class %}home{% endblock %}
 
-{% set SRC = {'linkedin': 'LinkedIn post', 'x': 'X post', 'hn': 'Hacker News thread', 'greenhouse': 'Career page', 'lever': 'Career page', 'ashby': 'Career page', 'smartrecruiters': 'Career page'} %}
+{% set SRC = {'linkedin': 'LinkedIn post', 'x': 'X post', 'hn': 'Hacker News thread', 'yc': 'Y Combinator', 'remotive': 'Remotive', 'remoteok': 'RemoteOK', 'himalayas': 'Himalayas', 'arbeitnow': 'Arbeitnow', 'jobicy': 'Jobicy', 'wwr': 'We Work Remotely', 'greenhouse': 'Career page', 'lever': 'Career page', 'ashby': 'Career page', 'smartrecruiters': 'Career page'} %}
 {% macro job_url(f) %}/jobs/{{ f.id }}/{{ (f.title ~ ' ' ~ (f.company or ''))|slug }}{% endmacro %}
 {% macro where(f) %}{{ f.company or 'Company not named' }}{% if f.location %} · {{ f.location.split(',')[0] }}{% elif f.remote %} · Remote{% endif %}{% endmacro %}
 {% macro posted(f) %}data-posted="{{ f.posted_at.isoformat() if f.posted_at else '' }}"{% endmacro %}
@@ -237,7 +237,7 @@
       <a class="hs-btn hs-btn-google" href="/auth/google?next=/app&amp;ref=home-free">{{ i_google() }}Start free with Google</a>
     </div>
     <div class="price-fig rv">
-      <p class="fig" aria-label="0 rupees a month"><span class="fig-n grad">₹0</span><span class="fig-per">a month</span></p>
+      <p class="fig" aria-label="Free to start"><span class="fig-n grad">$0</span><span class="fig-per">a month (₹0)</span></p>
       <div class="price-side">
         <div class="fig-card" data-ui aria-hidden="true">
           <p class="fc-top"><b>Today</b><span>3 of {{ settings().free_applies_per_day }} sent</span></p>
@@ -262,8 +262,8 @@
   ('What is a hidden job?', 'A role shared as a LinkedIn or X post, or on a company’s own careers page, that never reaches a big job board.'),
   ('Where do the emails go out from?', 'Your own Gmail, with your resume attached. Replies land in your inbox; we never read your other mail.'),
   ('Who gives the referrals?', 'People who said in public that they refer at their company. If they shared no email, you get a LinkedIn message to send.'),
-  ('I’m a fresher. Is this for me?', 'Yes. We drop roles asking for two or more years of experience and keep internships and entry-level jobs.'),
-  ('Which countries do you cover?', 'Anywhere we can read a post. Most roles today are in India; remote roles are open to everyone.'),
+  ('I’m a fresher — or I have experience. Is this for me?', 'Yes. We match roles to your experience level: freshers see internships and entry-level roles, and experienced hires only see roles at their level.'),
+  ('Which countries do you cover?', 'India, the United States, UK & Europe, and worldwide remote roles. Pick your markets in your profile.'),
   ('Is it really free?', 'Yes. Up to ' ~ settings().free_applies_per_day ~ ' applications a day are sent for free. The ' ~ settings().trial_days ~ '-day trial lifts the limit, no card.'),
 ] %}
 <section class="hs-sec faq" aria-labelledby="faq-title">
@@ -315,4 +315,4 @@
 </section>
 {% endblock %}
 
-{% block scripts %}<script src="/static/site.js?v=13" defer></script><script src="/static/home.js?v=9" defer></script>{% endblock %}
+{% block scripts %}<script src="/static/site.js?v=14" defer></script><script src="/static/home.js?v=10" defer></script>{% endblock %}

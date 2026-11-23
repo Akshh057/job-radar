@@ -36,7 +36,7 @@ STALE_AFTER = timedelta(minutes=15)
 
 # Long, bulk work (a LinkedIn scrape takes ~10 minutes). A worker serving all kinds runs these
 # on their own thread, so a person's "Apply for me" or referral search never waits behind them.
-BACKGROUND_KINDS = ["scrape_linkedin", "scrape_boards", "scrape_hn", "scrape_x", "reextract",
+BACKGROUND_KINDS = ["scrape_linkedin", "scrape_boards", "scrape_feeds", "scrape_hn", "scrape_x", "reextract",
                     "ingest_post", "match_job", "cleanup"]
 
 

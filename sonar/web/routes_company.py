@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from sonar import ai
 from sonar.ai import ROLE_CATEGORIES
 from sonar.db import get_db
-from sonar.ingest import INDIAN_CITIES
+from sonar.markets import ALL_CITIES
 from sonar.models import Company, InterviewInvite, Opening, Profile, Screening, User
 from sonar.services import actions, recruiting
 from sonar.web.deps import flash, render, require_company
@@ -92,7 +92,7 @@ def create_opening(request: Request, brief: str = Form(...), assessment: bool = 
 def profile_page(request: Request, opening_id: int, user: User = Depends(require_company), s: Session = Depends(get_db)):
     o = _own_opening(s, user, opening_id)
     return render(request, "company_profile.html", {"user": user, "o": o, "roles": ROLE_CATEGORIES,
-                                                    "cities": sorted(INDIAN_CITIES)})
+                                                    "cities": sorted(ALL_CITIES)})
 
 
 def _lines(text: str, limit: int, width: int = 500) -> list[str]:
@@ -122,7 +122,7 @@ def profile_save(
     o.title = title.strip()[:300]
     o.role_category = role_category if role_category in ROLE_CATEGORIES else "other"
     o.job_type = job_type if job_type in ("internship", "full_time") else "internship"
-    o.cities = [x for x in cities if x in INDIAN_CITIES]
+    o.cities = [x for x in cities if x in ALL_CITIES]
     o.remote = remote
     o.skills = [x.strip().lower() for x in skills.split(",") if x.strip()][:15]
     o.stipend_min, o.stipend_max = stipend_min, stipend_max
@@ -156,8 +156,8 @@ def opening(request: Request, opening_id: int, user: User = Depends(require_comp
     for p, score, reasons in actions.candidates_for_opening(s, o):
         if p.user_id in in_pipeline:
             continue
-        u = s.get(User, p.user_id)
-        cands.append({"p": p, "first": (u.name or "Student").split(" ")[0], "score": score,
+        u = p.user
+        cands.append({"p": p, "first": (u.name or "Student").split(" ")[0] if u else "Student", "score": score,
                       "reasons": reasons, "invite": invited.get(p.user_id)})
     counts = {st: sum(1 for sc in pipeline if sc.stage == st) for st in recruiting.STAGES}
     default_slots = [(datetime.now(IST) + timedelta(days=d)).replace(hour=h, minute=0, second=0, microsecond=0)
@@ -273,17 +273,18 @@ def invite(request: Request, opening_id: int, student_id: int = Form(...), slots
 
 @router.post("/invites/{invite_id}/outcome")
 def outcome(request: Request, invite_id: int, outcome: str = Form(...), feedback: str = Form(""),
-            user: User = Depends(require_company), s: Session = Depends(get_db)):
+            back: str = Form(""), user: User = Depends(require_company), s: Session = Depends(get_db)):
     inv = s.get(InterviewInvite, invite_id)
     c = _company(s, user)
     if not inv or not c or inv.opening.company_id != c.id:
         raise HTTPException(404)
+    dest = back if back.startswith("/") and not back.startswith("//") else f"/company/openings/{inv.opening_id}"
     if outcome == "not_selected" and len(feedback.strip()) < 15:
         flash(request, "Tell the student why in a sentence or two. They see exactly what you write.")
-        return RedirectResponse(f"/company/openings/{inv.opening_id}", 303)
+        return RedirectResponse(dest, 303)
     actions.record_outcome(s, inv, outcome, feedback)
     flash(request, "Saved. The student has been told.")
-    return RedirectResponse(f"/company/openings/{inv.opening_id}", 303)
+    return RedirectResponse(dest, 303)
 
 
 @router.get("/invites/{invite_id}/resume")

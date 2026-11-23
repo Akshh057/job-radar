@@ -7,7 +7,7 @@ description: {app} is free to use. The only limit on the free plan is how many a
 
 | | Free | Trial | Unlimited |
 | --- | --- | --- | --- |
-| Price | ₹0, forever | ₹0 for {trial_days} days | Coming soon |
+| Price | \$0 / ₹0, forever | \$0 / ₹0 for {trial_days} days | Coming soon |
 | Card needed | No | No | — |
 | Job alerts (hidden + listed) | Yes | Yes | Yes |
 | Match score with reasons | Yes | Yes | Yes |

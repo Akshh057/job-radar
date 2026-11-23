@@ -51,7 +51,9 @@ class HeadAsGet:
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http" or scope["method"] != "HEAD":
             return await self.app(scope, receive, send)
-        scope = {**scope, "method": "GET"}
+        state = dict(scope.get("state") or {})
+        state["is_head"] = True
+        scope = {**scope, "method": "GET", "state": state}
 
         async def no_body(message):
             if message["type"] == "http.response.body":
@@ -75,6 +77,8 @@ def create_app() -> FastAPI:
         # CSRF guard for cookie-authenticated form posts. Webhooks and the public
         # JSON API authenticate differently and are exempt.
         if request.method == "POST" and not request.url.path.startswith(("/webhooks/", "/api/")):
+            if request.headers.get("sec-fetch-site") == "cross-site":
+                return JSONResponse({"error": "cross-site request blocked"}, status_code=403)
             origin = request.headers.get("origin") or request.headers.get("referer") or ""
             if origin and urlparse(origin).netloc != request.url.netloc:
                 return JSONResponse({"error": "cross-site request blocked"}, status_code=403)
@@ -100,7 +104,7 @@ def create_app() -> FastAPI:
 
     @app.exception_handler(StarletteHTTPException)
     async def _http_error(request: Request, exc: StarletteHTTPException):
-        if not _wants_html(request) or exc.status_code not in (404, 405):
+        if not _wants_html(request) or exc.status_code not in (403, 404, 405):
             return JSONResponse({"detail": exc.detail}, status_code=exc.status_code, headers=getattr(exc, "headers", None))
         from sonar.db import session_scope
         from sonar.models import User
@@ -110,10 +114,21 @@ def create_app() -> FastAPI:
             user = s.get(User, uid) if uid else None
             if user:
                 s.expunge(user)
+        if exc.status_code == 403:
+            heading = "Company accounts only" if "company" in str(exc.detail).lower() else "Access denied"
+            message = (
+                "You're signed in with a job-seeker account. Sign out and sign in with your work Google account to hire."
+                if "company" in str(exc.detail).lower()
+                else "You don't have access to that page."
+            )
+        else:
+            heading = "Page not found"
+            message = "That page doesn't exist or has moved. The job may have been taken down."
         return render(request, "error.html", {
             "user": user,
-            "heading": "Page not found",
-            "message": "That page doesn't exist or has moved. The job may have been taken down."},
+            "heading": heading,
+            "message": message,
+            "show_logout": exc.status_code == 403 and bool(user)},
             status_code=exc.status_code)
 
     @app.exception_handler(Exception)

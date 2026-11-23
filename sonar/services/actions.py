@@ -12,8 +12,9 @@ import re
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import joinedload
 
 from sonar import ai
 from sonar.db import session_scope
@@ -139,8 +140,9 @@ def approve_application(s, app_id: int, user_id: int) -> Application:
         Application.id == app_id, Application.user_id == user_id).with_for_update()).first()
     if not app:
         raise PermanentError("application not found")
-    if app.status == "draft":
+    if app.status in ("draft", "failed"):
         app.status = "queued"
+        app.error = ""
         enqueue(s, "send_application", {"application_id": app.id}, dedupe_key=f"send_app:{app.id}", max_attempts=4)
     return app
 
@@ -148,7 +150,7 @@ def approve_application(s, app_id: int, user_id: int) -> Application:
 def sent_today(s, user_id: int) -> int:
     since = now().replace(hour=0, minute=0, second=0, microsecond=0)
     return s.scalar(select(func.count()).select_from(Application).where(
-        Application.user_id == user_id, Application.sent_at >= since)) or 0
+        Application.user_id == user_id, Application.sent_at >= since, Application.gmail_message_id != "")) or 0
 
 
 def send_application(app_id: int) -> None:
@@ -516,8 +518,15 @@ def candidates_for_opening(s, opening: Opening, limit: int = 50) -> list[tuple[P
         cities=opening.cities or [], remote=opening.remote, skills=opening.skills or [], level="fresher",
         stipend_min=opening.stipend_min, stipend_max=opening.stipend_max, posted_at=now(),
     )
+    q = (select(Profile).options(joinedload(Profile.user))
+         .where(Profile.visible_to_companies.is_(True), Profile.resume_text != ""))
+    conds = [Profile.roles == []]
+    if opening.role_category:
+        conds.append(Profile.roles.contains([opening.role_category]))
+    if opening.skills:
+        conds.append(Profile.skills.overlap(opening.skills))
     out = []
-    for p in s.scalars(select(Profile).where(Profile.visible_to_companies.is_(True), Profile.resume_text != "")):
+    for p in s.scalars(q.where(or_(*conds))):
         fit = score(pseudo, p)
         if not fit.blocked and fit.score >= 40:
             out.append((p, fit.score, fit.reasons))

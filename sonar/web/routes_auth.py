@@ -23,6 +23,10 @@ def _safe_next(n: Optional[str]) -> str:
     return n if n and n.startswith("/") and not n.startswith("//") else "/app"
 
 
+def _safe_role(role: Optional[str]) -> str:
+    return role if role in ("student", "company") else "student"
+
+
 def _link_pending_chat(request: Request, s: Session, user: User, token: Optional[str]) -> None:
     data = read_link_token(token) if token else None
     if not data:
@@ -37,7 +41,7 @@ def _link_pending_chat(request: Request, s: Session, user: User, token: Optional
 def login_page(request: Request, next: str = "/app", role: str = "student", user=Depends(current_user)):
     if user:
         return RedirectResponse(_safe_next(next), 303)
-    return render(request, "login.html", {"next": _safe_next(next), "role": role})
+    return render(request, "login.html", {"next": _safe_next(next), "role": _safe_role(role)})
 
 
 @router.get("/i/{code}")
@@ -61,10 +65,11 @@ def start_from_chat(request: Request, t: str):
 @router.get("/auth/google", dependencies=[Depends(signin_limit)])
 def google_start(request: Request, next: str = "/app", role: str = "student"):
     st = get_settings()
+    clean_role = _safe_role(role)
     if not st.google_enabled:
-        return RedirectResponse(f"/auth/dev?next={_safe_next(next)}&role={role}", 303)
+        return RedirectResponse(f"/auth/dev?next={_safe_next(next)}&role={clean_role}", 303)
     state = secrets.token_urlsafe(24)
-    request.session["oauth"] = {"state": state, "next": _safe_next(next), "role": role, "gmail": False}
+    request.session["oauth"] = {"state": state, "next": _safe_next(next), "role": clean_role, "gmail": False}
     return RedirectResponse(gmail.auth_url(state), 303)
 
 
@@ -92,7 +97,7 @@ def google_callback(request: Request, code: str = "", state: str = "", error: st
     user = s.scalars(select(User).where(User.google_sub == info["sub"])).first() \
         or s.scalars(select(User).where(User.email == info["email"].lower())).first()
     if not user:
-        user = User(email=info["email"].lower(), name=info.get("name", ""), role=flow.get("role", "student"),
+        user = User(email=info["email"].lower(), name=info.get("name", ""), role=_safe_role(flow.get("role")),
                     ref_source=request.session.get("ref", ""))
         s.add(user)
         s.flush()
@@ -114,7 +119,7 @@ def google_callback(request: Request, code: str = "", state: str = "", error: st
 def dev_login_page(request: Request, next: str = "/app", role: str = "student"):
     if get_settings().is_prod:
         raise HTTPException(404)
-    return render(request, "dev_login.html", {"next": _safe_next(next), "role": role})
+    return render(request, "dev_login.html", {"next": _safe_next(next), "role": _safe_role(role)})
 
 
 @router.post("/auth/dev", dependencies=[Depends(signin_limit)])

@@ -14,10 +14,11 @@ from typing import Optional
 
 from sqlalchemy import delete, or_, select
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, defer, joinedload
 
 from sonar import tracks as kinds
 from sonar.fmt import indian_digits
+from sonar.markets import CITY_TO_MARKET, effective_markets
 from sonar.models import Job, Match, Profile, User
 from sonar.queue import enqueue
 
@@ -62,12 +63,15 @@ def score(job: Job, p: Profile) -> Fit:
         return Fit(0, blocked="experienced hires only")
     if known and yrs >= 2 and entry_level(job):
         return Fit(0, blocked="entry-level role")
-    if job.market and job.market != "india" and not job.remote:
-        return Fit(0, blocked="outside India")
+    jm = job.market or "india"
+    wanted = set(effective_markets(p))
+    in_market = jm in wanted or (job.remote and p.remote_ok and (jm == "global" or "global" in wanted))
+    if not in_market:
+        return Fit(0, blocked="outside India" if wanted == {"india"} else "outside your markets")
     why_not = kinds.blocked(job.title, job.role_category, person_tracks(p), p.hidden_words or [])
     if why_not:
         return Fit(0, blocked=why_not)
-    if p.min_stipend and job.stipend_max and job.stipend_max < p.min_stipend:
+    if jm == "india" and p.min_stipend and job.stipend_max and job.stipend_max < p.min_stipend:
         return Fit(0, blocked="pays below your minimum")
     if p.job_types and job.job_type and job.job_type not in p.job_types:
         return Fit(0, blocked=f"{job.job_type.replace('_', ' ')} only")
@@ -80,16 +84,20 @@ def score(job: Job, p: Profile) -> Fit:
         pts += 15
 
     job_cities = set(job.cities or [])
-    if job_cities and p.cities and job_cities & set(p.cities):
+    wanted_cities = {c for c in (p.cities or []) if CITY_TO_MARKET.get(c) == jm}
+    if job_cities and wanted_cities and job_cities & wanted_cities:
         pts += 20
-        reasons.append(", ".join(sorted(job_cities & set(p.cities))))
+        reasons.append(", ".join(sorted(job_cities & wanted_cities)))
     elif job.remote and p.remote_ok:
         pts += 20
         reasons.append("remote")
     elif not job_cities and not job.remote:
         pts += 8  # location unknown: don't punish
-    elif p.cities:
+    elif wanted_cities:
         return Fit(0, blocked="not in your cities")
+    elif job_cities:
+        pts += 12  # any city in a market the person picked
+        reasons.append(", ".join(sorted(job_cities)[:2]))
 
     if job.job_type and job.job_type in (p.job_types or []):
         pts += 15
@@ -162,7 +170,13 @@ AUTO_APPLY_MAX_AGE = timedelta(days=2)  # never auto-send to old posts found by 
 
 def _recent_jobs(s: Session, days: float, limit: int = 4000):
     since = datetime.now(timezone.utc) - timedelta(days=days)
-    return s.scalars(select(Job).where(Job.posted_at >= since).order_by(Job.posted_at.desc()).limit(limit))
+    return s.scalars(
+        select(Job)
+        .options(defer(Job.raw_text), defer(Job.search))
+        .where(Job.posted_at >= since)
+        .order_by(Job.posted_at.desc())
+        .limit(limit)
+    )
 
 
 def match_user(s: Session, user_id: int, since_days: float = BACKFILL_DAYS) -> int:
@@ -207,6 +221,7 @@ def _after_match(s: Session, p: Profile, job: Job, fit: Fit) -> None:
 
 # Blocker text -> the profile setting a student can change. "needs N+ years" falls through to experience.
 _BLOCK_GROUP = {"pays below your minimum": "stipend", "not in your cities": "cities",
+                "outside India": "markets", "outside your markets": "markets",
                 "experienced hires only": "experience", "entry-level role": "entry"}
 
 
@@ -222,8 +237,6 @@ def explain(s: Session, p: Profile, days: float = BACKFILL_DAYS, near_limit: int
     """Why a student has few matches: what each filter removed, and the closest posts that didn't make it."""
     near, blocked, checked = [], {}, 0
     for job in _recent_jobs(s, days):
-        if job.market and job.market != "india" and not job.remote:
-            continue  # not for this board's students at all; not worth explaining
         checked += 1
         if exclude and job.id in exclude:
             continue

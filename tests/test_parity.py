@@ -156,22 +156,27 @@ def test_launch_checks_and_database_url():
     assert ready.launch_problems() == []
 
 
-def test_board_and_matching_stay_in_india(client):
+def test_board_and_matching_respect_markets(client):
     from sonar import matching
 
-    make_job(url="https://x.com/us/status/1", title="Marketing Intern Austin", market="global", cities=[],
+    make_job(url="https://x.com/us/status/1", title="Marketing Intern Austin", market="us", cities=["Austin"],
              location="Austin, TX", remote=False)
     make_job(url="https://x.com/sr/status/1", title="Staff Engineer Bengaluru", level="experienced")
     make_job(url="https://x.com/in/status/1", title="Growth Intern Pune", cities=["Pune"], location="Pune")
-    page = client.get("/jobs").text
-    assert "Growth Intern Pune" in page
-    assert "Marketing Intern Austin" not in page
-    assert "Staff Engineer Bengaluru" in page  # the board serves every level now
+    # /jobs shows all markets by default, and filters cleanly by market
+    all_page = client.get("/jobs").text
+    assert "Growth Intern Pune" in all_page and "Marketing Intern Austin" in all_page and "Staff Engineer Bengaluru" in all_page
+    india_page = client.get("/jobs?market=india").text
+    assert "Growth Intern Pune" in india_page and "Marketing Intern Austin" not in india_page
     assert "Staff Engineer Bengaluru" not in client.get("/fresher-jobs").text
 
+    # Default profile (no markets set) stays in India and blocks non-remote US roles
     uid = make_student(email="riya@example.com", cities=[])
     with session_scope() as s:
         p = s.get(Profile, uid)
         from sonar.models import Job
         us = s.scalar(select(Job).where(Job.title == "Marketing Intern Austin"))
         assert matching.score(us, p).blocked == "outside India"
+        # Opting into US unlocks the Austin role
+        p.markets = ["us"]
+        assert not matching.score(us, p).blocked

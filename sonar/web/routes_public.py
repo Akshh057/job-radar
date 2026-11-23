@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import statistics
 from datetime import datetime, timedelta, timezone
 from typing import Optional
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
@@ -14,17 +16,36 @@ from sqlalchemy.orm import Session
 
 import extractor as heuristics
 from sonar.db import get_db
-from sonar.ingest import CITY_ALIASES, INDIAN_CITIES
+from sonar.markets import (
+    ALL_CITIES, CITIES_BY_MARKET, CITY_ALIASES, INDIAN_CITIES, MARKET_LABELS, MARKETS, US_CITIES,
+)
 from sonar.models import AlertSubscription, FeaturedSubmission, Job
 from sonar.settings import get_settings
 from sonar.web.deps import current_user, render, slugify
+from sonar.web.ratelimit import api_write_limit, public_form_limit
+
+_BOT_UA = re.compile(
+    r"bot|crawler|spider|slurp|mediapartners|facebookexternalhit|whatsapp|telegrambot|"
+    r"linkedinbot|twitterbot|applebot|bingpreview|headless|lighthouse|uptime|monitor|pingdom|curl|wget",
+    re.I,
+)
+
+
+def _is_human_get(request: Request) -> bool:
+    if getattr(request.state, "is_head", False):
+        return False
+    ua = request.headers.get("user-agent", "")
+    return not _BOT_UA.search(ua)
 
 router = APIRouter()
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 BOARD = os.path.join(ROOT, "web", "static")
 PAGE = 30
 
-CITY_SLUGS = {slugify(c): c for c in INDIAN_CITIES} | {"bangalore": "Bengaluru", "gurgaon": "Gurugram"}
+CITY_SLUGS = (
+    {slugify(c): c for c in ALL_CITIES}
+    | {"bangalore": "Bengaluru", "gurgaon": "Gurugram", "nyc": "New York", "sf": "San Francisco"}
+)
 
 ROLE_LABELS = {
     "software": "Software", "data": "Data & analytics", "product": "Product", "design": "Design",
@@ -38,10 +59,13 @@ def _recent(days: int = 30):
     return Job.posted_at >= datetime.now(timezone.utc) - timedelta(days=days)
 
 
-def _query_jobs(s: Session, q: str = "", city: str = "", job_type: str = "", role: str = "",
+def _query_jobs(s: Session, q: str = "", market: str = "", city: str = "", job_type: str = "", role: str = "",
                 level: str = "", remote: bool = False, page: int = 1, days: int = 30, extra=None):
-    # The board is for job seekers in India at every level: no jobs from other markets.
-    conds = [_recent(days), Job.market == "india"]
+    conds = [_recent(days)]
+    if market == "global":
+        conds.append(or_(Job.market == "global", Job.remote.is_(True)))
+    elif market in MARKETS:
+        conds.append(Job.market == market)
     if q:
         conds.append(Job.search.op("@@")(func.websearch_to_tsquery("english", q)))
     if city:
@@ -71,10 +95,14 @@ def _list(request: Request, s: Session, user, *, h1: str, title: str, descriptio
     page = max(1, int(request.query_params.get("page", 1) or 1))
     q = request.query_params.get("q", "")
     jobs, total = _query_jobs(s, q=q, page=page, **filters)
+    kept = [(k, v) for k, v in request.query_params.multi_items() if k != "page" and v]
+    pager_prefix = (urlencode(kept) + "&") if kept else ""
     return render(request, "jobs_list.html", {
         "user": user, "jobs": jobs, "total": total, "page": page, "pages": max(1, -(-total // PAGE)),
         "h1": h1, "title": title, "description": description, "canonical": canonical, "intro": intro,
         "q": q, "filters": filters, "roles": ROLE_LABELS, "city_slugs": sorted(set(CITY_SLUGS.values())),
+        "cities_by_market": CITIES_BY_MARKET, "markets": MARKETS, "market_labels": MARKET_LABELS,
+        "pager_prefix": pager_prefix,
     })
 
 
@@ -88,9 +116,9 @@ def home(request: Request, s: Session = Depends(get_db), user=Depends(current_us
     if user:
         return RedirectResponse("/company" if user.role == "company" else "/app", 303)
 
-    entry = or_(Job.level.is_(None), Job.level != "experienced")
-    week = s.scalar(select(func.count()).select_from(Job).where(_recent(7), entry)) or 0
-    recent = s.scalars(select(Job).where(_recent(7), entry).order_by(Job.posted_at.desc()).limit(60)).all()
+    base = _recent(7)
+    week = s.scalar(select(func.count()).select_from(Job).where(base)) or 0
+    recent = s.scalars(select(Job).where(base).order_by(Job.posted_at.desc()).limit(60)).all()
     # Hero: the freshest posts that carry the poster's own words, so the panel reads like the real post.
     hero = [j for j in recent if j.is_hidden and j.raw_text][:6] or recent[:6]
     # This week, by day (UTC dates), newest day first; at most 8 roles shown per day.
@@ -115,15 +143,38 @@ def home(request: Request, s: Session = Depends(get_db), user=Depends(current_us
 
 
 @router.get("/jobs")
-def jobs(request: Request, city: str = "", type: str = "", role: str = "", remote: bool = False,
+def jobs(request: Request, market: str = "", city: str = "", type: str = "", role: str = "", remote: bool = False,
          s: Session = Depends(get_db), user=Depends(current_user)):
+    market = market if market in MARKETS else ""
     city = CITY_SLUGS.get(slugify(city), "") if city else ""
-    bits = [ROLE_LABELS.get(role, ""), "internships" if type == "internship" else "jobs", f"in {city}" if city else ""]
+    where = f"in {city}" if city else (f"in {MARKET_LABELS[market]}" if market and market != "global" else ("(Remote)" if market == "global" else ""))
+    bits = [ROLE_LABELS.get(role, ""), "internships" if type == "internship" else "jobs", where]
     h1 = " ".join(b for b in bits if b).strip().capitalize() or "All jobs"
     return _list(request, s, user, h1=h1, title=f"{h1} posted this month",
-                 description="Fresh hiring posts from LinkedIn, X and Hacker News, minutes after they go up.",
-                 canonical="/jobs", city=city, job_type=type if type in ("internship", "full_time") else "",
+                 description="Fresh hiring posts from LinkedIn, X, Hacker News and company career pages across India, US, Europe and Remote.",
+                 canonical="/jobs", market=market, city=city, job_type=type if type in ("internship", "full_time") else "",
                  role=role if role in ROLE_LABELS else "", remote=remote)
+
+
+@router.get("/us-jobs")
+def us_jobs(request: Request, s: Session = Depends(get_db), user=Depends(current_user)):
+    return _list(request, s, user, h1="Jobs in the United States", title="US startup & tech jobs, posted today",
+                 description="Fresh hiring posts and career-page openings across San Francisco, New York, Seattle, Austin and US remote.",
+                 canonical="/us-jobs", market="us")
+
+
+@router.get("/europe-jobs")
+def europe_jobs(request: Request, s: Session = Depends(get_db), user=Depends(current_user)):
+    return _list(request, s, user, h1="Jobs in the UK & Europe", title="UK & Europe tech and startup jobs, posted today",
+                 description="Fresh hiring posts and career-page openings across London, Berlin, Amsterdam, Dublin, Paris and Europe remote.",
+                 canonical="/europe-jobs", market="europe")
+
+
+@router.get("/remote-jobs")
+def remote_jobs(request: Request, s: Session = Depends(get_db), user=Depends(current_user)):
+    return _list(request, s, user, h1="Remote jobs worldwide", title="Global remote jobs, minutes after posting",
+                 description="Remote openings from founder posts, Hacker News and top tech career pages.",
+                 canonical="/remote-jobs", remote=True)
 
 
 @router.get("/internships/{city_slug}")
@@ -136,7 +187,7 @@ def internships_city(request: Request, city_slug: str, s: Session = Depends(get_
 
 @router.get("/remote-internships")
 def remote_internships(request: Request, s: Session = Depends(get_db), user=Depends(current_user)):
-    return _list(request, s, user, h1="Remote internships", title="Remote internships for Indian students",
+    return _list(request, s, user, h1="Remote internships", title="Remote internships from hiring posts",
                  description="Work-from-home internships from founder and team hiring posts.",
                  canonical="/remote-internships", job_type="internship", remote=True)
 
@@ -149,12 +200,13 @@ def fresher_jobs(request: Request, city_slug: Optional[str] = None, s: Session =
     return _list(request, s, user, h1=f"Fresher jobs{where}", title=f"Fresher jobs{where}: 0-1 years",
                  description=f"Entry-level and 2025/2026 batch openings{where}, straight from hiring posts.",
                  canonical=f"/fresher-jobs/{city_slug}" if city_slug else "/fresher-jobs",
+                 market="india" if (not city or city in INDIAN_CITIES) else "",
                  city=city, job_type="full_time", level="fresher,intern,")
 
 
 @router.get("/hidden-jobs")
 def hidden_jobs(request: Request, s: Session = Depends(get_db), user=Depends(current_user)):
-    return _list(request, s, user, h1="Hidden jobs in India", title="Hidden jobs: roles never posted on job portals",
+    return _list(request, s, user, h1="Hidden jobs", title="Hidden jobs: roles never posted on job portals",
                  description="Openings shared only as LinkedIn or X posts by founders and hiring managers.",
                  canonical="/hidden-jobs",
                  intro="Most good roles are announced as a post by someone on the team, never listed on a job portal. "
@@ -166,7 +218,8 @@ def hidden_jobs(request: Request, s: Session = Depends(get_db), user=Depends(cur
 @router.get("/jobs/{job_id}")
 def job_page(request: Request, job_id: str, slug: str = "", s: Session = Depends(get_db), user=Depends(current_user)):
     job = s.get(Job, job_id) or _404()
-    job.views_count += 1
+    if _is_human_get(request):
+        job.views_count += 1
     ld = {
         "@context": "https://schema.org", "@type": "JobPosting",
         "title": job.title, "description": job.summary or job.raw_text[:500],
@@ -178,11 +231,14 @@ def job_page(request: Request, job_id: str, slug: str = "", s: Session = Depends
     }
     if job.cities:
         ld["jobLocation"] = [{"@type": "Place", "address": {"@type": "PostalAddress", "addressLocality": c,
-                                                             "addressCountry": "IN" if c in INDIAN_CITIES else ""}}
+                                                             "addressCountry": "IN" if c in INDIAN_CITIES else ("US" if c in US_CITIES else "")}}
                              for c in job.cities]
     if job.remote:
         ld["jobLocationType"] = "TELECOMMUTE"
-        ld["applicantLocationRequirements"] = {"@type": "Country", "name": "India"}
+        if job.market == "india":
+            ld["applicantLocationRequirements"] = {"@type": "Country", "name": "India"}
+        elif job.market == "us":
+            ld["applicantLocationRequirements"] = {"@type": "Country", "name": "United States"}
     if job.stipend_min:
         ld["baseSalary"] = {"@type": "MonetaryAmount", "currency": "INR", "value": {
             "@type": "QuantitativeValue", "minValue": job.stipend_min, "maxValue": job.stipend_max or job.stipend_min,
@@ -302,7 +358,7 @@ def for_companies(request: Request, s: Session = Depends(get_db), user=Depends(c
     return render(request, "for_companies.html", {"user": user, "net": net})
 
 
-@router.post("/for-companies/talk")
+@router.post("/for-companies/talk", dependencies=[Depends(public_form_limit)])
 def for_companies_talk(request: Request, name: str = Form(...), email: str = Form(...), company: str = Form(""),
                        hires: str = Form(""), need: str = Form(""), message: str = Form(""),
                        s: Session = Depends(get_db)):
@@ -368,7 +424,8 @@ def robots():
 @router.get("/sitemap.xml")
 def sitemap(s: Session = Depends(get_db)):
     base = get_settings().base_url
-    urls = ["/", "/jobs", "/hidden-jobs", "/fresher-jobs", "/remote-internships", "/off-campus-drives",
+    urls = ["/", "/jobs", "/us-jobs", "/europe-jobs", "/remote-jobs", "/hidden-jobs", "/fresher-jobs",
+            "/remote-internships", "/off-campus-drives",
             "/tools/stipend-calculator", "/reports/fresher-hiring", "/for-companies", "/browse", "/blog",
             "/cold-emails", "/about", "/help", "/pricing", "/contact", "/privacy", "/terms", "/docs"]
     from sonar import content
@@ -441,11 +498,12 @@ def api_jobs(q: str = "", market: str = "", city: str = "", remote: str = "0", t
 
 
 @router.get("/api/jobs/{job_id}")
-def api_job(job_id: str, s: Session = Depends(get_db)):
+def api_job(request: Request, job_id: str, s: Session = Depends(get_db)):
     job = s.get(Job, job_id)
     if not job:
         return JSONResponse({"error": "Job not found"}, status_code=404)
-    job.views_count += 1
+    if _is_human_get(request):
+        job.views_count += 1
     return {"job": _v1(job)}
 
 
@@ -458,7 +516,7 @@ def api_stats(s: Session = Depends(get_db)):
             "total_views": s.scalar(select(func.coalesce(func.sum(Job.views_count), 0)))}
 
 
-@router.post("/api/alerts/subscribe")
+@router.post("/api/alerts/subscribe", dependencies=[Depends(api_write_limit)])
 async def api_subscribe(request: Request, s: Session = Depends(get_db)):
     data = await request.json()
     email = (data.get("email") or "").strip().lower()
@@ -471,7 +529,7 @@ async def api_subscribe(request: Request, s: Session = Depends(get_db)):
     return JSONResponse({"success": True, "message": "Alert subscription saved!"}, status_code=201)
 
 
-@router.post("/api/featured/submit")
+@router.post("/api/featured/submit", dependencies=[Depends(api_write_limit)])
 async def api_featured(request: Request, s: Session = Depends(get_db)):
     data = await request.json()
     for f in ("company", "title", "apply_url", "contact_email", "description"):

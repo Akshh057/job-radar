@@ -14,7 +14,7 @@ from sonar import tracks as kinds
 from sonar.ai import ROLE_CATEGORIES
 from sonar.channels.bot import connect_code
 from sonar.db import get_db
-from sonar.ingest import INDIAN_CITIES
+from sonar.markets import ALL_CITIES, CITIES_BY_MARKET, MARKET_LABELS, MARKETS, effective_markets
 from sonar.models import (
     Application, ChannelLink, InterviewInvite, Job, Match, Profile, ReferralRequest, SavedJob, Screening, Task, User,
 )
@@ -48,7 +48,8 @@ def _ctx(s: Session, user: User, **kw) -> dict:
 
 
 @router.get("")
-def matches(request: Request, show: str = "open", n: int = 50, user: User = Depends(require_user), s: Session = Depends(get_db)):
+def matches(request: Request, show: str = "open", sort: str = "newest", email_only: bool = False, n: int = 50,
+            user: User = Depends(require_user), s: Session = Depends(get_db)):
     if user.role == "company":
         return RedirectResponse("/company", 303)
     p = _profile(s, user)
@@ -56,17 +57,22 @@ def matches(request: Request, show: str = "open", n: int = 50, user: User = Depe
         return RedirectResponse("/app/onboarding", 303)
     saved_ids = set(s.scalars(select(SavedJob.job_id).where(SavedJob.user_id == user.id)))
     limit = max(25, min(n, 1000))  # "Show more" adds 50 at a time
+    sort = sort if sort in ("newest", "fit") else "newest"
     if show == "saved":
-        rows = s.execute(
-            select(Match, Job).join(SavedJob, SavedJob.job_id == Job.id)
-            .outerjoin(Match, (Match.job_id == Job.id) & (Match.user_id == user.id))
-            .where(SavedJob.user_id == user.id).order_by(SavedJob.created_at.desc()).limit(limit)
-        ).all()
+        q = (select(Match, Job).join(SavedJob, SavedJob.job_id == Job.id)
+             .outerjoin(Match, (Match.job_id == Job.id) & (Match.user_id == user.id))
+             .where(SavedJob.user_id == user.id))
+        if email_only:
+            q = q.where(Job.direct_email != "")
+        rows = s.execute(q.order_by(SavedJob.created_at.desc()).limit(limit)).all()
     else:
         statuses = {"open": ["new", "notified"], "applied": ["applied", "referral"], "skipped": ["skipped"]}.get(show, ["new", "notified"])
+        order = (Match.score.desc(), Job.posted_at.desc()) if sort == "fit" else (Job.posted_at.desc(),)
         query = (select(Match, Job).join(Job, Job.id == Match.job_id)
-                 .where(Match.user_id == user.id, Match.status.in_(statuses))
-                 .order_by(Job.posted_at.desc()).limit(limit))
+                 .where(Match.user_id == user.id, Match.status.in_(statuses)))
+        if email_only:
+            query = query.where(Job.direct_email != "")
+        query = query.order_by(*order).limit(limit)
         rows = s.execute(query).all()
         # Re-match on the open list now and then (cheap, no model calls), so profiles saved before a
         # matching change, or jobs whose labels were corrected, show up without a profile save.
@@ -74,7 +80,7 @@ def matches(request: Request, show: str = "open", n: int = 50, user: User = Depe
         now = datetime.now(timezone.utc).timestamp()
         if show == "open" and now - last > 600:
             request.session["matched_at"] = now
-            if not rows and matching.match_user(s, user.id):  # first visit: worth the second it takes
+            if not rows and not email_only and matching.match_user(s, user.id):  # first visit: worth the second it takes
                 rows = s.execute(query).all()
             elif rows:  # otherwise refresh in the background instead of slowing this page
                 enqueue(s, "match_user", {"user_id": user.id}, dedupe_key=f"match_user:{user.id}")
@@ -83,12 +89,13 @@ def matches(request: Request, show: str = "open", n: int = 50, user: User = Depe
     screenings = s.scalars(select(Screening).where(Screening.user_id == user.id,
                                                    Screening.stage.in_(["invited", "interviewing", "task_sent"]))).all()
     has_chat = s.scalar(select(func.count()).select_from(ChannelLink).where(ChannelLink.user_id == user.id))
-    # Never a blank page: with no open matches, show the closest posts and what the filters removed.
     # Never a blank or near-blank page: with few open matches, show what the filters removed and the closest posts.
-    why = matching.explain(s, p, exclude={j.id for _, j in rows}) if show == "open" and len(rows) < 5 else None
+    why = matching.explain(s, p, exclude={j.id for _, j in rows}) if show == "open" and not email_only and len(rows) < 5 else None
     return render(request, "app_matches.html", _ctx(
-        s, user, rows=rows, show=show, limit=limit, invites=invites, screenings=screenings, has_chat=bool(has_chat), saved_ids=saved_ids,
-        gmail_ok=gmail.gmail_connected(s, user.id), why=why, p=p, backfill_days=matching.BACKFILL_DAYS))
+        s, user, rows=rows, show=show, sort=sort, email_only=email_only, limit=limit, invites=invites,
+        screenings=screenings, has_chat=bool(has_chat), saved_ids=saved_ids,
+        gmail_ok=gmail.gmail_connected(s, user.id), why=why, p=p, backfill_days=matching.BACKFILL_DAYS,
+        sent_today=actions.sent_today(s, user.id), daily_limit=plans.daily_limit(user), plan=plans.effective_plan(user)))
 
 
 @router.get("/onboarding")
@@ -96,8 +103,9 @@ def onboarding(request: Request, user: User = Depends(require_user), s: Session 
     p = _profile(s, user)
     matching.person_tracks(p)  # show what we read from the resume, ready to change
     return render(request, "onboarding.html", _ctx(
-        s, user, p=p, roles=ROLE_CATEGORIES, cities=sorted(INDIAN_CITIES), skill_choices=skill_list.choices(s),
-        track_labels=kinds.LABELS))
+        s, user, p=p, roles=ROLE_CATEGORIES, markets=MARKETS, market_labels=MARKET_LABELS,
+        picked_markets=effective_markets(p), cities_by_market=CITIES_BY_MARKET,
+        skill_choices=skill_list.choices(s), track_labels=kinds.LABELS))
 
 
 @router.post("/onboarding")
@@ -108,6 +116,7 @@ def onboarding_save(
     roles: list[str] = Form([]),
     tracks: list[str] = Form([]),
     hidden_words: str = Form(""),
+    markets: list[str] = Form([]),
     cities: list[str] = Form([]),
     job_types: list[str] = Form([]),
     remote_ok: bool = Form(False),
@@ -145,14 +154,15 @@ def onboarding_save(
     p.roles = [r for r in roles if r in ROLE_CATEGORIES]
     p.tracks = [t for t in tracks if t in kinds.TRACKS]  # empty: worked out from the resume again
     p.hidden_words = [w.strip().lower() for w in hidden_words.split(",") if w.strip()][:30]
-    p.cities = [c for c in cities if c in INDIAN_CITIES]
+    p.markets = [m for m in markets if m in MARKETS]
+    p.cities = [c for c in cities if c in ALL_CITIES]
     p.job_types = [j for j in job_types if j in ("internship", "full_time")] or ["internship", "full_time"]
     p.remote_ok = remote_ok
     if experience.isdigit():
         p.experience_years = min(int(experience), 40)
     # The box shows Indian grouping (1,00,000), so keep only the digits.
     p.min_stipend = min(int("".join(ch for ch in min_stipend if ch.isdigit())[:9] or 0), 10_000_000)
-    p.skills = [x.strip().lower() for x in skills.split(",") if x.strip()][:25] or p.skills
+    p.skills = [x.strip().lower() for x in skills.split(",") if x.strip()][:25]
     p.apply_mode = "auto" if apply_mode == "auto" else "ask"
     p.visible_to_companies = visible_to_companies
     # Match now, so the next page already has jobs (no model calls: a query plus arithmetic).
@@ -239,16 +249,29 @@ def tailor(request: Request, job_id: str, user: User = Depends(require_user), s:
 
 
 @router.get("/applications")
-def applications(request: Request, user: User = Depends(require_user), s: Session = Depends(get_db)):
-    apps = s.scalars(select(Application).where(Application.user_id == user.id)
-                     .order_by(Application.created_at.desc())).all()
+def applications(request: Request, show: str = "all", user: User = Depends(require_user), s: Session = Depends(get_db)):
+    all_apps = s.scalars(select(Application).where(Application.user_id == user.id)
+                         .order_by(Application.created_at.desc())).all()
     by_state: dict[str, list] = {}
-    for a in apps:
+    for a in all_apps:
         by_state.setdefault(a.status, []).append(a)
     sent = sum(len(by_state.get(k, [])) for k in ("sent", "replied", "interview", "offer", "rejected"))
     replied = sum(len(by_state.get(k, [])) for k in ("replied", "interview", "offer"))
+    due_count = sum(1 for a in all_apps if actions.followup_due(a))
+    show = show if show in ("all", "followup", "drafts", "applied", "interviews") else "all"
+    if show == "followup":
+        apps = [a for a in all_apps if actions.followup_due(a)]
+    elif show == "drafts":
+        apps = [a for a in all_apps if a.status in ("draft", "failed", "manual")]
+    elif show == "applied":
+        apps = [a for a in all_apps if a.status in ("queued", "sending", "sent", "replied")]
+    elif show == "interviews":
+        apps = [a for a in all_apps if a.status in ("interview", "offer")]
+    else:
+        apps = all_apps
     return render(request, "app_applications.html", _ctx(
-        s, user, apps=apps, by_state=by_state, states=TRACKER_STATES, sent=sent, replied=replied))
+        s, user, apps=apps, total_apps=len(all_apps), by_state=by_state, states=TRACKER_STATES,
+        sent=sent, replied=replied, due_count=due_count, show=show))
 
 
 @router.get("/applications/{app_id}")
@@ -258,6 +281,15 @@ def application_detail(request: Request, app_id: int, user: User = Depends(requi
         _404()
     return render(request, "app_application.html", _ctx(
         s, user, app=app, gmail_ok=gmail.gmail_connected(s, user.id), states=TRACKER_STATES))
+
+
+@router.get("/applications/{app_id}/status")
+def application_poll(app_id: int, user: User = Depends(require_user), s: Session = Depends(get_db)):
+    """Polled by the application detail page while an email is queued/sending."""
+    app = s.get(Application, app_id)
+    if not app or app.user_id != user.id:
+        _404()
+    return {"status": app.status}
 
 
 @router.post("/applications/{app_id}/edit")
@@ -270,9 +302,13 @@ def application_edit(request: Request, app_id: int, subject: str = Form(...), bo
         app.subject, app.body = subject[:300], body
         if app.status == "failed":
             app.status = "draft"
+            app.error = ""
         if action == "send":
-            actions.approve_application(s, app.id, user.id)
-            flash(request, f"Sending to {app.to_email}. You'll get a message when it's out.")
+            if not gmail.gmail_connected(s, user.id):
+                flash(request, "Draft saved. Connect Gmail first to send from your address.")
+            else:
+                actions.approve_application(s, app.id, user.id)
+                flash(request, f"Sending to {app.to_email} from your Gmail. This page updates when it's out.")
         else:
             flash(request, "Draft saved.")
     return RedirectResponse(f"/app/applications/{app_id}", 303)
@@ -288,6 +324,8 @@ def application_status(request: Request, app_id: int, status: str = Form(...), b
     allowed = {"sent", "replied", "interview", "offer", "rejected"} | ({"manual"} if not app.gmail_message_id else set())
     if status in allowed and app.status not in ("queued", "sending", "draft", "failed") and status != app.status:
         app.status = status
+        if status in ("sent", "replied", "interview", "offer") and app.sent_at is None:
+            app.sent_at = datetime.now(timezone.utc)
         if status != "sent":
             app.next_followup_at = None
         flash(request, f"Marked as {status_word(status).lower()}: {app.job.title}.")
@@ -335,7 +373,14 @@ def referrals_searching(user: User = Depends(require_user), s: Session = Depends
 
 
 @router.post("/referrals/{req_id}/send")
-def referral_send(request: Request, req_id: int, user: User = Depends(require_user), s: Session = Depends(get_db)):
+def referral_send(request: Request, req_id: int, subject: str = Form(""), message: str = Form(""),
+                  user: User = Depends(require_user), s: Session = Depends(get_db)):
+    req = s.get(ReferralRequest, req_id)
+    if req and req.user_id == user.id and req.status == "draft":
+        if subject.strip():
+            req.subject = subject.strip()[:300]
+        if message.strip():
+            req.message = message.strip()[:5000]
     flash(request, actions.approve_referral(s, req_id, user.id))
     return RedirectResponse("/app/referrals", 303)
 
@@ -369,9 +414,11 @@ def settings_page(request: Request, user: User = Depends(require_user), s: Sessi
     st = get_settings()
     chats = s.scalars(select(ChannelLink).where(ChannelLink.user_id == user.id)).all()
     tg_url = f"https://t.me/{st.telegram_bot_username}?start={connect_code(user.id)}" if st.telegram_bot_username else ""
+    p = _profile(s, user)
     return render(request, "app_settings.html", _ctx(
         s, user, chats=chats, tg_url=tg_url, gmail_ok=gmail.gmail_connected(s, user.id),
-        p=_profile(s, user), plan=plans.effective_plan(user), plan_text=plans.describe(user),
+        p=p, market_names=[MARKET_LABELS[m] for m in effective_markets(p)],
+        plan=plans.effective_plan(user), plan_text=plans.describe(user),
         sent_today=actions.sent_today(s, user.id), daily_limit=plans.daily_limit(user),
         invite_url=f"{st.base_url.rstrip('/')}/i/{invites.code_for(s, user)}", invite=invites.stats(s, user)))
 
@@ -420,7 +467,8 @@ def export_data(user: User = Depends(require_user), s: Session = Depends(get_db)
         "exported_at": iso(datetime.now(timezone.utc)),
         "account": {"name": user.name, "email": user.email, "plan": user.plan, "created_at": iso(user.created_at)},
         "profile": None if not p else {
-            "college": p.college, "degree": p.degree, "grad_year": p.grad_year, "roles": p.roles, "cities": p.cities,
+            "college": p.college, "degree": p.degree, "grad_year": p.grad_year, "roles": p.roles, "markets": p.markets,
+            "cities": p.cities,
             "job_types": p.job_types, "remote_ok": p.remote_ok, "min_stipend": p.min_stipend, "skills": p.skills,
             "apply_mode": p.apply_mode, "visible_to_companies": p.visible_to_companies,
             "resume_text": p.resume_text, "resume_summary": p.resume_summary, "resume_review": p.resume_review},

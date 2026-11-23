@@ -53,7 +53,7 @@
   </div>
   <div class="card">
     <h2>Profile</h2>
-    <p class="muted">{{ p.roles|join(', ') or 'Any role' }} · {% if p.experience_years is not none %}{{ 'new to work' if p.experience_years == 0 else p.experience_years ~ '+ years' }} · {% endif %}{{ p.cities|join(', ') or 'Any city' }}{% if p.remote_ok %} + remote{% endif %} · {{ 'auto-apply on' if p.apply_mode == 'auto' else 'you approve each send' }}</p>
+    <p class="muted">{{ p.roles|join(', ') or 'Any role' }} · {{ market_names|join(', ') }} · {% if p.experience_years is not none %}{{ 'new to work' if p.experience_years == 0 else p.experience_years ~ '+ years' }} · {% endif %}{{ p.cities|join(', ') or 'Any city' }}{% if p.remote_ok %} + remote{% endif %} · {{ 'auto-apply on' if p.apply_mode == 'auto' else 'you approve each send' }}</p>
     <div class="btn-row"><a class="btn" href="/app/onboarding">Edit profile and resume</a><a class="btn" href="/app/resume">See your resume score</a></div>
   </div>
   <div class="card">
@@ -63,6 +63,11 @@
       <a class="btn" href="/app/settings/export" download>Download my data</a>
       <form class="inline" method="post" action="/app/settings/clear-history" data-confirm="Remove your past applications from the tracker? This can't be undone."><button class="btn" type="submit">Clear application history</button></form>
     </div>
+  </div>
+  <div class="card">
+    <h2>Account</h2>
+    <p class="muted">Signed in as <strong>{{ user.email }}</strong>.</p>
+    <form method="post" action="/logout"><button class="btn" type="submit">Sign out</button></form>
   </div>
   <div class="card">
     <h2>Delete account</h2>

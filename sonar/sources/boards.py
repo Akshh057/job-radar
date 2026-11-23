@@ -23,6 +23,8 @@ from pathlib import Path
 
 import httpx
 
+from sonar.markets import INDIA_RE as INDIA, is_supported_location
+
 log = logging.getLogger("sonar.sources.boards")
 
 BOARDS_FILE = Path("data/boards.txt")
@@ -33,9 +35,6 @@ ENTRY_LEVEL = re.compile(
 TOO_SENIOR = re.compile(
     r"\b(senior|sr\.?|staff|principal|lead|head|director|manager|vp|vice president|architect|"
     r"[3-9]\+?\s*years|\d{2}\+?\s*years)\b", re.I)
-INDIA = re.compile(
-    r"\b(india|bengaluru|bangalore|mumbai|delhi|new delhi|gurugram|gurgaon|noida|hyderabad|pune|chennai|"
-    r"kolkata|ahmedabad|jaipur|chandigarh|kochi|indore|coimbatore)\b", re.I)
 
 
 def load_boards(path: Path = BOARDS_FILE) -> list[tuple[str, str]]:
@@ -59,8 +58,8 @@ def _text(raw_html: str) -> str:
 
 
 def is_candidate(title: str, location: str) -> bool:
-    """Any role in India, or remote with India in the location."""
-    return bool(title.strip()) and bool(INDIA.search(location))
+    """Any role in India, US, UK/Europe, or explicitly Remote."""
+    return bool(title.strip()) and is_supported_location(location)
 
 
 def is_entry(title: str) -> bool:
@@ -139,8 +138,8 @@ def ashby(name: str, client: httpx.Client) -> list[dict]:
     out = []
     for j in r.json().get("jobs", []):
         loc = j.get("location", "") or ""
-        if j.get("isRemote") and "india" not in loc.lower():
-            loc = f"{loc} (remote)".strip()
+        if j.get("isRemote") and "remote" not in loc.lower():
+            loc = f"{loc} (remote)".strip() if loc else "Remote"
         if is_candidate(j.get("title", ""), loc):
             out.append(_raw("ashby", name.title(), j["title"], loc, j["jobUrl"],
                             j.get("descriptionHtml", ""), j.get("publishedAt")))

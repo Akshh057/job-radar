@@ -55,3 +55,6 @@ def limit(name: str, per_ip: int, window_seconds: int):
 # one college Wi-Fi shares an address, so this allows ~30 students per 10 minutes per network
 # while still stopping a script hammering the callback.
 signin_limit = limit("signin", per_ip=120, window_seconds=600)
+# Public write forms (company contact, cold-email wall, featured job, alerts).
+public_form_limit = limit("public_form", per_ip=15, window_seconds=600)
+api_write_limit = limit("api_write", per_ip=30, window_seconds=600)

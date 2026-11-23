@@ -164,3 +164,16 @@ label.file-pick { display: flex; align-items: center; gap: .75rem; flex-wrap: wr
 @media (max-width: 700px) {
   .table td a { display: inline-block; padding: .5rem 0; min-height: 2.25rem; }
 }
+
+/* Matches header, allowance pill, and quick sort/filter chips */
+.matches-head { display: flex; justify-content: space-between; align-items: flex-end; gap: .75rem 1.5rem; flex-wrap: wrap; margin-bottom: 1.25rem; }
+.allowance-pill { margin: 0; font-variant-numeric: tabular-nums; }
+.matches-bar { display: flex; justify-content: space-between; align-items: center; gap: .75rem 1rem; flex-wrap: wrap; margin-bottom: 1rem; }
+.matches-bar .tabs { margin: 0; }
+.matches-controls { display: flex; gap: .5rem; flex-wrap: wrap; }
+.chip { display: inline-flex; align-items: center; padding: .4rem .8rem; border-radius: var(--r-pill); border: 1px solid var(--line-2);
+  background: #fff; color: var(--ink-soft); text-decoration: none; font-weight: 600; transition: border-color .15s var(--ease), color .15s var(--ease); }
+.chip:hover { border-color: var(--ink); color: var(--ink); }
+.chip.on { background: var(--ink); border-color: var(--ink); color: #fff; }
+.market-tabs { margin: 1.25rem 0 0; }
+.city-group[hidden] { display: none; }

@@ -5,11 +5,20 @@
   <h1>Applications</h1>
   <p class="lede">Everything you've applied to, from your Gmail or on the company's site. If nobody replies in {{ settings().followup_after_days }} days, we offer to send a short follow-up, at most twice. Mark replies here so we stop asking.</p>
   <div class="stats">
-    <div class="stat"><b>{{ apps|length }}</b><span>tracked</span></div>
+    <div class="stat"><b>{{ total_apps }}</b><span>tracked</span></div>
     <div class="stat"><b>{{ sent }}</b><span>sent</span></div>
     <div class="stat"><b>{{ replied }}</b><span>got a reply</span></div>
     <div class="stat"><b>{{ by_state.get('interview', [])|length }}</b><span>interviews</span></div>
   </div>
+  {% if total_apps %}
+  <nav class="tabs" aria-label="Filter applications">
+    <a href="/app/applications?show=all" {% if show=='all' %}aria-current="page"{% endif %}>All</a>
+    <a href="/app/applications?show=followup" {% if show=='followup' %}aria-current="page"{% endif %}>Follow-up ready{% if due_count %} ({{ due_count }}){% endif %}</a>
+    <a href="/app/applications?show=drafts" {% if show=='drafts' %}aria-current="page"{% endif %}>To send</a>
+    <a href="/app/applications?show=applied" {% if show=='applied' %}aria-current="page"{% endif %}>Applied</a>
+    <a href="/app/applications?show=interviews" {% if show=='interviews' %}aria-current="page"{% endif %}>Interviews</a>
+  </nav>
+  {% endif %}
   {% if apps %}
   <ul class="app-list">
     {% for a in apps %}

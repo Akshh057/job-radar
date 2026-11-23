@@ -54,7 +54,16 @@
     </div>
     {% if sc.stage == 'shortlisted' and sc.user_id %}
     <div class="card"><h2>Final round</h2>
-      {% if invite %}<p><span class="status {{ invite.status }}">{{ invite.status }}</span></p>
+      {% if invite %}
+        <p><span class="status {{ invite.status }}">{{ invite.status }}</span>{% if invite.outcome %} · <span class="status {{ invite.outcome }}">{{ invite.outcome|replace('_', ' ') }}</span>{% endif %}</p>
+        {% if invite.status == 'booked' and not invite.outcome %}
+        <form method="post" action="/company/invites/{{ invite.id }}/outcome" style="margin-top:10px">
+          <input type="hidden" name="back" value="/company/screenings/{{ sc.id }}">
+          <div class="field"><label for="inv-outcome">After the interview</label><select id="inv-outcome" name="outcome"><option value="selected">Selected</option><option value="not_selected">Not selected</option></select></div>
+          <div class="field"><label for="inv-fb">Feedback (required if not selected)</label><textarea id="inv-fb" name="feedback" rows="3" placeholder="A sentence or two the student will see."></textarea></div>
+          <button class="btn btn-primary" type="submit">Save outcome</button>
+        </form>
+        {% elif invite.feedback %}<p class="small muted">Feedback sent: {{ invite.feedback }}</p>{% endif %}
       {% else %}
       <form method="post" action="/company/openings/{{ o.id }}/invite">
         <input type="hidden" name="student_id" value="{{ sc.user_id }}">

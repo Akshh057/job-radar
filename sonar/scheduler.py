@@ -24,6 +24,7 @@ def schedule() -> list[tuple[str, int, bool]]:
         ("scrape_linkedin", 300, True),
         ("scrape_x", 600, bool(s.x_bearer_token)),
         ("scrape_hn", 3600, True),
+        ("scrape_feeds", 2 * 3600, True),   # Y Combinator, Remotive, RemoteOK, Himalayas, Arbeitnow, Jobicy, WWR
         ("scrape_boards", 3 * 3600, True),  # company career pages change slowly
         ("reextract", 1800, s.ai_enabled),  # posts saved while Gemini was down get read again
         ("followups_scan", 1800, True),

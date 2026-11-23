@@ -23,8 +23,13 @@
 {% endmacro %}
 {% block main %}
 <div class="wrap">
-  <h1>Your matches</h1>
-  <p class="lede">Hiring posts that fit your profile, newest first.</p>
+  <div class="matches-head">
+    <div>
+      <h1>Your matches</h1>
+      <p class="lede" style="margin-bottom:0">Hiring posts that fit your profile, {{ 'best fit first' if sort == 'fit' else 'newest first' }}.</p>
+    </div>
+    <p class="small muted allowance-pill"><a href="/app/settings">{{ sent_today }}/{{ daily_limit }} Gmail applies today</a>{% if plan == 'free' and not user.trial_used %} · <a href="/app/settings">Try unlimited</a>{% endif %}</p>
+  </div>
   {% for inv in invites %}
     <div class="notice"><span><strong>{{ inv.opening.company.name }}</strong> picked you for an interview: {{ inv.opening.title }}. You never applied.</span><a class="btn btn-primary" href="/app/interviews/{{ inv.id }}">Pick a slot</a></div>
   {% endfor %}
@@ -37,21 +42,31 @@
   {% elif not gmail_ok %}<div class="notice"><span>Connect Gmail so Apply for me can send from your own address.</span><a class="btn" href="/auth/gmail">Connect Gmail</a></div>
   {% elif not has_chat and (settings().telegram_bot_username or settings().whatsapp_phone_number_id) %}<div class="notice"><span>Get matches on your phone the minute they're posted.</span><a class="btn" href="/app/settings">Connect WhatsApp or Telegram</a></div>
   {% endif %}
-  <nav class="tabs" aria-label="Filter matches">
-    <a href="/app?show=open" {% if show=='open' %}aria-current="page"{% endif %}>Open</a>
-    <a href="/app?show=applied" {% if show=='applied' %}aria-current="page"{% endif %}>Acted on</a>
-    <a href="/app?show=saved" {% if show=='saved' %}aria-current="page"{% endif %}>Saved</a>
-    <a href="/app?show=skipped" {% if show=='skipped' %}aria-current="page"{% endif %}>Skipped</a>
-  </nav>
+  {% set q_extra = ('&sort=' ~ sort if sort != 'newest' else '') ~ ('&email_only=true' if email_only else '') %}
+  <div class="matches-bar">
+    <nav class="tabs" aria-label="Filter matches">
+      <a href="/app?show=open{{ q_extra }}" {% if show=='open' %}aria-current="page"{% endif %}>Open</a>
+      <a href="/app?show=applied{{ q_extra }}" {% if show=='applied' %}aria-current="page"{% endif %}>Acted on</a>
+      <a href="/app?show=saved{{ q_extra }}" {% if show=='saved' %}aria-current="page"{% endif %}>Saved</a>
+      <a href="/app?show=skipped{{ q_extra }}" {% if show=='skipped' %}aria-current="page"{% endif %}>Skipped</a>
+    </nav>
+    <div class="matches-controls small">
+      {% if show != 'saved' %}
+      <a class="chip{% if sort == 'fit' %} on{% endif %}" href="/app?show={{ show }}&sort={{ 'newest' if sort == 'fit' else 'fit' }}{% if email_only %}&email_only=true{% endif %}">Best fit</a>
+      {% endif %}
+      <a class="chip{% if email_only %} on{% endif %}" href="/app?show={{ show }}{% if sort != 'newest' %}&sort={{ sort }}{% endif %}{% if not email_only %}&email_only=true{% endif %}">Direct Gmail only</a>
+    </div>
+  </div>
   {% if rows %}
   <ul class="feed">
     {% for m, j in rows %}
-      {% call job_row(j, m.reasons if m else [], m.score if m else None) %}
+      {% set tags = (m.reasons if m else []) + (['direct Gmail'] if j.direct_email else []) %}
+      {% call job_row(j, tags, m.score if m else None) %}
       {{ row_actions(j, show) }}
       {% endcall %}
     {% endfor %}
   </ul>
-  {% if rows|length >= limit %}<p class="more-row"><a class="btn" href="/app?show={{ show }}&n={{ limit + 50 }}#job-{{ rows[-1][1].id }}">Show more</a></p>{% endif %}
+  {% if rows|length >= limit %}<p class="more-row"><a class="btn" href="/app?show={{ show }}{{ q_extra }}&n={{ limit + 50 }}#job-{{ rows[-1][1].id }}">Show more</a></p>{% endif %}
   {% endif %}
   {% if why %}
   <div class="card empty-why">
@@ -61,6 +76,7 @@
     <ul class="why-list">
       {% for key, n in why.blocked.items() %}
       <li>{% if key == 'stipend' %}<b>{{ n }}</b> state pay under your {{ p.min_stipend|inr }} minimum
+        {% elif key == 'markets' %}<b>{{ n }}</b> are in other markets than you picked
         {% elif key == 'cities' %}<b>{{ n }}</b> are in cities you didn't pick
         {% elif key == 'roles' %}<b>{{ n }}</b> are other roles than {{ p.roles|join(', ') }}
         {% elif key == 'job_type' %}<b>{{ n }}</b> are {{ 'full-time jobs' if p.job_types == ['internship'] else 'internships' }}, which you unchecked

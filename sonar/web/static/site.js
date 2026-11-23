@@ -126,6 +126,26 @@ document.addEventListener("submit", (e) => {
   setTimeout(tick, 8000);
 })();
 
+/* Application detail page: while queued/sending, poll every 3 s and reload once it settles (stop after 2 min). */
+(() => {
+  const el = document.querySelector("[data-app-poll]");
+  if (!el) return;
+  const url = el.getAttribute("data-app-poll");
+  let tries = 0;
+  const tick = async () => {
+    if (++tries > 40) return;
+    try {
+      const r = await fetch(url, { headers: { Accept: "application/json" } });
+      if (r.ok) {
+        const st = (await r.json()).status;
+        if (st && st !== "queued" && st !== "sending") { location.reload(); return; }
+      }
+    } catch {}
+    setTimeout(tick, 3000);
+  };
+  setTimeout(tick, 3000);
+})();
+
 /* Phone app menu scrolls sideways: show the current page's tab, and drop the edge fade at the end. */
 (() => {
   const nav = document.querySelector(".h-nav.is-app");

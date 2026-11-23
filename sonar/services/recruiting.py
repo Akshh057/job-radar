@@ -47,12 +47,12 @@ def link(sc: Screening) -> str:
 # ---------------------------------------------------------------- brief -> profile
 
 def apply_profile(o: Opening, prof: ai.RoleProfile) -> None:
-    from sonar.ingest import INDIAN_CITIES, canonical_city
+    from sonar.markets import ALL_CITIES, canonical_city
 
     o.title = prof.title[:300] or o.title
     o.role_category = prof.role_category
     o.job_type = prof.job_type
-    o.cities = [c for c in (canonical_city(x) for x in prof.cities) if c in INDIAN_CITIES][:6]
+    o.cities = [c for c in (canonical_city(x) for x in prof.cities) if c in ALL_CITIES][:6]
     o.remote = prof.remote
     o.skills = [x.lower() for x in prof.skills][:15]
     o.profile = {
@@ -70,10 +70,10 @@ def opening_from_brief(s, company: Company, brief: str) -> Opening:
         log.warning("role profile failed, using template: %s", e)
         prof = ai._template_profile(o.brief)
     if not prof.cities:  # the no-AI template doesn't read cities; pick up any named in the brief
-        from sonar.ingest import CITY_ALIASES, INDIAN_CITIES
+        from sonar.markets import ALL_CITIES, CITY_ALIASES
 
         low = o.brief.lower()
-        names = set(INDIAN_CITIES) | set(CITY_ALIASES)
+        names = set(ALL_CITIES) | set(CITY_ALIASES)
         prof.cities = [c for c in names if re.search(rf"\b{re.escape(c.lower())}\b", low)]
     apply_profile(o, prof)
     s.add(o)
