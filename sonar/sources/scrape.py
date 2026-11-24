@@ -5,6 +5,8 @@
 from __future__ import annotations
 
 import logging
+import re
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
@@ -97,15 +99,66 @@ def x_posts(max_results: int = 50) -> list[dict]:
     return out
 
 
-def referrer_posts(company: str) -> list[dict]:
-    """LinkedIn posts where someone at `company` offers referrals."""
-    from scrapers.linkedin_scraper import discover_new_posts
+_REF_SPAM = re.compile(
+    r"\b(?:podcast|bni|open\s*to\s*work|newsletter|referral\s+strategy|beyond\s+referrals|"
+    r"referral\s+program|affiliate|cannot\s+refer|can['’]?t\s+refer|looking\s+for\s+(?:a\s+)?referral)\b",
+    re.I,
+)
+_REF_HINT = re.compile(r"\b(?:refer|referral|referring|hiring|resume|cv|dm\s+me)\b", re.I)
+
+
+def referrer_posts(company: str, max_seconds: float = 25.0) -> list[dict]:
+    """Fast, pre-filtered LinkedIn search for employees at `company` offering referrals."""
+    from scrapers.linkedin_scraper import (
+        fetch_linkedin_post_details, fetch_rss_feed_items, get_linkedin_post_age_days, resolve_linkedin_url,
+    )
+    from sonar.ai import normalise_company
     from sonar.sources.queries import referrer_queries
 
-    return discover_new_posts(
-        queries=referrer_queries(company),
-        is_job_seen_fn=lambda _u: False,
-        max_per_query=15,
-        polite_delay=0.8,
-        max_age_days=45,
-    )
+    deadline = time.monotonic() + max_seconds
+    co_key = normalise_company(company)
+    co_low = (company or "").strip().lower()
+
+    candidates: list[tuple[int, dict]] = []
+    seen_rss: set[str] = set()
+    for q in referrer_queries(company):
+        if time.monotonic() >= deadline:
+            break
+        for item in fetch_rss_feed_items(q, max_items=18):
+            link = item.get("rss_link", "")
+            title = item.get("title", "")
+            if not link or link in seen_rss or _REF_SPAM.search(title):
+                continue
+            seen_rss.add(link)
+            t_low = title.lower()
+            score = (2 if (co_low and co_low in t_low) or (co_key and co_key in re.sub(r"[^a-z0-9]+", "", t_low)) else 0)
+            score += (1 if _REF_HINT.search(title) else 0)
+            candidates.append((score, item))
+
+    candidates.sort(key=lambda pair: -pair[0])
+    # Only resolve the most relevant items so searches finish in ~10-20s instead of minutes.
+    top = [item for _, item in candidates[:12]]
+    if not top:
+        return []
+
+    def _resolve(item: dict) -> dict | None:
+        if time.monotonic() >= deadline:
+            return None
+        url = resolve_linkedin_url(item["rss_link"])
+        if not url:
+            return None
+        age = get_linkedin_post_age_days(url)
+        if age is not None and age > 90:
+            return None
+        if time.monotonic() >= deadline:
+            return None
+        return fetch_linkedin_post_details(url)
+
+    out: list[dict] = []
+    seen_urls: set[str] = set()
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        for post in ex.map(_resolve, top):
+            if post and post.get("post_url") not in seen_urls:
+                seen_urls.add(post["post_url"])
+                out.append(post)
+    return out

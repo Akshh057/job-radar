@@ -5,15 +5,59 @@
   <h1>Referrals</h1>
   <p class="lede">People at the company who posted that they'll refer. We write the ask; nothing goes out until you send it.</p>
   {% for x in searches %}
-  <div class="card ref-search"{% if x.state == 'searching' %} data-ref-poll{% endif %}>
+  <div class="card ref-search{% if x.state == 'searching' %} sonar-scan{% endif %}"{% if x.state == 'searching' %} data-ref-poll data-started="{{ x.started_at }}"{% endif %}>
     {% if x.state == 'searching' %}
-    <p style="margin:0"><span class="status plain queued">Searching</span> Looking for people at <strong>{{ x.job.company }}</strong> who offer referrals, for <a href="/jobs/{{ x.job.id }}">{{ x.job.title }}</a>.</p>
-    <p class="small muted" style="margin:.5rem 0 0">Usually about two minutes. This page updates by itself.</p>
+    <div class="sonar-wrap">
+      <div class="sonar-dial" aria-hidden="true">
+        <span class="sonar-ring r1"></span>
+        <span class="sonar-ring r2"></span>
+        <span class="sonar-ring r3"></span>
+        <span class="sonar-pulse p1"></span>
+        <span class="sonar-pulse p2"></span>
+        <span class="sonar-sweep"></span>
+        <span class="sonar-blip b1"></span>
+        <span class="sonar-blip b2"></span>
+        <span class="sonar-blip b3"></span>
+        <span class="sonar-core"></span>
+      </div>
+      <div class="sonar-body">
+        <div class="sonar-top">
+          <span class="sonar-pill"><span class="sonar-dot" aria-hidden="true"></span>Searching</span>
+          <span class="small muted sonar-elapsed" data-sonar-timer>0:00</span>
+        </div>
+        <p class="sonar-title">Looking for people at <strong>{{ x.job.company }}</strong> who offer referrals, for <a href="/jobs/{{ x.job.id }}">{{ x.job.title }}</a>.</p>
+        <ol class="sonar-steps" data-sonar-steps>
+          <li class="is-active">Checking HiringSonar posts for {{ x.job.company }}</li>
+          <li>Scanning recent LinkedIn posts for referral offers</li>
+          <li>Verifying employee profiles &amp; drafting your ask</li>
+        </ol>
+        <div class="sonar-bar" aria-hidden="true"><span></span></div>
+        <p class="small muted" style="margin:.5rem 0 0">Usually under 30 seconds. This page updates by itself.</p>
+      </div>
+    </div>
     {% elif x.state == 'none' %}
-    <p style="margin:0"><span class="status plain">Nobody found</span> No one at <strong>{{ x.job.company }}</strong> has posted that they'll refer. Applying directly is your best move for <a href="/jobs/{{ x.job.id }}">{{ x.job.title }}</a>.</p>
-    <form class="inline" method="post" action="/app/jobs/{{ x.job.id }}/apply" style="margin-top:.75rem"><button class="btn btn-primary" type="submit">Apply now</button></form>
+    {% set ext_url = x.job.apply_contact if x.job.apply_contact and x.job.apply_contact.startswith(('http://', 'https://')) else x.job.post_url %}
+    <p style="margin:0"><span class="status plain">No public post found</span> Nobody at <strong>{{ x.job.company }}</strong> has posted an open referral offer recently for <a href="/jobs/{{ x.job.id }}">{{ x.job.title }}</a> — so we prepared a direct outreach kit for you.</p>
+    <div class="btn-row" style="margin-top:.85rem">
+      {% if x.kit %}<a class="btn btn-primary" href="{{ x.kit.linkedin_url }}" target="_blank" rel="noopener">Find {{ x.job.company }} employees on LinkedIn</a>{% endif %}
+      {% if x.job.direct_email %}
+      <form class="inline" method="post" action="/app/jobs/{{ x.job.id }}/apply"><button class="btn" type="submit">Apply now</button></form>
+      {% else %}
+      <form class="inline" method="post" action="/app/jobs/{{ x.job.id }}/apply" data-open-apply="{{ ext_url }}"><button class="btn" type="submit">Apply &amp; track</button></form>
+      {% endif %}
+    </div>
+    {% if x.kit %}
+    <details open style="margin-top:.85rem"><summary>Ready-to-send LinkedIn DM</summary>
+      <div class="post-text" id="cold-ref-{{ x.job.id }}" style="margin-top:8px">{{ x.kit.message }}</div>
+      <button class="btn" type="button" data-copy="#cold-ref-{{ x.job.id }}" style="margin-top:.75rem">Copy message</button>
+    </details>
+    {% endif %}
     {% else %}
-    <p style="margin:0"><span class="status plain failed">Couldn't search</span> The search for <strong>{{ x.job.company }}</strong> failed. Try Get a referral again later.</p>
+    <p style="margin:0"><span class="status plain failed">Couldn't search</span> The search for <strong>{{ x.job.company }}</strong> hit a snag. You can still reach out directly on LinkedIn or try again.</p>
+    <div class="btn-row" style="margin-top:.75rem">
+      {% if x.kit %}<a class="btn btn-primary" href="{{ x.kit.linkedin_url }}" target="_blank" rel="noopener">Find {{ x.job.company }} employees on LinkedIn</a>{% endif %}
+      <form class="inline" method="post" action="/app/jobs/{{ x.job.id }}/referral"><button class="btn" type="submit">Try searching again</button></form>
+    </div>
     {% endif %}
   </div>
   {% endfor %}

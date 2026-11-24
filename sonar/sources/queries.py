@@ -58,10 +58,11 @@ def linkedin_queries(window: str = "1d") -> list[str]:
     return qs
 
 
-def referrer_queries(company: str, window: str = "30d") -> list[str]:
-    c = company.replace('"', "")
+def referrer_queries(company: str, window: str = "90d") -> list[str]:
+    c = company.replace('"', "").strip()
     return [
-        f"site:linkedin.com/posts \"{c}\" (\"happy to refer\" OR \"can refer\" OR \"referrals\" OR \"drop your resume\") when:{window}",
+        f'site:linkedin.com/posts "{c}" ("happy to refer" OR "can refer" OR "willing to refer" OR "glad to refer" OR "DM for referral") when:{window}',
+        f'site:linkedin.com/posts "{c}" hiring ("refer" OR "referral") ("resume" OR "CV" OR "DM") when:{window}',
     ]
 
 

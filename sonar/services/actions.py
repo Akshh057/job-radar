@@ -331,16 +331,19 @@ _SEEKS_REFERRAL = re.compile(
     r"\b(?:looking for|need|seeking|requesting|asking for)\s+(?:a\s+)?referrals?\b|\bcan\s+(?:any(?:one|body)|someone)\s+refer\b"
     r"|#?open\s?to\s?work\b|\bnot the recruiter\b", re.I)
 _OFFERS_REFERRAL = re.compile(
-    r"\b(?:happy|glad|can|could|will|willing|able)\s+to\s+refer\b|\bi\s+(?:can|will|['’]ll)\s+refer\b|\bi['’]ll\s+refer\b"
-    r"|\b(?:dm|message|ping)\s+(?:me\s+)?for\s+(?:a\s+)?referrals?\b|\breferrals?\s+(?:are\s+)?(?:open|available)\b"
-    r"|\b(?:drop|share|send)\s+(?:me\s+)?(?:your|ur)\s+(?:resume|cv)s?\b", re.I)
+    r"\b(?:happy|glad|can|could|will|willing|able|looking|open)\s+to\s+(?:give\s+|help\s+with\s+)?refer(?:rals?)?\b"
+    r"|\bi\s+(?:can|will|['’]ll)\s+refer\b|\bi['’]ll\s+refer\b|\breferring\s+for\b"
+    r"|\b(?:dm|message|ping|reach\s+out(?:\s+to\s+me)?)\s+(?:me\s+)?for\s+(?:a\s+)?referrals?\b"
+    r"|\breferrals?\s+(?:are\s+)?(?:open|available)\b|\bopen\s+for\s+referrals?\b"
+    r"|\b(?:drop|share|send|dm)\s+(?:me\s+)?(?:your|ur)\s+(?:resume|cv)s?\b", re.I)
 
 
 def _works_there(company: str, text: str) -> bool:
     c = re.escape(company.strip())
     return bool(re.search(
-        rf"\b(?:i\s+(?:work|am working)\s+(?:at|in|with)|we\s+at|my\s+team\s+at|join\s+(?:us|me|my team)\s+at)\s+{c}\b"
+        rf"\b(?:i\s+(?:work|am working)\s+(?:at|in|with)|i['’]?m\s+at|we\s+at|my\s+team\s+at|join\s+(?:us|me|my team)\s+at)\s+{c}\b"
         rf"|\b(?:my|our)\s+(?:team|company|org)\b.{{0,80}}\b{c}\b|\b{c}\b.{{0,80}}\b(?:my|our)\s+team\b"
+        rf"|\|\s*{c}\b|\bat\s+{c}\s*\|"
         r"|\bwe['’]?re\s+hiring\b|\bwe\s+are\s+hiring\b|\bmy\s+team\s+is\s+hiring\b", text, re.I | re.S))
 
 
@@ -383,8 +386,57 @@ def save_referrers_from_posts(s, company: str, posts: list[dict]) -> int:
     return n
 
 
+def harvest_referrers_from_jobs(s, company: str) -> int:
+    """Check our own recently scraped LinkedIn/X posts for employees at `company` offering referrals."""
+    key = ai.normalise_company(company)
+    if not key:
+        return 0
+    rows = s.scalars(
+        select(Job)
+        .where(Job.source.in_(("linkedin", "x")), Job.raw_text.ilike("%refer%"), Job.company.ilike(f"%{company.strip()}%"))
+        .order_by(Job.posted_at.desc())
+        .limit(15)
+    ).all()
+    if not rows:
+        return 0
+    posts = [
+        {"raw_text": j.raw_text, "poster_name": j.poster_name, "poster_headline": j.poster_title,
+         "poster_url": j.poster_url, "post_url": j.post_url}
+        for j in rows if ai.normalise_company(j.company) == key
+    ]
+    return save_referrers_from_posts(s, company, posts) if posts else 0
+
+
+def cold_referral_kit(student: dict, job: Job) -> dict:
+    """Fallback when no public 'happy to refer' post was found: a LinkedIn People Search link
+    targeting employees at the company + a crisp, personalized referral DM ready to copy."""
+    from urllib.parse import quote_plus
+
+    role_kw = {
+        "software": "Software Engineer", "data": "Data", "product": "Product Manager",
+        "design": "Designer", "marketing": "Marketing", "sales": "Sales",
+        "finance": "Finance", "hr": "Recruiter", "operations": "Operations",
+    }.get(job.role_category or "", "Hiring")
+    q = f"{job.company} {role_kw}".strip()
+    skills = [s for s in (student.get("skills") or []) if s][:3]
+    skill_line = f" with experience in {', '.join(skills)}" if skills else ""
+    me = (student.get("name") or "").split(" ")[0] or "Me"
+    dm = (
+        f"Hi,\n\n"
+        f"I saw {job.company} is hiring for {job.title} and noticed you're on the team. "
+        f"I'm interested in the role{skill_line} and would love to be considered.\n\n"
+        f"Would you be open to referring me or pointing me to the right person? "
+        f"Happy to share my resume and the job link ({job.post_url}).\n\n"
+        f"Thanks so much,\n{me}"
+    )
+    return {
+        "linkedin_url": f"https://www.linkedin.com/search/results/people/?keywords={quote_plus(q)}",
+        "message": dm,
+    }
+
+
 SEARCHING_MSG = ("Looking for people at {company} who've posted that they give referrals. "
-                 "This usually takes about two minutes.")
+                 "Usually under 30 seconds.")
 
 
 def request_referral(s, user_id: int, job_id: str) -> str:
@@ -397,6 +449,9 @@ def request_referral(s, user_id: int, job_id: str) -> str:
         return f"Referral ask for {job.company} is already {existing.status}."
     refs = s.scalars(select(Referrer).where(Referrer.company_key == ai.normalise_company(job.company))
                      .order_by((Referrer.email != "").desc(), Referrer.found_at.desc()).limit(3)).all()
+    if not refs and harvest_referrers_from_jobs(s, job.company):
+        refs = s.scalars(select(Referrer).where(Referrer.company_key == ai.normalise_company(job.company))
+                         .order_by((Referrer.email != "").desc(), Referrer.found_at.desc()).limit(3)).all()
     if not refs:
         enqueue(s, "find_referrers", {"company": job.company, "user_id": user_id, "job_id": job_id},
                 dedupe_key=f"find_referrers:{ai.normalise_company(job.company)}:{user_id}")

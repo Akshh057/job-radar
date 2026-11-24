@@ -322,3 +322,49 @@ def test_external_roles_show_apply_and_track_with_external_url(client):
     assert "Apply &amp; track" in detail_html and f'data-open-apply="{url}"' in detail_html
 
 
+def test_referrer_harvests_from_existing_jobs_and_renders_sonar_and_outreach_kit(client, monkeypatch):
+    from sonar.sources import scrape
+
+    uid = make_student(email="sonarref@example.com", skills=["python", "sql"])
+    # 1. Existing LinkedIn job post from an employee at Stripe offering referrals -> instant match!
+    make_job(
+        url="https://www.linkedin.com/posts/dev-stripe-activity-7500000000000000001-aa",
+        company="Stripe",
+        title="Backend Engineer",
+        source="linkedin",
+        poster_name="Aarav Sen",
+        raw_text="My team at Stripe is hiring backend engineers. Happy to refer strong folks — DM me your resume!",
+    )
+    target = make_job(
+        url="https://boards.greenhouse.io/stripe/jobs/9001",
+        company="Stripe",
+        title="Software Engineer",
+        source="greenhouse",
+        direct_email="",
+    )
+    login(client, "sonarref@example.com")
+    r = client.post(f"/app/jobs/{target}/referral", follow_redirects=True)
+    assert r.status_code == 200
+    assert "Aarav Sen" in r.text and "Happy to refer" in r.text
+
+    # 2. Company with no existing referrer -> shows Sonar Radar animation while searching,
+    #    then shows the LinkedIn outreach kit when no public post is found.
+    other_job = make_job(
+        url="https://boards.greenhouse.io/figma/jobs/9002",
+        company="Figma",
+        title="Product Designer",
+        source="greenhouse",
+        direct_email="",
+    )
+    r2 = client.post(f"/app/jobs/{other_job}/referral", follow_redirects=True)
+    assert "sonar-dial" in r2.text and "sonar-sweep" in r2.text and "data-sonar-steps" in r2.text
+
+    monkeypatch.setattr(scrape, "referrer_posts", lambda company: [])
+    drain()
+    r3 = client.get("/app/referrals")
+    assert "Find Figma employees on LinkedIn" in r3.text
+    assert "linkedin.com/search/results/people/" in r3.text
+    assert "Ready-to-send LinkedIn DM" in r3.text
+
+
+

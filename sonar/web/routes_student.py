@@ -374,6 +374,7 @@ def _referrer_searches(s: Session, user: User, reqs: list) -> list[dict]:
     """Referrer searches still running or that found nobody, so web-only users see the outcome
     (chat users also get a message). Finished tasks are cleaned up after 3 days."""
     have = {r.job_id for r in reqs}
+    student = actions._student(s, user.id)
     out = []
     for t in s.scalars(select(Task).where(Task.kind == "find_referrers", Task.payload["user_id"].as_integer() == user.id)
                        .order_by(Task.created_at.desc()).limit(20)):
@@ -381,7 +382,9 @@ def _referrer_searches(s: Session, user: User, reqs: list) -> list[dict]:
         if not job or job.id in have or any(o["job"].id == job.id for o in out):
             continue
         state = {"queued": "searching", "running": "searching", "done": "none"}.get(t.status, "failed")
-        out.append({"job": job, "state": state})
+        kit = actions.cold_referral_kit(student, job) if state in ("none", "failed") else None
+        out.append({"job": job, "state": state, "started_at": t.created_at.isoformat() if t.created_at else "",
+                    "kit": kit})
     return out
 
 
