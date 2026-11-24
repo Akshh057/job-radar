@@ -19,7 +19,7 @@ from sqlalchemy.orm import joinedload
 from sonar import ai
 from sonar.db import session_scope
 from sonar.models import (
-    Application, InterviewInvite, Job, Match, Opening, Profile, ReferralRequest, Referrer, User,
+    Application, InterviewInvite, Job, Match, Opening, Profile, ReferralRequest, Referrer, Task, User,
 )
 from sonar.queue import PermanentError, enqueue
 from sonar.services import gmail
@@ -325,6 +325,7 @@ EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
 
 # A referrer must work at the company and offer to refer. Posts that only list openings,
 # people asking for referrals, and "I cannot refer" all mention "refer" too.
+_REF_WORD = re.compile(r"\brefer(?:ral|rals|ring|red)?\b", re.I)
 _CANNOT_REFER = re.compile(
     r"\b(?:can ?not|can['’]?t|unable to|not able to|won['’]?t|don['’]?t|do not)\s+(?:give\s+|provide\s+|offer\s+)?refer", re.I)
 _SEEKS_REFERRAL = re.compile(
@@ -332,36 +333,41 @@ _SEEKS_REFERRAL = re.compile(
     r"|#?open\s?to\s?work\b|\bnot the recruiter\b", re.I)
 _OFFERS_REFERRAL = re.compile(
     r"\b(?:happy|glad|can|could|will|willing|able|looking|open)\s+to\s+(?:give\s+|help\s+with\s+)?refer(?:rals?)?\b"
-    r"|\bi\s+(?:can|will|['’]ll)\s+refer\b|\bi['’]ll\s+refer\b|\breferring\s+for\b"
+    r"|\bi\s+(?:can|will|['’]ll)\s+refer(?:\s+you)?\b|\bi['’]ll\s+refer(?:\s+you)?\b|\breferring\s+(?:for|at)\b"
     r"|\b(?:dm|message|ping|reach\s+out(?:\s+to\s+me)?)\s+(?:me\s+)?for\s+(?:a\s+)?referrals?\b"
     r"|\breferrals?\s+(?:are\s+)?(?:open|available)\b|\bopen\s+for\s+referrals?\b"
+    r"|\bcomment\s+['\"“”]?interested['\"“”]?\s+for\s+(?:a\s+)?referrals?\b"
     r"|\b(?:drop|share|send|dm)\s+(?:me\s+)?(?:your|ur)\s+(?:resume|cv)s?\b", re.I)
 
 
-def _works_there(company: str, text: str) -> bool:
+def _works_there(company: str, text: str, headline: str = "") -> bool:
     c = re.escape(company.strip())
+    if headline and re.search(rf"(?:^|\bat\s+|\|\s*){c}\b", headline, re.I):
+        return True
     return bool(re.search(
-        rf"\b(?:i\s+(?:work|am working)\s+(?:at|in|with)|i['’]?m\s+at|we\s+at|my\s+team\s+at|join\s+(?:us|me|my team)\s+at)\s+{c}\b"
+        rf"\b(?:i\s+(?:work|am working)\s+(?:at|in|with)|i['’]?m\s+at|we\s+at|my\s+team\s+at|our\s+[\w\s&–-]{{0,30}}team\s+at|join\s+(?:us|me|my team)\s+at)\s+{c}\b"
         rf"|\b(?:my|our)\s+(?:team|company|org)\b.{{0,80}}\b{c}\b|\b{c}\b.{{0,80}}\b(?:my|our)\s+team\b"
         rf"|\|\s*{c}\b|\bat\s+{c}\s*\|"
         r"|\bwe['’]?re\s+hiring\b|\bwe\s+are\s+hiring\b|\bmy\s+team\s+is\s+hiring\b", text, re.I | re.S))
 
 
-def referrer_check(company: str, post: dict) -> Optional[dict]:
+def referrer_check(company: str, post: dict, *, use_ai: bool = True) -> Optional[dict]:
     """{"headline", "evidence"} when the poster is someone at `company` offering referrals, else None."""
     text = post.get("raw_text", "")
     key = ai.normalise_company(company)
     if not key or key not in re.sub(r"[^a-z0-9]+", "", f"{post.get('poster_headline', '')} {text}".lower()):
         return None
+    if not _REF_WORD.search(text):
+        return None
     if _CANNOT_REFER.search(text) or _SEEKS_REFERRAL.search(text):
         return None
-    verdict = ai.check_referrer(company, post.get("poster_name", ""), text)
+    verdict = ai.check_referrer(company, post.get("poster_name", ""), text) if use_ai else None
     if verdict is not None:
         if not (verdict.works_at_company and verdict.offers_referrals):
             return None
         return {"headline": verdict.role[:300], "evidence": verdict.quote[:400]}
     m = _OFFERS_REFERRAL.search(text)
-    if not m or not _works_there(company, text):
+    if not m or not _works_there(company, text, post.get("poster_headline", "")):
         return None
     start = max(0, text.rfind(".", 0, m.start()) + 1)
     end = text.find(".", m.end())
@@ -369,11 +375,11 @@ def referrer_check(company: str, post: dict) -> Optional[dict]:
             "evidence": " ".join(text[start:end if end != -1 else None].split())[:400]}
 
 
-def save_referrers_from_posts(s, company: str, posts: list[dict]) -> int:
+def save_referrers_from_posts(s, company: str, posts: list[dict], *, use_ai: bool = True) -> int:
     key = ai.normalise_company(company)
     n = 0
     for p in posts:
-        ok = referrer_check(company, p)
+        ok = referrer_check(company, p, use_ai=use_ai)
         if not ok:
             continue
         emails = [e for e in EMAIL_RE.findall(p.get("raw_text", "")) if not e.endswith((".png", ".jpg"))]
@@ -386,7 +392,7 @@ def save_referrers_from_posts(s, company: str, posts: list[dict]) -> int:
     return n
 
 
-def harvest_referrers_from_jobs(s, company: str) -> int:
+def harvest_referrers_from_jobs(s, company: str, *, use_ai: bool = False) -> int:
     """Check our own recently scraped LinkedIn/X posts for employees at `company` offering referrals."""
     key = ai.normalise_company(company)
     if not key:
@@ -402,9 +408,9 @@ def harvest_referrers_from_jobs(s, company: str) -> int:
     posts = [
         {"raw_text": j.raw_text, "poster_name": j.poster_name, "poster_headline": j.poster_title,
          "poster_url": j.poster_url, "post_url": j.post_url}
-        for j in rows if ai.normalise_company(j.company) == key
+        for j in rows if ai.normalise_company(j.company) == key and _REF_WORD.search(j.raw_text or "")
     ]
-    return save_referrers_from_posts(s, company, posts) if posts else 0
+    return save_referrers_from_posts(s, company, posts, use_ai=use_ai) if posts else 0
 
 
 def cold_referral_kit(student: dict, job: Job) -> dict:
@@ -447,14 +453,25 @@ def request_referral(s, user_id: int, job_id: str) -> str:
         ReferralRequest.user_id == user_id, ReferralRequest.job_id == job_id)).first()
     if existing:
         return f"Referral ask for {job.company} is already {existing.status}."
-    refs = s.scalars(select(Referrer).where(Referrer.company_key == ai.normalise_company(job.company))
+    co_key = ai.normalise_company(job.company)
+    refs = s.scalars(select(Referrer).where(Referrer.company_key == co_key)
                      .order_by((Referrer.email != "").desc(), Referrer.found_at.desc()).limit(3)).all()
-    if not refs and harvest_referrers_from_jobs(s, job.company):
-        refs = s.scalars(select(Referrer).where(Referrer.company_key == ai.normalise_company(job.company))
-                         .order_by((Referrer.email != "").desc(), Referrer.found_at.desc()).limit(3)).all()
+    if not refs:
+        dedupe = f"find_referrers:{co_key}:{user_id}:{job_id}"
+        in_flight = s.scalar(select(Task.id).where(
+            Task.kind == "find_referrers",
+            Task.status.in_(("queued", "running")),
+            Task.dedupe_key.in_([dedupe, f"find_referrers:{co_key}:{user_id}"]),
+        ).limit(1))
+        if in_flight:
+            return SEARCHING_MSG.format(company=job.company)
+        # Fast local regex harvest from our own posts (zero AI / network calls so clicking Referral is instant).
+        if harvest_referrers_from_jobs(s, job.company, use_ai=False):
+            refs = s.scalars(select(Referrer).where(Referrer.company_key == co_key)
+                             .order_by((Referrer.email != "").desc(), Referrer.found_at.desc()).limit(3)).all()
     if not refs:
         enqueue(s, "find_referrers", {"company": job.company, "user_id": user_id, "job_id": job_id},
-                dedupe_key=f"find_referrers:{ai.normalise_company(job.company)}:{user_id}")
+                dedupe_key=f"find_referrers:{co_key}:{user_id}:{job_id}")
         return SEARCHING_MSG.format(company=job.company)
     ref = refs[0]
     email = ai.write_referral_ask(_student(s, user_id), _job(job),

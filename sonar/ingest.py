@@ -289,6 +289,21 @@ def save_job(job: dict) -> bool:
         res = s.execute(insert(Job).values(**job).on_conflict_do_nothing().returning(Job.id))
         if res.scalar() is None:  # already saved (rowcount would be -1 here, which is truthy)
             return False
+        if job.get("source") in ("linkedin", "x") and job.get("company"):
+            from sonar.services import actions
+
+            actions.save_referrers_from_posts(
+                s,
+                job["company"],
+                [{
+                    "raw_text": job.get("raw_text", ""),
+                    "poster_name": job.get("poster_name", ""),
+                    "poster_headline": job.get("poster_title", ""),
+                    "poster_url": job.get("poster_url", ""),
+                    "post_url": job["post_url"],
+                }],
+                use_ai=False,
+            )
         enqueue(s, "match_job", {"job_id": job["id"]}, dedupe_key=f"match_job:{job['id']}")
         return True
 

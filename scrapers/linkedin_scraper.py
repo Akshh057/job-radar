@@ -65,7 +65,7 @@ def fetch_rss_feed_items(query: str, max_items: int = 40) -> List[Dict[str, str]
     url = f"https://news.google.com/rss/search?q={encoded_query}&hl=en-US&gl=US&ceid=US:en"
     
     try:
-        resp = requests.get(url, headers=get_headers(), proxies=get_proxies(), timeout=10)
+        resp = requests.get(url, headers=get_headers(), proxies=get_proxies(), timeout=(5, 8))
         if resp.status_code != 200:
             print(f"[Scraper] Warning: Google RSS returned status {resp.status_code}")
             return []
@@ -102,10 +102,60 @@ def resolve_linkedin_url(rss_link: str) -> Optional[str]:
     except Exception as e:
         return None
 
+def _parse_og_author(og_title: str, full_text: str) -> tuple[str, str]:
+    """Extract (poster_name, poster_headline) from LinkedIn og:title metadata."""
+    poster_name = ""
+    poster_headline = ""
+    title = (og_title or "").strip()
+
+    # Format 1: "Author Name on LinkedIn: ..."
+    m_on = re.match(r"^([^|#]{2,60}?)\s+on\s+LinkedIn\b", title, re.I)
+    if m_on:
+        cand = re.sub(r"\s+", " ", m_on.group(1)).strip()
+        if 1 <= len(cand.split()) <= 4 and not re.search(r"\d+\s+(?:comment|like|reaction)", cand, re.I):
+            return cand, ""
+
+    # Format 2: "Author Name | Company or Headline | 499 likes · 6 comments | LinkedIn"
+    # or "#hashtags ... | Author Name | 12 comments"
+    if "|" in title:
+        parts = [re.sub(r"\s+", " ", p).strip() for p in title.split("|")]
+        parts = [
+            p for p in parts
+            if p and p.lower() != "linkedin"
+            and not re.search(r"\d+\s+(?:comment|like|reaction)", p, re.I)
+        ]
+        # Drop leading hashtag blocks or role-title-like segments when picking the person's name.
+        bad_name = ("#", "hiring", "bengaluru", "bangalore", "mumbai", "delhi", "hyderabad",
+                    "pune", "chennai", "remote", "intern", "engineer", "developer", "analyst", "manager")
+        if parts:
+            first = parts[0]
+            if (not first.startswith("#") and 1 <= len(first.split()) <= 4
+                    and not any(k in first.lower() for k in bad_name)
+                    and not re.search(r"[!:?()]", first)):
+                poster_name = first
+                if len(parts) > 1 and not parts[1].startswith("#"):
+                    poster_headline = parts[1][:300]
+            else:
+                for part in reversed(parts[1:]):
+                    if (not part.startswith("#") and 1 <= len(part.split()) <= 4
+                            and not any(k in part.lower() for k in bad_name)):
+                        poster_name = part
+                        break
+
+    if not poster_name:
+        m_author = re.search(r'\|\s*([A-Z][a-zA-Z\.\-]+(?:\s+[A-Z][a-zA-Z\.\-]+){1,3})\s*(?:\||\n|$)', full_text)
+        if m_author:
+            cand = m_author.group(1).strip()
+            if not any(k in cand.lower() for k in ["comment", "like", "reaction", "linkedin", "bengaluru", "hiring"]):
+                poster_name = cand
+
+    return poster_name, poster_headline
+
+
 def fetch_linkedin_post_details(post_url: str) -> Optional[Dict[str, Any]]:
     """Fetch public OpenGraph metadata for the post."""
     try:
-        resp = requests.get(post_url, headers=get_headers(), proxies=get_proxies(), timeout=10)
+        resp = requests.get(post_url, headers=get_headers(), proxies=get_proxies(), timeout=(5, 8))
         if resp.status_code != 200:
             return None
             
@@ -121,23 +171,7 @@ def fetch_linkedin_post_details(post_url: str) -> Optional[Dict[str, Any]]:
         if not full_text:
             return None
             
-        # Parse author name from title or description: e.g. "... | Manali Mange"
-        poster_name = ""
-        poster_headline = ""
-        m_author = re.search(r'\|\s*([A-Z][a-zA-Z\.\-]+(?:\s+[A-Z][a-zA-Z\.\-]+){1,3})\s*(?:\||\n|$)', full_text)
-        if m_author:
-            cand = m_author.group(1).strip()
-            if not any(k in cand.lower() for k in ["comment", "like", "reaction", "linkedin", "bengaluru", "hiring"]):
-                poster_name = cand
-
-        if not poster_name and "|" in og_title:
-            parts = [p.strip() for p in og_title.split("|")]
-            for part in reversed(parts[1:]):
-                clean_part = re.sub(r'\s+', ' ', part).strip()
-                if not re.search(r'\d+\s+(?:comment|like|reaction)', clean_part, re.IGNORECASE) and clean_part.lower() != "linkedin":
-                    if len(clean_part.split()) <= 4 and not any(c in clean_part.lower() for c in ['bengaluru', 'mumbai', 'hiring', 'engineer', 'developer']):
-                        poster_name = clean_part
-                        break
+        poster_name, poster_headline = _parse_og_author(og_title, full_text)
                     
         return {
             "post_url": post_url,

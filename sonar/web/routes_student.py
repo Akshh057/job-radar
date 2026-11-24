@@ -28,7 +28,7 @@ from sonar.web.deps import flash, render, require_user, status_word, templates
 router = APIRouter(prefix="/app")
 templates.env.globals.update(followup_due=actions.followup_due)
 
-WEB_AI_SECONDS = 20  # longest a page waits for the AI before using a plain fallback
+WEB_AI_SECONDS = 12  # longest a page waits for the AI before using a plain fallback
 TRACKER_STATES = ["manual", "draft", "queued", "sent", "replied", "interview", "offer", "rejected", "failed"]
 
 
@@ -382,7 +382,7 @@ def _referrer_searches(s: Session, user: User, reqs: list) -> list[dict]:
         if not job or job.id in have or any(o["job"].id == job.id for o in out):
             continue
         state = {"queued": "searching", "running": "searching", "done": "none"}.get(t.status, "failed")
-        kit = actions.cold_referral_kit(student, job) if state in ("none", "failed") else None
+        kit = actions.cold_referral_kit(student, job)
         out.append({"job": job, "state": state, "started_at": t.created_at.isoformat() if t.created_at else "",
                     "kit": kit})
     return out

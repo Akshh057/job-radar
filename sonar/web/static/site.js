@@ -118,10 +118,12 @@ document.addEventListener("submit", (e) => {
   } catch {}
 })();
 
-/* Referrals page: animate sonar steps + elapsed clock, and poll every 4 s until done (stop after 5 min). */
+/* Referrals page: animate sonar steps + elapsed clock, and poll every 3 s until any search finishes (stop after 3 min). */
 (() => {
   const cards = [...document.querySelectorAll("[data-ref-poll]")];
   if (!cards.length) return;
+  const initialSearching = cards.length;
+  const showRefresh = () => document.querySelectorAll("[data-sonar-refresh]").forEach((el) => { el.hidden = false; });
   cards.forEach((card) => {
     const timerEl = card.querySelector("[data-sonar-timer]");
     const steps = [...card.querySelectorAll("[data-sonar-steps] li")];
@@ -131,26 +133,31 @@ document.addEventListener("submit", (e) => {
       const secs = Math.max(0, Math.floor((Date.now() - t0) / 1000));
       if (timerEl) timerEl.textContent = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
       if (steps.length) {
-        const active = secs < 6 ? 0 : secs < 15 ? 1 : 2;
+        const active = secs < 5 ? 0 : secs < 13 ? 1 : 2;
         steps.forEach((li, i) => {
           li.classList.toggle("is-done", i < active);
           li.classList.toggle("is-active", i === active);
         });
       }
+      if (secs >= 35) showRefresh();
     };
     render();
     setInterval(render, 1000);
   });
   let tries = 0;
   const tick = async () => {
-    if (++tries > 75) return;
+    if (++tries > 60) { showRefresh(); return; }
     try {
       const r = await fetch("/app/referrals/searching", { headers: { Accept: "application/json" } });
-      if (r.ok && (await r.json()).searching === 0) { location.reload(); return; }
+      if (r.redirected) { location.reload(); return; }
+      if (r.ok) {
+        const { searching } = await r.json();
+        if (searching < initialSearching || searching === 0) { location.reload(); return; }
+      }
     } catch {}
-    setTimeout(tick, 4000);
+    setTimeout(tick, 3000);
   };
-  setTimeout(tick, 4000);
+  setTimeout(tick, 3000);
 })();
 
 /* Application detail page: while queued/sending, poll every 3 s and reload once it settles (stop after 2 min). */

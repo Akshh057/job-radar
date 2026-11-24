@@ -133,9 +133,11 @@ def _chat(payload: dict) -> None:
 
 @handler("auto_apply")
 def _auto_apply(payload: dict) -> None:
+    from sonar.services import gmail
+
     with session_scope() as s:
         app = actions.prepare_application(s, payload["user_id"], payload["job_id"])
-        if app.status == "draft":
+        if app.status == "draft" and gmail.gmail_connected(s, payload["user_id"]):
             actions.approve_application(s, app.id, payload["user_id"])
 
 
@@ -168,9 +170,12 @@ def _send_ref(payload: dict) -> None:
 
 @handler("find_referrers")
 def _find_referrers(payload: dict) -> None:
-    posts = scrape.referrer_posts(payload["company"])
     with session_scope() as s:
-        found = actions.save_referrers_from_posts(s, payload["company"], posts)
+        found = actions.harvest_referrers_from_jobs(s, payload["company"], use_ai=True)
+    if not found:
+        posts = scrape.referrer_posts(payload["company"])
+        with session_scope() as s:
+            found = actions.save_referrers_from_posts(s, payload["company"], posts)
     with session_scope() as s:
         if found:
             msg = actions.request_referral(s, payload["user_id"], payload["job_id"])

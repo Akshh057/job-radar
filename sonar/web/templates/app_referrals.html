@@ -32,7 +32,11 @@
           <li>Verifying employee profiles &amp; drafting your ask</li>
         </ol>
         <div class="sonar-bar" aria-hidden="true"><span></span></div>
-        <p class="small muted" style="margin:.5rem 0 0">Usually under 30 seconds. This page updates by itself.</p>
+        <p class="small muted" style="margin:.5rem 0 0">Usually under 25 seconds. This page updates by itself.</p>
+        <div class="btn-row" style="margin-top:.75rem">
+          {% if x.kit %}<a class="btn" href="{{ x.kit.linkedin_url }}" target="_blank" rel="noopener">Find {{ x.job.company }} employees on LinkedIn</a>{% endif %}
+          <a class="btn btn-ghost" href="/app/referrals" data-sonar-refresh hidden>Refresh status</a>
+        </div>
       </div>
     </div>
     {% elif x.state == 'none' %}

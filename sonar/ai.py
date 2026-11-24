@@ -48,8 +48,12 @@ def client():
     global _client
     if _client is None:
         from google import genai
+        from google.genai import types
 
-        _client = genai.Client(api_key=get_settings().gemini_api_key)
+        _client = genai.Client(
+            api_key=get_settings().gemini_api_key,
+            http_options=types.HttpOptions(timeout=15_000),
+        )
     return _client
 
 
@@ -164,7 +168,9 @@ def _chain(writer: bool) -> list[tuple[str, str]]:
 
 
 _limit = threading.local()
-_pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="ai")
+_pool = ThreadPoolExecutor(max_workers=8, thread_name_prefix="ai")
+WEB_MODEL_TIMEOUT = 6.0  # per-model cap inside a web request so a slow model fails over to backup
+TIMEOUT_COOLDOWN = 120   # seconds a timed-out model rests before we try it again
 
 
 @contextmanager
@@ -203,11 +209,13 @@ def _parse(schema: type[BaseModel], system: str, user: str, writer: bool = False
             call = _gemini if provider == "gemini" else _groq
             if left is None:
                 return call(model, schema, system, user, temperature)
-            return _pool.submit(call, model, schema, system, user, temperature).result(timeout=left)
+            step = min(left, WEB_MODEL_TIMEOUT)
+            return _pool.submit(call, model, schema, system, user, temperature).result(timeout=step)
         except FutureTimeout:
             last = TimeoutError(f"{key} took longer than the time limit")
-            log.warning("%s too slow for a web request; giving up", key)
-            break
+            _resting[key] = time.monotonic() + TIMEOUT_COOLDOWN
+            log.warning("%s too slow for a web request (%.1fs); trying next model", key, step)
+            continue
         except Exception as e:
             last = e
             if _code(e) in BUSY_CODES:
@@ -452,7 +460,7 @@ def write_referral_ask(student: dict, job: dict, referrer: dict, by_email: bool 
         if _remaining() is None:
             raise
         log.warning("referral writer unavailable; using the template", exc_info=True)
-        return _template_referral(student, job, referrer)
+        return _template_referral(student, job, referrer, by_email)
 
 
 def write_followup(student: dict, job: dict, original_body: str, n: int) -> str:

@@ -7,7 +7,7 @@ from __future__ import annotations
 import logging
 import re
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from datetime import datetime, timezone
 
 import httpx
@@ -107,7 +107,7 @@ _REF_SPAM = re.compile(
 _REF_HINT = re.compile(r"\b(?:refer|referral|referring|hiring|resume|cv|dm\s+me)\b", re.I)
 
 
-def referrer_posts(company: str, max_seconds: float = 25.0) -> list[dict]:
+def referrer_posts(company: str, max_seconds: float = 18.0) -> list[dict]:
     """Fast, pre-filtered LinkedIn search for employees at `company` offering referrals."""
     from scrapers.linkedin_scraper import (
         fetch_linkedin_post_details, fetch_rss_feed_items, get_linkedin_post_age_days, resolve_linkedin_url,
@@ -122,7 +122,7 @@ def referrer_posts(company: str, max_seconds: float = 25.0) -> list[dict]:
     candidates: list[tuple[int, dict]] = []
     seen_rss: set[str] = set()
     for q in referrer_queries(company):
-        if time.monotonic() >= deadline:
+        if time.monotonic() >= deadline - 4.0:
             break
         for item in fetch_rss_feed_items(q, max_items=18):
             link = item.get("rss_link", "")
@@ -131,14 +131,14 @@ def referrer_posts(company: str, max_seconds: float = 25.0) -> list[dict]:
                 continue
             seen_rss.add(link)
             t_low = title.lower()
-            score = (2 if (co_low and co_low in t_low) or (co_key and co_key in re.sub(r"[^a-z0-9]+", "", t_low)) else 0)
-            score += (1 if _REF_HINT.search(title) else 0)
+            score = (3 if (co_low and co_low in t_low) or (co_key and co_key in re.sub(r"[^a-z0-9]+", "", t_low)) else 0)
+            score += (2 if re.search(r"\brefer(?:ral|rals|ring)?\b", title, re.I) else (1 if _REF_HINT.search(title) else 0))
             candidates.append((score, item))
 
     candidates.sort(key=lambda pair: -pair[0])
-    # Only resolve the most relevant items so searches finish in ~10-20s instead of minutes.
-    top = [item for _, item in candidates[:12]]
-    if not top:
+    # Only resolve the most relevant items so searches finish within max_seconds.
+    top = [item for _, item in candidates[:10]]
+    if not top or time.monotonic() >= deadline:
         return []
 
     def _resolve(item: dict) -> dict | None:
@@ -156,9 +156,25 @@ def referrer_posts(company: str, max_seconds: float = 25.0) -> list[dict]:
 
     out: list[dict] = []
     seen_urls: set[str] = set()
-    with ThreadPoolExecutor(max_workers=4) as ex:
-        for post in ex.map(_resolve, top):
-            if post and post.get("post_url") not in seen_urls:
-                seen_urls.add(post["post_url"])
-                out.append(post)
+    ex = ThreadPoolExecutor(max_workers=4)
+    try:
+        pending = {ex.submit(_resolve, item) for item in top}
+        while pending:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            done, pending = wait(pending, timeout=remaining, return_when=FIRST_COMPLETED)
+            if not done:
+                break
+            for fut in done:
+                try:
+                    post = fut.result()
+                except Exception:
+                    continue
+                if post and post.get("post_url") not in seen_urls:
+                    seen_urls.add(post["post_url"])
+                    out.append(post)
+    finally:
+        # Never block past deadline waiting on hung network sockets.
+        ex.shutdown(wait=False, cancel_futures=True)
     return out

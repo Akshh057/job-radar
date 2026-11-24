@@ -367,4 +367,102 @@ def test_referrer_harvests_from_existing_jobs_and_renders_sonar_and_outreach_kit
     assert "Ready-to-send LinkedIn DM" in r3.text
 
 
+def test_referral_click_never_calls_ai_synchronously_on_false_positive_reference_word(client, monkeypatch):
+    from sonar import ai
+
+    make_student(email="fastref@example.com")
+    jid = make_job(
+        url="https://www.linkedin.com/posts/jiostar-activity-1",
+        company="JioStar",
+        title="SDE II",
+        source="linkedin",
+        raw_text="JioStar is hiring SDE II. Like this post and save it for future reference!",
+    )
+    called = []
+    monkeypatch.setattr(ai, "check_referrer", lambda *a, **kw: called.append(a))
+    login(client, "fastref@example.com")
+    r = client.post(f"/app/jobs/{jid}/referral", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/app/referrals"
+    assert called == []  # zero AI calls in the web POST!
+    # Clicking Referral a second time while already searching also returns instantly with zero AI calls
+    r2 = client.post(f"/app/jobs/{jid}/referral", follow_redirects=False)
+    assert r2.status_code == 303 and called == []
+
+
+def test_ai_web_timeout_fails_over_to_backup_model(monkeypatch):
+    import time
+    from pydantic import BaseModel
+    from sonar import ai
+
+    class Out(BaseModel):
+        ok: bool
+
+    monkeypatch.setattr(ai, "_chain", lambda writer: [("gemini", "slow"), ("groq", "fast")])
+    monkeypatch.setattr(ai, "WEB_MODEL_TIMEOUT", 0.2)
+    ai._resting.clear()
+
+    def slow_gemini(*a, **kw):
+        time.sleep(1.5)
+        return Out(ok=False)
+
+    monkeypatch.setattr(ai, "_gemini", slow_gemini)
+    monkeypatch.setattr(ai, "_groq", lambda *a, **kw: Out(ok=True))
+
+    with ai.time_limit(3.0):
+        res = ai._parse(Out, "sys", "usr")
+    assert res.ok is True
+    assert "gemini:slow" in ai._resting
+
+
+def test_auto_apply_does_not_queue_send_without_gmail():
+    from sonar.queue import enqueue
+
+    uid = make_student(email="nogmail@example.com", gmail=False)
+    jid = make_job(url="https://linkedin.com/posts/auto1", direct_email="hr@acme.in")
+    with session_scope() as s:
+        enqueue(s, "auto_apply", {"user_id": uid, "job_id": jid})
+    drain()
+    with session_scope() as s:
+        app = s.scalars(select(Application).where(Application.user_id == uid, Application.job_id == jid)).one()
+        assert app.status == "draft"
+
+
+def test_linkedin_og_author_parser_extracts_name_not_company():
+    from scrapers.linkedin_scraper import _parse_og_author
+
+    name, hl = _parse_og_author("Michelle Bu | Stripe | 499 likes · 6 comments | LinkedIn", "")
+    assert name == "Michelle Bu" and hl == "Stripe"
+
+    name2, hl2 = _parse_og_author(
+        "#jiostar #hiring #sde2 | Preksha Parashar | 12 comments",
+        "#jiostar #hiring #sde2 | Preksha Parashar | 12 comments",
+    )
+    assert name2 == "Preksha Parashar"
+
+    name3, _ = _parse_og_author("Aarav Sen on LinkedIn: We're hiring at Razorpay", "")
+    assert name3 == "Aarav Sen"
+
+
+def test_save_job_passively_harvests_referrers():
+    from sonar.ingest import job_id_for, save_job
+
+    url = "https://www.linkedin.com/posts/ayush-paytm-activity-7500000000000000009-zz"
+    saved = save_job({
+        "id": job_id_for(url),
+        "post_url": url,
+        "title": "Backend Intern",
+        "company": "Paytm",
+        "source": "linkedin",
+        "poster_name": "Ayush Upadhyay",
+        "poster_title": "SDE at Paytm",
+        "raw_text": "Paytm is hiring a Backend Intern, and I can refer you! Our Technology team at Paytm has an opening.",
+        "summary": "Paytm Backend Intern",
+    })
+    assert saved is True
+    with session_scope() as s:
+        ref = s.scalars(select(Referrer).where(Referrer.company_key == "paytm")).first()
+        assert ref is not None and ref.name == "Ayush Upadhyay"
+
+
+
 
