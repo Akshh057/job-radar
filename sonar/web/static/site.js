@@ -85,6 +85,13 @@ document.addEventListener("submit", (e) => {
   if (q && !window.confirm(q)) { e.preventDefault(); e.stopImmediatePropagation(); }
 }, true);
 
+/* "Apply & track" for external-link roles: open the application page in a new tab as the tracker saves it. */
+document.addEventListener("submit", (e) => {
+  const url = e.target.dataset && e.target.dataset.openApply;
+  if (!url || e.defaultPrevented || !/^https?:\/\//i.test(url)) return;
+  window.open(url, "_blank", "noopener,noreferrer");
+});
+
 /* Save / Skip / Undo on a long list: come back to the same place instead of the top. */
 (() => {
   const KEY = "hs-keep-scroll";

@@ -185,7 +185,7 @@ def apply(request: Request, job_id: str, send: bool = Form(False), user: User = 
     with ai.time_limit(WEB_AI_SECONDS):
         app, msg = actions.apply_now(s, user.id, job_id, approved=send and gmail_ok)
     if app.status == "manual":
-        flash(request, "This post has no email, so apply the way it asks. We've added it to your applications.")
+        flash(request, "Added to your tracker. Submit on the company's page, then tap I've applied.")
     elif send and not gmail_ok and app.status == "draft":
         flash(request, "Your email is ready. Connect Gmail and we'll send it from your own address.")
     elif app.status == "queued":

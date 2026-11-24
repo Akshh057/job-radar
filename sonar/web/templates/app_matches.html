@@ -8,7 +8,8 @@
         <form class="inline" method="post" action="/app/jobs/{{ j.id }}/apply"><input type="hidden" name="send" value="true"><button class="btn btn-primary" type="submit">Apply for me</button></form>
         <form class="inline" method="post" action="/app/jobs/{{ j.id }}/apply"><button class="btn" type="submit">Apply with me</button></form>
         {% else %}
-        <form class="inline" method="post" action="/app/jobs/{{ j.id }}/apply"><button class="btn btn-primary" type="submit">Track</button></form>
+        {% set ext_url = j.apply_contact if j.apply_contact and j.apply_contact.startswith(('http://', 'https://')) else j.post_url %}
+        <form class="inline" method="post" action="/app/jobs/{{ j.id }}/apply" data-open-apply="{{ ext_url }}"><button class="btn btn-primary" type="submit">Apply &amp; track</button></form>
         {% endif %}
         <form class="inline" method="post" action="/app/jobs/{{ j.id }}/referral"><button class="btn" type="submit">Referral</button></form>
         <form class="inline" method="post" action="/app/jobs/{{ j.id }}/save"><input type="hidden" name="back" value="/app?show={{ show }}"><button class="btn btn-ghost" type="submit">{% if j.id in saved_ids %}Unsave{% else %}Save{% endif %}</button></form>

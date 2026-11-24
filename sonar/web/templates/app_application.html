@@ -7,12 +7,15 @@
     <h1>{{ app.job.title }}</h1>
     <p class="lede">{{ app.job.company }} · <span class="status plain {{ app.status }}">{{ app.status|status_word }}</span></p>
     {% if app.status == 'manual' %}
+      {% set ext_url = app.job.apply_contact if app.job.apply_contact and app.job.apply_contact.startswith(('http://', 'https://')) else app.job.post_url %}
       <div class="card">
-        <h2>Apply the way the post asks</h2>
-        <p>This post didn't share an email, so it can't be sent from Gmail. How to apply:</p>
-        <p><strong>{{ app.job.apply_contact or 'Message the poster' }}</strong></p>
+        <h2>Apply on the company's page</h2>
+        <p class="muted">This role doesn't accept direct email applications. Submit your application on their page, then tap <strong>I've applied</strong> to track it here.</p>
+        {% if app.job.apply_contact and not app.job.apply_contact.startswith(('http://', 'https://')) %}
+        <p><strong>{{ app.job.apply_contact }}</strong></p>
+        {% endif %}
         <div class="btn-row">
-          <a class="btn btn-primary" href="{{ app.job.post_url }}" target="_blank" rel="noopener">Open the post</a>
+          <a class="btn btn-primary" href="{{ ext_url }}" target="_blank" rel="noopener">Open application</a>
           <form class="inline" method="post" action="/app/applications/{{ app.id }}/status"><input type="hidden" name="status" value="sent"><input type="hidden" name="back" value="/app/applications/{{ app.id }}"><button class="btn" type="submit">I've applied</button></form>
           <form class="inline" method="post" action="/app/jobs/{{ app.job.id }}/referral"><button class="btn btn-ghost" type="submit">Ask for a referral</button></form>
         </div>

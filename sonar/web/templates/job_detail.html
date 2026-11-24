@@ -43,14 +43,15 @@
         <form method="post" action="/app/jobs/{{ job.id }}/apply"><input type="hidden" name="send" value="true"><button class="btn btn-primary btn-lg" style="width:100%" type="submit">Apply for me</button></form>
         <form method="post" action="/app/jobs/{{ job.id }}/apply" style="margin-top:8px"><button class="btn" style="width:100%" type="submit">Apply with me (review first)</button></form>
         {% else %}
-        <form method="post" action="/app/jobs/{{ job.id }}/apply"><button class="btn btn-primary btn-lg" style="width:100%" type="submit">Track and apply</button></form>
+        {% set ext_url = job.apply_contact if job.apply_contact and job.apply_contact.startswith(('http://', 'https://')) else job.post_url %}
+        <form method="post" action="/app/jobs/{{ job.id }}/apply" data-open-apply="{{ ext_url }}"><button class="btn btn-primary btn-lg" style="width:100%" type="submit">Apply &amp; track</button></form>
         {% endif %}
         <form method="post" action="/app/jobs/{{ job.id }}/referral" style="margin-top:8px"><button class="btn" style="width:100%" type="submit">Get a referral</button></form>
         <a class="btn" style="width:100%;margin-top:8px" href="/app/jobs/{{ job.id }}/tailor">Tailor my resume</a>
         <form method="post" action="/app/jobs/{{ job.id }}/save" style="margin-top:8px"><input type="hidden" name="back" value="/jobs/{{ job.id }}"><button class="btn btn-ghost" style="width:100%" type="submit">{% if saved %}Saved for later{% else %}Save for later{% endif %}</button></form>
       {% else %}
-        <p class="muted small">Sign in and we apply from your own Gmail in one tap, or find someone at the company who gives referrals.</p>
-        <a class="btn btn-primary btn-lg" style="width:100%" href="/login?next=/jobs/{{ job.id }}&ref=job:{{ job.role_category or 'other' }}">Apply for me</a>
+        <p class="muted small">Sign in to apply in one tap from your Gmail, track every application, or find someone at the company who gives referrals.</p>
+        <a class="btn btn-primary btn-lg" style="width:100%" href="/login?next=/jobs/{{ job.id }}&ref=job:{{ job.role_category or 'other' }}">{% if job.direct_email %}Apply for me{% else %}Apply &amp; track{% endif %}</a>
       {% endif %}
       <a class="btn btn-ghost" style="width:100%;margin-top:8px" href="{{ job.post_url }}" rel="nofollow noopener" target="_blank">{% if job.is_hidden %}Open the original post{% else %}Open the listing{% endif %}</a>
     </div>
