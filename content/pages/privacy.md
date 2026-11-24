@@ -1,38 +1,53 @@
 ---
 title: Privacy policy
-description: What {app} collects, why, who it's shared with, and how to delete it.
+description: What {app} collects, how we use Google and Gmail permissions, who sees your data, and how to delete it.
 ---
 
-*Draft — to be reviewed by a lawyer before launch.*
+*Last updated: November 2026*
 
-This page explains what {legal_entity} ("we") collects and why.
+This Privacy Policy explains how {legal_entity} ("{app}", "we", "our") collects, uses, stores, and protects your information when you use {app}.
 
 ## What we collect
 
-- **Account:** your name and email from Google sign-in.
-- **Profile:** your resume, the text we read from it, college, graduation year, the roles, cities and stipend you want.
-- **Gmail permissions** (only if you connect Gmail): permission to send email as you. We can't read your email at all.
-- **Chat:** your Telegram or WhatsApp ID and the messages you send the bot.
-- **Activity:** what you apply to, save, skip, and your application statuses.
+- **Google account information:** your name, email address, and Google account identifier when you sign in with Google (`openid`, `email`, `profile`).
+- **Profile and resume:** the resume PDF you upload, the structured text extracted from it, and the preferences you enter (college, graduation year, roles, markets, cities, experience, skills, and minimum pay).
+- **Gmail send permission (optional):** only if you explicitly click **Connect Gmail**, we request the `https://www.googleapis.com/auth/gmail.send` scope so {app} can send job applications, referral requests, and follow-up emails from your own Gmail address. We **never** request read or metadata permissions and **cannot read, list, modify, or delete** any messages in your mailbox.
+- **Chat channels (optional):** your Telegram or WhatsApp identifier and messages you send to our bot if you connect chat alerts.
+- **Activity:** jobs you save, skip, apply to, or request referrals for, and the application statuses you record.
 
-## Why
+## How we use your data
 
-To find jobs that fit you, write and send applications and referral asks you approve, follow up, and show partner companies an anonymous profile if you allow it.
+- Match your profile against recent hiring posts and career-page listings.
+- Draft tailored job applications, referral messages, follow-ups, and resume feedback from your uploaded resume and the job listing.
+- Send emails from your Gmail address **only** when you approve a draft, tap a follow-up button, or explicitly enable auto-apply.
+- Show an anonymized candidate summary to partner companies only if you opt in.
+
+## Google API Services User Data Policy (Limited Use)
+
+{app}'s use and transfer to any other app of information received from Google APIs will adhere to the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements.
+
+Specifically:
+- We access Google user data only to provide the user-facing features you request (signing in and sending job applications, referral requests, or follow-ups from your Gmail account).
+- We **never** read your Gmail inbox or access your emails.
+- We **never** sell Google user data, use it for advertising, or transfer it to third parties except as necessary to send the email you requested or comply with law.
+- We **never** use Google user data or Google Workspace API data to develop, improve, or train generalized AI or machine learning models.
 
 ## AI processing
 
-We use Google's Gemini models to read job posts and your resume and to write drafts. While we use Gemini's free tier, Google may use those inputs to improve its products. We send only what a task needs.
+We use AI models to extract structured fields from public job postings and to draft job applications, referral asks, and resume reviews from the resume PDF you upload and the job description. Gmail mailbox data is never accessed or sent to AI models.
 
 ## Who sees what
 
-- **People you email** see the email and your resume.
-- **Partner companies** see your first name, college, year, skills and a short summary. Your email and resume are shared only when you book an interview with them. You can turn this off in your profile.
-- We don't sell your data.
+- **Recipients you email** receive the application or referral email you approve (with your uploaded resume PDF attached) directly from your Gmail address.
+- **Partner companies** (opt-in only) see your first name, college, graduation year, skills, and a short summary. Your email address and resume are shared only after you book an interview with them. You can turn this off any time in your profile.
+- We do not sell your personal data.
 
-## Retention and deletion
+## Security, retention, and deletion
 
-We keep your data while your account is open. Delete it any time from Settings; see [delete account](/delete-account).
+- Google OAuth tokens are encrypted at rest and used solely to send emails you authorize.
+- You can revoke {app}'s Gmail permission at any time from your [Google Account permissions](https://myaccount.google.com/permissions).
+- We retain your account data while your account remains active. You can export your data or permanently delete your account, resume, OAuth tokens, and history at any time from Settings; see [delete account](/delete-account).
 
 ## Contact
 
-{support_email}
+For privacy questions or data requests, email **{support_email}**.
