@@ -4,7 +4,31 @@ hiringsonar.com {
 	request_body {
 		max_size 6MB
 	}
-	reverse_proxy 127.0.0.1:8000
+	# PostHog analytics through our own domain, so ad blockers don't drop events.
+	# Static library and config come from the assets host; events go to the ingest host.
+	handle_path /relay/static/* {
+		rewrite * /static{path}
+		reverse_proxy https://us-assets.i.posthog.com {
+			header_up Host us-assets.i.posthog.com
+			header_down -Access-Control-Allow-Origin
+		}
+	}
+	handle_path /relay/array/* {
+		rewrite * /array{path}
+		reverse_proxy https://us-assets.i.posthog.com {
+			header_up Host us-assets.i.posthog.com
+			header_down -Access-Control-Allow-Origin
+		}
+	}
+	handle_path /relay/* {
+		reverse_proxy https://us.i.posthog.com {
+			header_up Host us.i.posthog.com
+			header_down -Access-Control-Allow-Origin
+		}
+	}
+	handle {
+		reverse_proxy 127.0.0.1:8000
+	}
 	header {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options "nosniff"

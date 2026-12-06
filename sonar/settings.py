@@ -62,7 +62,10 @@ class Settings(BaseSettings):
     # PostHog product analytics (project API key, starts with "phc_"). Empty = no tracking
     # script at all. The browser library loads only after the page has finished loading.
     posthog_key: str = ""
+    # Where the browser sends events. In prod this is our own /relay path (Caddy forwards it
+    # to PostHog) so ad blockers don't drop events; the default goes to PostHog directly.
     posthog_host: str = "https://us.i.posthog.com"  # https://eu.i.posthog.com for the EU cloud
+    posthog_ui_host: str = "https://us.posthog.com"
 
     # Resume storage: local folder in dev, S3-compatible bucket later.
     upload_dir: str = "data/uploads"

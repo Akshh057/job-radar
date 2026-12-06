@@ -2,8 +2,8 @@
 {%- if ph_key %}
 <script>
 /* PostHog, loaded after the page is done so it never slows a page down: a tiny queue
-   records calls now; the real library (from PostHog's CDN) is fetched once the browser
-   is idle after the load event. Only our internal user id is sent, never name or email. */
+   records calls now; the real library is fetched once the browser is idle after the
+   load event. In prod it comes through our own /relay path (see deploy/oracle/Caddyfile). Only our internal user id is sent, never name or email. */
 (function (w, d) {
   var ph = w.posthog = w.posthog || [];
   if (ph.__SV) return;
@@ -15,6 +15,7 @@
   var host = {{ settings().posthog_host|tojson }};
   ph.init({{ ph_key|tojson }}, {
     api_host: host,
+    ui_host: {{ settings().posthog_ui_host|tojson }},
     person_profiles: "identified_only",
     capture_pageview: true,
     capture_pageleave: true,
