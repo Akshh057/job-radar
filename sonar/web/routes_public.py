@@ -214,6 +214,41 @@ def hidden_jobs(request: Request, s: Session = Depends(get_db), user=Depends(cur
                  extra=Job.is_hidden.is_(True))
 
 
+# Google Jobs needs a place for every posting: a jobLocation, or for remote roles the
+# countries applicants may live in (applicantLocationRequirements).
+_EU_COUNTRIES = {"London": "GB", "Dublin": "IE", "Berlin": "DE", "Munich": "DE", "Paris": "FR",
+                 "Amsterdam": "NL", "Barcelona": "ES", "Stockholm": "SE", "Warsaw": "PL", "Zurich": "CH"}
+_COUNTRY_NAMES = {"IN": "India", "US": "United States", "GB": "United Kingdom", "IE": "Ireland",
+                  "DE": "Germany", "FR": "France", "NL": "Netherlands", "ES": "Spain", "SE": "Sweden",
+                  "PL": "Poland", "CH": "Switzerland"}
+_MARKET_COUNTRIES = {"india": ["IN"], "us": ["US"], "europe": ["GB", "IE", "DE", "FR", "NL", "ES", "SE", "PL", "CH"],
+                     # Open to anyone: list the countries our job seekers live in.
+                     "global": ["IN", "US", "GB", "IE", "DE", "FR", "NL", "ES", "SE", "PL", "CH"]}
+
+
+def _city_country(c: str) -> str:
+    return "IN" if c in INDIAN_CITIES else "US" if c in US_CITIES else _EU_COUNTRIES.get(c, "")
+
+
+def _job_location_ld(job, ld: dict) -> Optional[dict]:
+    """Add location fields to a JobPosting, or return None when Google can't place it."""
+    places = []
+    for c in job.cities or []:
+        addr = {"@type": "PostalAddress", "addressLocality": c}
+        if _city_country(c):
+            addr["addressCountry"] = _city_country(c)
+        places.append({"@type": "Place", "address": addr})
+    countries = _MARKET_COUNTRIES.get(job.market or "", [])
+    if job.remote and countries:
+        ld["jobLocationType"] = "TELECOMMUTE"
+        ld["applicantLocationRequirements"] = [{"@type": "Country", "name": _COUNTRY_NAMES[c]} for c in countries]
+    elif not places and len(countries) == 1:
+        places = [{"@type": "Place", "address": {"@type": "PostalAddress", "addressCountry": countries[0]}}]
+    if places:
+        ld["jobLocation"] = places
+    return ld if (places or "applicantLocationRequirements" in ld) else None
+
+
 @router.get("/jobs/{job_id}/{slug}")
 @router.get("/jobs/{job_id}")
 def job_page(request: Request, job_id: str, slug: str = "", s: Session = Depends(get_db), user=Depends(current_user)):
@@ -229,17 +264,8 @@ def job_page(request: Request, job_id: str, slug: str = "", s: Session = Depends
         "hiringOrganization": {"@type": "Organization", "name": job.company or "Undisclosed"},
         "directApply": False,
     }
-    if job.cities:
-        ld["jobLocation"] = [{"@type": "Place", "address": {"@type": "PostalAddress", "addressLocality": c,
-                                                             "addressCountry": "IN" if c in INDIAN_CITIES else ("US" if c in US_CITIES else "")}}
-                             for c in job.cities]
-    if job.remote:
-        ld["jobLocationType"] = "TELECOMMUTE"
-        if job.market == "india":
-            ld["applicantLocationRequirements"] = {"@type": "Country", "name": "India"}
-        elif job.market == "us":
-            ld["applicantLocationRequirements"] = {"@type": "Country", "name": "United States"}
-    if job.stipend_min:
+    ld = _job_location_ld(job, ld)
+    if ld and job.stipend_min:
         ld["baseSalary"] = {"@type": "MonetaryAmount", "currency": "INR", "value": {
             "@type": "QuantitativeValue", "minValue": job.stipend_min, "maxValue": job.stipend_max or job.stipend_min,
             "unitText": "MONTH"}}
@@ -247,7 +273,7 @@ def job_page(request: Request, job_id: str, slug: str = "", s: Session = Depends
                         .order_by(Job.posted_at.desc()).limit(5)).all()
     # Scraped text goes into a <script> block: escape HTML-significant characters so a
     # post can't close the tag or start a comment/escape sequence.
-    ld_json = json.dumps(ld).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+    ld_json = ld and json.dumps(ld).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
     from sonar.models import SavedJob
     from sonar.tips import tips_for
 

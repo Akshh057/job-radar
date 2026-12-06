@@ -2,7 +2,7 @@
 {% block title %}{{ job.title }}{% if job.company %} at {{ job.company }}{% endif %}{% if job.cities %} · {{ job.cities|join(', ') }}{% endif %}{% endblock %}
 {% block description %}{{ job.summary[:155] }}{% endblock %}
 {% block canonical %}<link rel="canonical" href="{{ settings().base_url }}{{ canonical }}">{% endblock %}
-{% block head %}<script type="application/ld+json">{{ ld|safe }}</script>{% endblock %}
+{% block head %}{% if ld %}<script type="application/ld+json">{{ ld|safe }}</script>{% endif %}{% endblock %}
 {% set src = {'linkedin':'LinkedIn','x':'X','hn':'Hacker News','yc':'Y Combinator','remotive':'Remotive','remoteok':'RemoteOK','himalayas':'Himalayas','arbeitnow':'Arbeitnow','jobicy':'Jobicy','wwr':'We Work Remotely','greenhouse':'the company careers page','lever':'the company careers page','ashby':'the company careers page','smartrecruiters':'the company careers page'}.get(job.source, job.source) %}
 {% block page_head %}
   <div class="jd-head">
