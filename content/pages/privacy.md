@@ -36,6 +36,10 @@ Specifically:
 
 We use AI models to extract structured fields from public job postings and to draft job applications, referral asks, and resume reviews from the resume PDF you upload and the job description. Gmail mailbox data is never accessed or sent to AI models.
 
+## Analytics
+
+We use [PostHog](https://posthog.com/privacy) to understand which pages and features people use (page views, clicks, page load speed) so we can improve {app}. If you are signed in, PostHog sees only an internal account number, never your name, email address, resume, or any Google or Gmail data. Visitors who are not signed in may have their session recorded with every form field masked. Browser "Do Not Track" settings and ad blockers are respected.
+
 ## Who sees what
 
 - **Recipients you email** receive the application or referral email you approve (with your uploaded resume PDF attached) directly from your Gmail address.

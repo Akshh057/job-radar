@@ -1,0 +1,39 @@
+{%- set ph_key = settings().posthog_key -%}
+{%- if ph_key %}
+<script>
+/* PostHog, loaded after the page is done so it never slows a page down: a tiny queue
+   records calls now; the real library (from PostHog's CDN) is fetched once the browser
+   is idle after the load event. Only our internal user id is sent, never name or email. */
+(function (w, d) {
+  var ph = w.posthog = w.posthog || [];
+  if (ph.__SV) return;
+  ph.__SV = 1; ph._i = [];
+  "capture identify register reset opt_out_capturing startSessionRecording".split(" ").forEach(function (m) {
+    ph[m] = function () { ph.push([m].concat([].slice.call(arguments))); };
+  });
+  ph.init = function (k, o, n) { ph._i.push([k, o, n]); };
+  var host = {{ settings().posthog_host|tojson }};
+  ph.init({{ ph_key|tojson }}, {
+    api_host: host,
+    person_profiles: "identified_only",
+    capture_pageview: true,
+    capture_pageleave: true,
+    respect_dnt: true,
+    mask_personal_data_properties: true,
+    disable_session_recording: {{ 'true' if user else 'false' }},
+    session_recording: { maskAllInputs: true }
+  });
+  {%- if user %}
+  ph.identify({{ user.id|string|tojson }}, { role: {{ (user.role or "student")|tojson }} });
+  {%- endif %}
+  function load() {
+    var s = d.createElement("script");
+    s.async = true; s.crossOrigin = "anonymous";
+    s.src = host.replace(".i.posthog.com", "-assets.i.posthog.com") + "/static/array.js";
+    d.head.appendChild(s);
+  }
+  function later() { (w.requestIdleCallback || function (f) { setTimeout(f, 1); })(load, { timeout: 4000 }); }
+  if (d.readyState === "complete") later(); else w.addEventListener("load", later);
+})(window, document);
+</script>
+{%- endif %}

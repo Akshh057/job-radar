@@ -59,6 +59,11 @@ class Settings(BaseSettings):
     # X (Twitter) API v2 recent search, optional paid source.
     x_bearer_token: str = ""
 
+    # PostHog product analytics (project API key, starts with "phc_"). Empty = no tracking
+    # script at all. The browser library loads only after the page has finished loading.
+    posthog_key: str = ""
+    posthog_host: str = "https://us.i.posthog.com"  # https://eu.i.posthog.com for the EU cloud
+
     # Resume storage: local folder in dev, S3-compatible bucket later.
     upload_dir: str = "data/uploads"
 
