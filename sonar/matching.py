@@ -27,7 +27,7 @@ from sonar import career
 from sonar import tracks as kinds
 from sonar import fields as job_fields
 from sonar.fmt import indian_digits
-from sonar.markets import CITY_TO_MARKET, effective_markets
+from sonar.markets import CITY_TO_MARKET, effective_markets, is_foreign_regional_remote
 from sonar.models import Job, Match, Profile, User
 from sonar.queue import enqueue
 
@@ -60,6 +60,78 @@ class Fit:
 
 _ENTRY_TITLE = re.compile(r"\b(intern|internship|interns|fresher|freshers|trainee|graduate engineer trainee|"
                           r"campus|new grad|entry[- ]level|apprentice)\b", re.I)
+
+# Concrete programming languages, runtimes, frameworks & data platforms.
+# When a tech job names concrete stack requirements (e.g. VB6/.NET/C# or PySpark/Hadoop)
+# and the candidate's resume has concrete tech skills with ZERO overlap, it's a stack mismatch.
+_CONCRETE_STACK_RX: dict[str, re.Pattern] = {
+    "python": re.compile(r"\bpython\b", re.I),
+    "javascript": re.compile(r"\b(?:javascript|js|ecmascript)\b", re.I),
+    "typescript": re.compile(r"\b(?:typescript|ts)\b", re.I),
+    "react": re.compile(r"\breact(?:\.?js)?\b(?!\s+native)", re.I),
+    "next.js": re.compile(r"\bnext\.?js\b", re.I),
+    "vue": re.compile(r"\bvue(?:\.?js)?\b", re.I),
+    "angular": re.compile(r"\bangular(?:\.?js)?\b", re.I),
+    "svelte": re.compile(r"\bsvelte(?:kit)?\b", re.I),
+    "node.js": re.compile(r"\bnode(?:\.?js)?\b", re.I),
+    "java": re.compile(r"\bjava\b(?!script)", re.I),
+    "spring boot": re.compile(r"\bspring\s?boot\b", re.I),
+    "go": re.compile(r"\b(?:golang|go\s+(?:developer|engineer|backend))\b", re.I),
+    "rust": re.compile(r"\brust\b", re.I),
+    "c#": re.compile(r"(?:^|[\s(/,])c#(?=$|[\s)/,.])|\bcsharp\b", re.I),
+    ".net": re.compile(r"(?:^|[\s(/,])\.net(?:\s?core)?\b|\bdotnet\b|\basp\.net\b", re.I),
+    "vb6": re.compile(r"\bvb6\b|\bvisual\s+basic\b", re.I),
+    "php": re.compile(r"\bphp\b", re.I),
+    "laravel": re.compile(r"\blaravel\b", re.I),
+    "ruby": re.compile(r"\bruby(?:\s+on\s+rails)?\b|\brails\b", re.I),
+    "c++": re.compile(r"(?:^|[\s(/,])c\+\+(?=$|[\s)/,.])|\bcpp\b", re.I),
+    "swift": re.compile(r"\bswift\b", re.I),
+    "kotlin": re.compile(r"\bkotlin\b", re.I),
+    "flutter": re.compile(r"\bflutter\b|\bdart\b", re.I),
+    "react native": re.compile(r"\breact\s+native\b", re.I),
+    "django": re.compile(r"\bdjango\b", re.I),
+    "fastapi": re.compile(r"\bfastapi\b", re.I),
+    "flask": re.compile(r"\bflask\b", re.I),
+    "pyspark": re.compile(r"\bpyspark\b", re.I),
+    "hadoop": re.compile(r"\bhadoop\b", re.I),
+    "spark": re.compile(r"\b(?:apache\s+)?spark\b", re.I),
+    "databricks": re.compile(r"\bdatabricks\b", re.I),
+    "snowflake": re.compile(r"\bsnowflake\b", re.I),
+    "airflow": re.compile(r"\bairflow\b", re.I),
+    "pytorch": re.compile(r"\bpytorch\b", re.I),
+    "tensorflow": re.compile(r"\btensorflow\b", re.I),
+    "mlops": re.compile(r"\bmlops\b|\bllmops\b", re.I),
+    "power bi": re.compile(r"\bpower\s?bi\b", re.I),
+    "tableau": re.compile(r"\btableau\b", re.I),
+    "sql": re.compile(r"\b(?:sql|postgresql|postgres|mysql|sql\s+server)\b", re.I),
+    "mongodb": re.compile(r"\bmongodb\b|\bmongo\b", re.I),
+    "kubernetes": re.compile(r"\bkubernetes\b|\bk8s\b", re.I),
+    "terraform": re.compile(r"\bterraform\b", re.I),
+    "solidity": re.compile(r"\bsolidity\b", re.I),
+}
+# JS/TS ecosystem skills overlap closely enough (e.g. a TypeScript/React dev fits a JavaScript/React role).
+_STACK_FAMILIES = {
+    "javascript": {"javascript", "typescript", "react", "next.js", "vue", "svelte", "node.js"},
+    "typescript": {"javascript", "typescript", "react", "next.js", "vue", "svelte", "node.js"},
+}
+_DATA_SPECIALIST_TITLE = re.compile(
+    r"data[\s-]?(?:scientist|engineer)|lead\s*data\s*scientist|\bmlops\b|\bllmops\b|"
+    r"\bpyspark\b|\bhadoop\b|\bapache\s?spark\b|\bdatabricks\b|\bstatistical\s+model",
+    re.I,
+)
+
+
+def _extract_concrete_stack(*chunks: str, skill_list: list[str] | set[str] = ()) -> set[str]:
+    blob = " ".join(c for c in chunks if c)
+    found: set[str] = set()
+    for s in skill_list or ():
+        c = career.canonical_skill(s)
+        if c in _CONCRETE_STACK_RX:
+            found.add(c)
+    for key, rx in _CONCRETE_STACK_RX.items():
+        if key not in found and rx.search(blob):
+            found.add(key)
+    return found
 
 
 def person_tracks(p: Profile) -> list[str]:
@@ -102,11 +174,15 @@ def score(job: Job, p: Profile) -> Fit:
 
     jm = job.market or "india"
     wanted = set(effective_markets(p))
+    if is_foreign_regional_remote(job.location or "", wanted):
+        return Fit(0, blocked="outside your markets")
     in_market = jm in wanted or (job.remote and p.remote_ok and (jm == "global" or "global" in wanted))
     if not in_market:
         return Fit(0, blocked="outside India" if wanted == {"india"} else "outside your markets")
     if p.job_field and job_fields.of_job(job) != p.job_field:  # the person picked Tech only, or non-tech only
         return Fit(0, blocked="tech jobs only" if p.job_field == job_fields.TECH else "non-tech jobs only")
+    if p.roles and job.role_category and job.role_category != "other" and job.role_category not in p.roles:
+        return Fit(0, blocked="other role")
 
     # Resolve engineering tracks using BOTH the job title and description (via work_profile),
     # and the person's resume-derived or picked tracks.
@@ -115,6 +191,42 @@ def score(job: Job, p: Profile) -> Fit:
     why_not = kinds.blocked(job.title, job.role_category, p_tracks, p.hidden_words or [], job_track_set=j_tracks)
     if why_not:
         return Fit(0, blocked=why_not)
+
+    # Data Scientist / Data Engineer / MLOps / Hadoop specialist guard: a web/mobile engineer
+    # whose resume mentions "AI" or "LLM" shouldn't get Lead Data Scientist or PySpark Data Engineer.
+    p_primary = cp.get("primary_track") or ""
+    p_themes_set = set(cp.get("work_themes") or [])
+    if (
+        p_primary in ("frontend", "backend", "fullstack", "mobile")
+        and "data" not in (p.roles or [])
+        and not (p_themes_set & {"ml_modeling", "data_pipelines", "bi_analytics"})
+        and _DATA_SPECIALIST_TITLE.search(f"{job.title or ''} {' '.join(job.skills or [])}")
+    ):
+        return Fit(0, blocked="data/ML specialist role")
+
+    # Concrete tech-stack guard: if a tech job explicitly specifies languages/frameworks
+    # (e.g. VB6 / .NET / C# or PySpark / Hadoop) and the candidate has concrete tech skills
+    # on their resume with ZERO overlap, block instead of matching on generic points.
+    if job.role_category in ("software", "data") and has_resume:
+        j_concrete = _extract_concrete_stack(
+            job.title or "", job.summary or "", (job.raw_text or "")[:1200],
+            skill_list=list(job.skills or []) + list(wp.get("core_skills") or []),
+        )
+        p_concrete = _extract_concrete_stack(
+            p.resume_text or "",
+            skill_list=list(p.skills or []) + list(cp.get("core_skills") or []) + list(cp.get("secondary_skills") or []),
+        )
+        # For software engineering roles that name a primary language/framework (e.g. C# / .NET / SQL Server),
+        # don't let generic "sql" alone bridge an otherwise unrelated stack.
+        if job.role_category == "software" and len(j_concrete - {"sql"}) >= 1:
+            j_primary_stack = j_concrete - {"sql"}
+        else:
+            j_primary_stack = j_concrete
+        p_expanded = set(p_concrete)
+        for sk in list(p_concrete):
+            p_expanded |= _STACK_FAMILIES.get(sk, set())
+        if j_primary_stack and p_concrete and not (j_primary_stack & p_expanded):
+            return Fit(0, blocked="different tech stack")
 
     if jm == "india" and p.min_stipend and job.stipend_max and job.stipend_max < p.min_stipend:
         return Fit(0, blocked="pays below your minimum")
@@ -159,10 +271,11 @@ def score(job: Job, p: Profile) -> Fit:
         elif j_tracks & resume_tracks_exp:
             spec_pts = 18
             role_backed = True
-            if primary_track == "fullstack":
+            matched = sorted(j_tracks & resume_tracks_exp)
+            if primary_track == "fullstack" and (set(matched) & kinds.WEB_TRACKS):
                 reasons.append("fits your full-stack background")
             else:
-                matched_t = sorted(j_tracks & resume_tracks_exp)[0]
+                matched_t = matched[0]
                 reasons.append(f"{_TRACK_SHORT.get(matched_t, matched_t)} experience")
         elif j_tracks == {"fullstack"} and (resume_tracks_exp & {"frontend", "backend"}):
             # Frontend-only or backend-only candidate on a full-stack role: partial credit only;
@@ -403,7 +516,9 @@ def _after_match(s: Session, p: Profile, job: Job, fit: Fit) -> None:
 _BLOCK_GROUP = {"pays below your minimum": "stipend", "not in your cities": "cities",
                 "outside India": "markets", "outside your markets": "markets",
                 "experienced hires only": "experience", "entry-level role": "entry",
-                "tech jobs only": "field", "non-tech jobs only": "field"}
+                "tech jobs only": "field", "non-tech jobs only": "field",
+                "other role": "roles", "different tech stack": "kind",
+                "data/ML specialist role": "kind"}
 
 
 @dataclass

@@ -697,18 +697,20 @@ def analyze_resume(resume_text: str, resume_summary: str = "") -> dict[str, Any]
 
     primary_track = primary_web or (tracks[0] if tracks else "")
 
-    # 2. Roles from actual work
+    # 3. Domains & work themes from actual work (never the skills dump)
+    domains = extract_domains(work)
+    work_themes = extract_work_themes(work)
+
+    # 2b. Roles from actual work (only add 'data' if the resume actually shows data/ML work,
+    # not merely because a full-stack engineer mentions building an LLM/AI feature).
     roles = _infer_roles(work, text)
     if tracks and "software" not in roles:
         if any(t in ("frontend", "backend", "fullstack", "mobile", "devops", "qa", "security", "erp", "hardware") for t in tracks):
             roles = ["software"] + [r for r in roles if r != "software"]
-    if "ai" in tracks and "data" not in roles:
+    has_data_work = bool(set(work_themes) & {"ml_modeling", "data_pipelines", "bi_analytics"})
+    if "ai" in tracks and has_data_work and "data" not in roles:
         roles.append("data")
     roles = [r for r in roles if r in ROLE_CATEGORIES][:3]
-
-    # 3. Domains & work themes from actual work (never the skills dump)
-    domains = extract_domains(work)
-    work_themes = extract_work_themes(work)
 
     # 4. Tiered skills: core (proven in experience/projects/header) vs secondary (only in skills section)
     has_exp = bool(sections.get("experience") or sections.get("projects"))

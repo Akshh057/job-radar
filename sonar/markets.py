@@ -91,6 +91,19 @@ EUROPE_RE = re.compile(
     r"stockholm|barcelona|warsaw|madrid|lisbon|prague|vienna|copenhagen|oslo|helsinki|milan)\b", re.I,
 )
 REMOTE_RE = re.compile(r"\b(remote|work from home|wfh|anywhere|worldwide|distributed)\b", re.I)
+WORLDWIDE_RE = re.compile(r"\b(worldwide|anywhere|global(?:ly)?|work from anywhere|international)\b", re.I)
+# Countries/regions outside our 3 supported local markets (India, US, UK/Europe).
+# A post saying "Costa Rica (Remote)" or "Canada (Remote)" is restricted to that country,
+# NOT open worldwide.
+FOREIGN_COUNTRY_RE = re.compile(
+    r"\b(canada|ontario|quebec|british columbia|alberta|toronto|vancouver|montreal|nunavut|"
+    r"costa rica|brazil|brasil|sao paulo|mexico|argentina|colombia|chile|peru|uruguay|latam|"
+    r"latin america|south america|australia|sydney|melbourne|new zealand|anz|apac|"
+    r"singapore|japan|tokyo|south korea|seoul|china|hong kong|taiwan|philippines|vietnam|"
+    r"indonesia|malaysia|thailand|pakistan|bangladesh|sri lanka|nigeria|kenya|south africa|"
+    r"egypt|morocco|ghana|uae|dubai|abu dhabi|saudi arabia|qatar|israel|tel aviv|turkey|russia|ukraine)\b",
+    re.I,
+)
 
 
 def canonical_city(c: str) -> str:
@@ -118,8 +131,27 @@ def is_supported_location(location: str) -> bool:
     return bool(INDIA_RE.search(loc) or US_RE.search(loc) or EUROPE_RE.search(loc) or REMOTE_RE.search(loc))
 
 
+def is_foreign_regional_remote(location: str, wanted_markets: set[str] | Iterable[str] = ()) -> bool:
+    """True when a location restricts remote work to a country outside India/US/Europe
+    (e.g. 'Costa Rica (Remote)', 'Canada (Remote)', 'Brazil (Remote)'), unless it also
+    explicitly mentions worldwide/anywhere or one of the user's supported markets."""
+    loc = (location or "").strip()
+    if not loc or not FOREIGN_COUNTRY_RE.search(loc):
+        return False
+    if WORLDWIDE_RE.search(loc):
+        return False
+    wanted = set(wanted_markets)
+    if ("india" in wanted or not wanted) and INDIA_RE.search(loc):
+        return False
+    if ("us" in wanted or not wanted) and US_RE.search(loc):
+        return False
+    if ("europe" in wanted or not wanted) and EUROPE_RE.search(loc):
+        return False
+    return True
+
+
 def detect_market(location: str = "", cities: Iterable[str] = (), remote: bool = False) -> str:
-    """Classify a job into india | us | europe | global."""
+    """Classify a job into india | us | europe | global | other."""
     city_markets = {CITY_TO_MARKET[c] for c in cities if c in CITY_TO_MARKET}
     loc = location or ""
     if "india" in city_markets or INDIA_RE.search(loc):
@@ -128,6 +160,8 @@ def detect_market(location: str = "", cities: Iterable[str] = (), remote: bool =
         return "us"
     if "europe" in city_markets or EUROPE_RE.search(loc):
         return "europe"
+    if is_foreign_regional_remote(loc):
+        return "other"
     if remote or REMOTE_RE.search(loc):
         return "global"
     return "global"

@@ -630,6 +630,101 @@ def test_merge_ai_resume_preserves_holistic_fields():
     assert "node.js" in merged["secondary_skills"] and "node.js" not in merged["core_skills"]
 
 
+def test_fullstack_dev_never_gets_vb6_data_engineer_lead_ds_or_foreign_remote():
+    """Regression test for real bad matches: a 3-year React/TypeScript/Node full-stack dev
+    must NOT match VB6/.NET Costa Rica remote, Hadoop/PySpark Data Engineer, Lead Data Scientist,
+    or Canada Policy Analyst — while matching real React/TypeScript/Node full-stack roles."""
+    resume = (
+        "Akshat Singh — Founding Full-Stack Engineer (3 years)\n"
+        "Experience\n"
+        "SDE-2 Full-Stack Engineer at PrepAngel (2024 - Present)\n"
+        "- Built AI-first edtech web app in React, Next.js, TypeScript, SvelteKit and Node.js.\n"
+        "- Built REST APIs with Express, MongoDB and PostgreSQL.\n"
+        "Skills: React, Next.js, TypeScript, SvelteKit, Vue, Node.js, Express, MongoDB, PostgreSQL\n"
+    )
+    uid = make_student(
+        email="fsdev@example.com",
+        experience_years=3,
+        roles=["software"],
+        tracks=[],
+        markets=["india"],
+        cities=["Bengaluru"],
+        job_types=["full_time"],
+        remote_ok=True,
+        skills=["react", "next", "vue", "svelte", "javascript"],
+        resume_text=resume,
+    )
+    bad_vb6 = make_job(
+        url="https://himalayas.app/jobs/vb6-costa-rica",
+        title="[8BP] Engineering Software Developer (VB6 / .NET)",
+        company="Software Mind",
+        role_category="software", job_type="full_time", level="experienced", min_years=2,
+        market="global", location="Costa Rica (Remote)", cities=[], remote=True,
+        skills=["c#", ".net", "sql server", "azure"],
+        summary="Join our IT applications team working with VB6, C#, .NET, SQL Server and Azure.",
+        raw_text="Engineering Software Developer (VB6 / .NET). Costa Rica (Remote). C#, SQL Server, Azure.",
+    )
+    bad_vb6_india = make_job(
+        url="https://linkedin.com/posts/vb6-india",
+        title="Software Developer (VB6 / .NET / C#)",
+        company="LegacyCorp",
+        role_category="software", job_type="full_time", level="experienced", min_years=2,
+        market="india", location="Bengaluru", cities=["Bengaluru"], remote=False,
+        skills=["c#", ".net", "sql server"],
+        summary="Maintain VB6 and .NET enterprise apps with C# and SQL Server.",
+        raw_text="Hiring Software Developer (VB6 / .NET / C#) in Bengaluru.",
+    )
+    bad_de = make_job(
+        url="https://linkedin.com/posts/direct-hire-de",
+        title="Data Engineer",
+        company="Direct Hire",
+        role_category="data", job_type="full_time", level="experienced", min_years=2,
+        market="india", location="Bengaluru", cities=["Bengaluru"], remote=False,
+        skills=["pyspark", "hadoop", "apache spark", "python"],
+        summary="Hiring Hadoop Spark PySpark Python Data Engineer in Bengaluru.",
+        raw_text="#dataengineer #pyspark #hadoop #apachespark WE ARE HIRING HADOOP SPARK PYTHON DEVELOPER",
+    )
+    bad_ds = make_job(
+        url="https://linkedin.com/posts/lead-ds-genai",
+        title="Leaddatascientist Generativeai",
+        company="Sam H. Baboli, PhD",
+        role_category="software", job_type="full_time", level="experienced", min_years=3,
+        market="global", location="Remote (Worldwide)", cities=[], remote=True,
+        skills=["python", "statistical modelling", "mlops", "llmops", "llm"],
+        summary="Lead Data Scientist building MLOps and statistical modelling pipelines.",
+        raw_text="#leaddatascientist #generativeai #mlops Lead Data Scientist Python MLOps",
+    )
+    bad_policy = make_job(
+        url="https://himalayas.app/jobs/nunavut-policy",
+        title="Senior Policy Analyst",
+        company="Government of Nunavut",
+        role_category="data", job_type="full_time", level="experienced", min_years=2,
+        market="global", location="Canada (Remote)", cities=[], remote=True,
+        skills=["policy-analyst", "housing-analyst"],
+        summary="Senior Policy Analyst for housing policy in Nunavut, Canada.",
+        raw_text="Government of Nunavut Senior Policy Analyst Canada Remote",
+    )
+    good_fs = make_job(
+        url="https://linkedin.com/posts/good-fullstack-blr",
+        title="Full-Stack Engineer (React / Node.js / TypeScript)",
+        company="BuildFast AI",
+        role_category="software", job_type="full_time", level="experienced", min_years=2,
+        market="india", location="Bengaluru", cities=["Bengaluru"], remote=True,
+        skills=["react", "typescript", "node.js", "next.js", "postgresql"],
+        summary="Build AI-powered web product features end-to-end in React, Next.js, TypeScript and Node.js.",
+        raw_text="Hiring Full-Stack Engineer in Bengaluru. Stack: React, TypeScript, Next.js, Node.js, PostgreSQL.",
+    )
+    with session_scope() as s:
+        matching.match_user(s, uid)
+        rows = {m.job_id: m for m in s.scalars(select(Match).where(Match.user_id == uid))}
+        assert bad_vb6 not in rows
+        assert bad_vb6_india not in rows
+        assert bad_de not in rows
+        assert bad_ds not in rows
+        assert bad_policy not in rows
+        assert good_fs in rows and rows[good_fs].score >= 70
+
+
 def test_rematch_does_not_count_or_auto_apply_existing_matches(monkeypatch):
     from sonar.models import Profile
 

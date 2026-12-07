@@ -37,8 +37,9 @@ TRACKS: dict[str, tuple[str, str]] = {
         r"full[\s-]?stack|\bmern\b|\bmean\b|\bproduct\s+engineer\b|\bfounding\s+(?:software\s+)?engineer\b",
     ),
     "mobile": ("Mobile apps", r"\bandroid\b|\bios\b|react native|\bflutter\b|\bmobile\b|\bkotlin\b|\bswift\b"),
-    "ai": ("AI, ML and data", r"\bai\b|\bml\b|machine learning|deep learning|\bllm|gen\s?ai|\bnlp\b|computer vision|"
-                              r"data (scientist|engineer)|\bmlops\b|\bapplied scientist"),
+    "ai": ("AI, ML and data", r"\bai\b|\bml\b|machine learning|deep learning|\bllm|gen(?:erative)?\s?ai|\bnlp\b|computer vision|"
+                              r"data[\s-]?(scientist|engineer)|\bmlops\b|\bllmops\b|\bapplied scientist|"
+                              r"\bpyspark\b|\bhadoop\b|\bdatabricks\b|\bapache\s?spark\b|\bagentic\s?ai\b"),
     "devops": ("DevOps, SRE and cloud", r"devops|\bsre\b|site reliability|\binfra(structure)?\b|\bcloud\b|kubernetes|"
                                         r"\bnetwork\b|systems? engineer|\bplatform\b"),
     "qa": ("QA and testing", r"\bqa\b|quality|\btest(er|ing)?\b|\bsdet\b|validation|verification"),
@@ -63,7 +64,20 @@ EXCLUSIVE = {"qa", "security", "erp", "hardware", "support", "management", "rese
 _RX = {k: re.compile(rx, re.I) for k, (_, rx) in TRACKS.items()}
 LABELS = {k: label for k, (label, _) in TRACKS.items()}
 TECH_CATEGORIES = ("software", "data")
-_NOT_TECH = re.compile(r"recruit|sourcer|talent|\bhr\b|clinical|accountant|\bsales (executive|manager)\b", re.I)
+_NOT_TECH = re.compile(
+    r"recruit|sourcer|talent|\bhr\b|clinical|accountant|\bsales (executive|manager)\b|"
+    r"policy\s+analyst|housing\s+analyst|program\s+and\s+policy|government\s+of|claims\s+analyst|medical\s+billing",
+    re.I,
+)
+# Stricter pattern for inferring the specialist AI/ML/Data track from a person's resume
+# so a full-stack dev who wrote "AI-first startup" or integrated an API isn't flooded with
+# PhD Data Scientist / Hadoop / MLOps roles.
+_RESUME_AI_RX = re.compile(
+    r"machine learning|deep learning|\bpytorch\b|\btensorflow\b|\bmlops\b|\bllmops\b|\bllms?\b|\bgen(?:erative)?\s?ai\b|"
+    r"data[\s-]?(scientist|engineer)|\bml\s+engineer\b|\bai\s+engineer\b|\bapplied scientist\b|"
+    r"computer vision|\bnlp\b|\bpyspark\b|\bhadoop\b|\bdatabricks\b|fine[- ]?tun(?:e|ing)",
+    re.I,
+)
 
 
 def _clean(title: str) -> str:
@@ -125,7 +139,8 @@ def infer_tracks(resume_text: str, summary: str = "", *, include_web: bool = Tru
     for k, rx in _RX.items():
         if k in WEB_TRACKS:
             continue
-        if rx.search(lead) or (k not in EXCLUSIVE and len(rx.findall(body)) >= 3):
+        pat = _RESUME_AI_RX if k == "ai" else rx
+        if pat.search(lead) or (k not in EXCLUSIVE and len(pat.findall(body)) >= 3):
             if k not in out:
                 out.append(k)
     return out
