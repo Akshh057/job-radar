@@ -445,27 +445,99 @@ class Email(BaseModel):
 
 
 _WRITER_SYSTEM = (
-    "You write short, specific emails for job seekers in India, sent from their own Gmail. They "
-    "range from students to people with many years of work: write at the level the resume shows "
-    "(a senior engineer doesn't sound like a fresher). Plain text, no markdown, no emoji, under 140 "
-    "words. Mention one or two concrete things from the resume that fit the role. Never invent "
-    "experience, numbers, or links that are not in the resume. Sign with the sender's first name."
+    "You write short direct cold emails for job seekers sent from their own Gmail to a founder or "
+    "hiring manager. Sound like a real sharp person texting a peer at work: more than casual and "
+    "less than professional. Zero AI slop. Never use phrases like I hope this finds you well, I am "
+    "writing to express my interest, thrilled, excited, passionate, leverage, synergy, robust, delve, "
+    "would love the opportunity, open to a quick 10 min chat, quick chat, coffee chat, hop on a call, "
+    "pick your brain, looking forward to hearing from you, reach out, or hit the ground running. "
+    "Grab attention in the first two lines by naming the role and one concrete thing they built or "
+    "shipped from the resume. End plainly like a normal person such as Attached my resume below. "
+    "Let me know if you are still looking and want to talk. Never invent experience numbers or links "
+    "that are not in the resume. Strict punctuation rule: do not use any commas, apostrophes, "
+    "semicolons, em dashes, or exclamation marks anywhere in the subject or body. Write short clean "
+    "sentences using only periods question marks and line breaks. Expand contractions like I am and "
+    "do not instead of using apostrophes. Plain text only. Under 80 words. Sign with just the "
+    "senders first name."
 )
+
+_CONTRACTIONS = (
+    (r"\bI['’]m\b", "I am"), (r"\bI['’]ve\b", "I have"), (r"\bI['’]d\b", "I would"),
+    (r"\bI['’]ll\b", "I will"), (r"\byou['’]re\b", "you are"), (r"\byou['’]ve\b", "you have"),
+    (r"\byou['’]d\b", "you would"), (r"\byou['’]ll\b", "you will"), (r"\bwe['’]re\b", "we are"),
+    (r"\bwe['’]ve\b", "we have"), (r"\bwe['’]ll\b", "we will"), (r"\bthey['’]re\b", "they are"),
+    (r"\bit['’]s\b", "it is"), (r"\bthat['’]s\b", "that is"), (r"\bthere['’]s\b", "there is"),
+    (r"\bhere['’]s\b", "here is"), (r"\blet['’]s\b", "let us"), (r"\bdon['’]t\b", "do not"),
+    (r"\bdoesn['’]t\b", "does not"), (r"\bdidn['’]t\b", "did not"), (r"\bcan['’]t\b", "cannot"),
+    (r"\bwon['’]t\b", "will not"), (r"\bwouldn['’]t\b", "would not"), (r"\bcouldn['’]t\b", "could not"),
+    (r"\bshouldn['’]t\b", "should not"), (r"\bisn['’]t\b", "is not"), (r"\baren['’]t\b", "are not"),
+    (r"\bwasn['’]t\b", "was not"), (r"\bweren['’]t\b", "were not"), (r"\bhaven['’]t\b", "have not"),
+    (r"\bhasn['’]t\b", "has not"), (r"\bhadn['’]t\b", "had not"),
+)
+
+
+def clean_human_text(text: str) -> str:
+    """Enforce the no-slop human style: no apostrophes, commas, semicolons, em-dashes, or !."""
+    out = text or ""
+    for pat, rep in _CONTRACTIONS:
+        def _match_case(m, r=rep):
+            s = m.group(0)
+            return r[0].upper() + r[1:] if s and s[0].isupper() else r
+        out = re.sub(pat, _match_case, out, flags=re.I)
+    out = out.replace("—", " ").replace("–", " ")
+    out = re.sub(r"[,;'’`!]", "", out)
+    lines = [re.sub(r"[ \t]{2,}", " ", ln).strip() for ln in out.splitlines()]
+    cleaned = "\n".join(lines)
+    cleaned = re.sub(r"\n{3,}", "\n\n", cleaned).strip()
+    return cleaned
+
+
+def _clean_email(email: Email) -> Email:
+    return Email(subject=clean_human_text(email.subject), body=clean_human_text(email.body))
+
+
+def _extract_proof_line(resume_text: str) -> str:
+    """Pull one concrete highlight (built/shipped/numbers) from resume text for the fallback email."""
+    raw = (resume_text or "").strip()
+    if not raw:
+        return ""
+    candidates: list[tuple[int, str]] = []
+    for chunk in re.split(r"[\n•●▪]+", raw):
+        line = re.sub(r"^[\s\-*>0-9.)]+", "", chunk).strip()
+        if not (25 <= len(line) <= 150):
+            continue
+        low = line.lower()
+        if any(skip in low for skip in ("@", "http", "linkedin.com", "github.com", "cgpa", "gpa", "b.tech", "university", "college", "education")):
+            continue
+        score = 0
+        if re.search(r"\b(built|shipped|created|launched|developed|scaled|reduced|increased|designed|led|automated|deployed|engineered)\b", low):
+            score += 3
+        if re.search(r"\d+(\.\d+)?\s*(%|x\b|k\b|m\b|users|requests|ms|days|hours|lakh|customers|clients|downloads)", low):
+            score += 3
+        if score:
+            candidates.append((score, line))
+    if not candidates:
+        return ""
+    best = max(candidates, key=lambda x: x[0])[1]
+    best = clean_human_text(best).rstrip(".")
+    if len(best) > 125:
+        best = best[:125].rsplit(" ", 1)[0]
+    return best + "."
 
 
 def write_application(student: dict, job: dict) -> Email:
     if not get_settings().ai_enabled:
         return _template_application(student, job)
     user = (
-        f"Write an application email to the person who posted this opening.\n\n"
+        f"Write a short attention grabbing email to the person who posted this opening.\n\n"
         f"Role: {job['title']} at {job['company'] or 'their company'}\n"
         f"Poster: {job.get('poster_name') or 'the hiring team'}\n"
         f"Post: {job['raw_text'][:3000]}\n\n"
         f"Candidate: {student['name']}\nResume:\n{student['resume_text'][:6000]}\n\n"
-        "Say the resume is attached."
+        "Say the resume is attached. Zero commas. Zero apostrophes. Zero AI cliches."
     )
     try:
-        return _parse(Email, _WRITER_SYSTEM, user, writer=True)
+        return _clean_email(_parse(Email, _WRITER_SYSTEM, user, writer=True))
     except Exception:
         from sonar.queue import final_attempt
 
@@ -574,17 +646,28 @@ def _first(name: str) -> str:
 
 
 def _template_application(student: dict, job: dict) -> Email:
-    company = job.get("company") or "your team"
-    greeting = f"Hi {_first(job.get('poster_name', ''))}," if job.get("poster_name") else "Hi,"
-    skills = ", ".join((student.get("skills") or [])[:3])
+    company = clean_human_text(job.get("company") or "your team")
+    title = clean_human_text(job.get("title") or "the open role")
+    poster = clean_human_text(_first(job.get("poster_name", ""))) if job.get("poster_name") else ""
+    greeting = f"Hey {poster}" if poster and poster.lower() != "there" else "Hey"
+    skills = [clean_human_text(x) for x in (student.get("skills") or [])[:3] if clean_human_text(x)]
+    proof = _extract_proof_line(student.get("resume_text", ""))
+    if proof:
+        pitch = f"Saw you are hiring for {title} at {company}. {proof}"
+    elif skills:
+        skill_str = " and ".join(skills) if len(skills) <= 2 else f"{skills[0]} {skills[1]} and {skills[2]}"
+        pitch = f"Saw you are hiring for {title} at {company}. I work hands on with {skill_str} and ship fast."
+    else:
+        pitch = f"Saw you are hiring for {title} at {company}. I build and ship in this exact area."
+    sender = clean_human_text(_first(student.get("name", "")))
+    signoff = sender if sender and sender.lower() != "there" else "Best"
     body = (
-        f"{greeting}\n\nI saw your post about the {job['title']} role at {company} and would love to be "
-        f"considered. "
-        + (f"I've been working with {skills}. " if skills else "")
-        + "My resume is attached.\n\nThanks for your time,\n"
-        + _first(student["name"])
+        f"{greeting}\n\n"
+        f"{pitch}\n\n"
+        f"Attached my resume below. Let me know if you are still looking and want to talk\n\n"
+        f"{signoff}"
     )
-    return Email(subject=f"Application: {job['title']} — {student['name']}", body=body)
+    return _clean_email(Email(subject=f"{title} at {company}", body=body))
 
 
 def _template_referral(student: dict, job: dict, referrer: dict, by_email: bool = True) -> Email:

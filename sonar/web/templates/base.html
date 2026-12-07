@@ -5,6 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}{{ settings().app_name }}: hidden jobs and internships, minutes after they’re posted{% endblock %}</title>
   <meta name="description" content="{% block description %}{{ settings().app_name }} finds jobs and internships in LinkedIn and X hiring posts minutes after they go up, applies from your own Gmail, and gets you referrals.{% endblock %}">
+  <meta property="og:site_name" content="{{ settings().app_name }}">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="{{ self.title()|striptags|trim }}">
+  <meta property="og:description" content="{{ self.description()|striptags|trim }}">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="{{ self.title()|striptags|trim }}">
+  <meta name="twitter:description" content="{{ self.description()|striptags|trim }}">
   {% block canonical %}{% endblock %}
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

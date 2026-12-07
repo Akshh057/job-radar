@@ -271,6 +271,27 @@ class Referrer(Base):
     found_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
 
 
+class HiringManager(Base):
+    """Cached hiring manager / team lead contact per (company, team), verified once and reused."""
+
+    __tablename__ = "hiring_managers"
+    __table_args__ = (UniqueConstraint("company_key", "team_key", name="uq_hiring_manager_company_team"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    company_key: Mapped[str] = mapped_column(String(120), index=True)
+    team_key: Mapped[str] = mapped_column(String(40))
+    company: Mapped[str] = mapped_column(String(200), default="")
+    domain: Mapped[str] = mapped_column(String(200), default="")
+    name: Mapped[str] = mapped_column(String(200), default="")
+    title: Mapped[str] = mapped_column(String(300), default="")
+    linkedin_url: Mapped[str] = mapped_column(String(500), default="")
+    email: Mapped[str] = mapped_column(String(320), default="")
+    verify_status: Mapped[str] = mapped_column(String(20), default="none")  # valid | catchall | invalid | unverified | none
+    source: Mapped[str] = mapped_column(String(40), default="none")  # hunter | verify_api | smtp | none
+    checked_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
+
+
 class ReferralRequest(Base):
     __tablename__ = "referral_requests"
     __table_args__ = (UniqueConstraint("user_id", "job_id", "referrer_id"),)

@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
@@ -150,6 +150,154 @@ def home(request: Request, s: Session = Depends(get_db), user=Depends(current_us
         "panel": hero + [j for j in recent if j not in hero],
         "boards": len(load_boards()),
     })
+
+
+def _mask_email(addr: str) -> str:
+    if not addr or "@" not in addr:
+        return ""
+    return "…@" + addr.split("@", 1)[1]
+
+
+def _age_short(dt: Optional[datetime]) -> str:
+    if not dt:
+        return "recent"
+    mins = max(1, int((datetime.now(timezone.utc) - dt).total_seconds() // 60))
+    if mins < 60:
+        return f"{mins}m ago"
+    if mins < 1440:
+        return f"{mins // 60}h ago"
+    return f"{mins // 1440}d ago"
+
+
+def _infer_name(text: str) -> str:
+    for line in (text or "").splitlines()[:4]:
+        s = re.sub(r"[^A-Za-z ]+", " ", line).strip()
+        parts = [w for w in s.split() if len(w) > 1]
+        if 1 <= len(parts) <= 3 and not any(
+            k in s.lower() for k in ("resume", "curriculum", "vitae", "summary", "profile", "developer", "engineer", "skills")
+        ):
+            return " ".join(parts[:2]).title()
+    return ""
+
+
+@router.post("/try", dependencies=[Depends(public_form_limit)])
+def try_demo(
+    resume: Optional[UploadFile] = File(None),
+    about: str = Form(""),
+    name: str = Form(""),
+    market: str = Form("india"),
+    job_id: str = Form(""),
+    s: Session = Depends(get_db),
+):
+    """Zero-signup homepage preview: match a resume or skills blurb against fresh live jobs
+    and draft one human cold email, without writing anything to the database."""
+    from sonar import ai, career, matching
+    from sonar.models import Profile
+    from sonar.resumes import MAX_BYTES, estimate_years, pdf_text
+
+    text = ""
+    if resume is not None and resume.filename:
+        data = resume.file.read(MAX_BYTES + 1)
+        if len(data) > MAX_BYTES:
+            return JSONResponse({"error": "Resume must be under 5 MB."}, status_code=400)
+        if not data.startswith(b"%PDF"):
+            return JSONResponse({"error": "Upload a PDF file, or paste your skills below."}, status_code=400)
+        try:
+            text = pdf_text(data)
+        except Exception:
+            return JSONResponse({"error": "Could not read that PDF. Export it from Word/Docs or type your skills below."}, status_code=400)
+    extra = (about or "").strip()[:2000]
+    combined = "\n".join(x for x in (text, extra) if x).strip()
+    if len(combined) < 12:
+        return JSONResponse({"error": "Upload a resume PDF or write a line about your skills and what you built."}, status_code=400)
+
+    cp = career.analyze_resume(combined)
+    chosen_markets = [market] if market in MARKETS else list(MARKETS)
+    skills = list(dict.fromkeys((cp.get("core_skills") or []) + (cp.get("secondary_skills") or [])))[:20]
+    p = Profile(
+        user_id=0,
+        roles=(cp.get("roles") or [])[:4],
+        tracks=(cp.get("tracks") or [])[:4],
+        hidden_words=[],
+        markets=chosen_markets,
+        cities=[],
+        job_types=["internship", "full_time"],
+        remote_ok=True,
+        job_field="",
+        min_stipend=0,
+        skills=skills,
+        experience_years=estimate_years(combined),
+        resume_text=combined,
+        resume_summary="",
+        career_profile=cp,
+    )
+
+    recent = s.scalars(
+        select(Job)
+        .where(_recent(14))
+        .order_by((Job.direct_email != "").desc(), Job.is_hidden.desc(), Job.posted_at.desc())
+        .limit(350)
+    ).all()
+
+    scored: list[tuple[int, Job, list[str]]] = []
+    for j in recent:
+        fit = matching.score(j, p)
+        if fit.blocked:
+            continue
+        # Prefer jobs with a direct email so the preview email targets a real inbox.
+        rank = fit.score + (15 if j.direct_email else 0) + (8 if j.is_hidden else 0)
+        scored.append((rank, j, fit.reasons[:3]))
+    scored.sort(key=lambda x: (x[0], x[1].posted_at or datetime.min.replace(tzinfo=timezone.utc)), reverse=True)
+
+    picks = scored[:3]
+    if not picks:
+        # Fallback: show the freshest real posts in the selected market (or anywhere) so the demo never feels dead.
+        fallback_jobs = [j for j in recent if j.market in chosen_markets][:3] or recent[:3]
+        picks = [(60, j, ["Fresh hiring post"]) for j in fallback_jobs]
+
+    if not picks:
+        return JSONResponse({"error": "No recent jobs loaded yet. Try again in a few minutes."}, status_code=404)
+
+    target = next((j for _, j, _ in picks if j.id == job_id), picks[0][1])
+    sender_name = (name or "").strip()[:80] or _infer_name(text) or "Alex"
+    student = {"name": sender_name, "email": "", "resume_text": combined, "resume_path": "", "skills": skills}
+    job_dict = {
+        "id": target.id, "title": target.title, "company": target.company, "raw_text": target.raw_text,
+        "poster_name": target.poster_name, "post_url": target.post_url, "direct_email": target.direct_email,
+        "apply_contact": target.apply_contact,
+    }
+    with ai.time_limit(8):
+        draft = ai.write_application(student, job_dict)
+
+    matches_out = [{
+        "id": j.id,
+        "title": j.title,
+        "company": j.company or "Startup team",
+        "location": (j.location or ("Remote" if j.remote else "")).split(",")[0] or "Remote",
+        "age": _age_short(j.posted_at),
+        "source": j.source or "board",
+        "is_hidden": bool(j.is_hidden),
+        "has_email": bool(j.direct_email),
+        "to_masked": _mask_email(j.direct_email),
+        "poster": j.poster_name or j.company or "Hiring team",
+        "reasons": reasons,
+        "url": f"/jobs/{j.id}/{slugify((j.title or '') + ' ' + (j.company or ''))}",
+    } for _, j, reasons in picks]
+
+    return {
+        "matches": matches_out,
+        "email": {
+            "job_id": target.id,
+            "title": target.title,
+            "company": target.company or "Startup team",
+            "poster": target.poster_name or target.company or "Hiring team",
+            "to_masked": _mask_email(target.direct_email),
+            "has_email": bool(target.direct_email),
+            "subject": draft.subject,
+            "body": draft.body,
+            "login_url": f"/auth/google?next=/jobs/{target.id}&ref=home-try",
+        },
+    }
 
 
 @router.get("/jobs")
@@ -458,7 +606,7 @@ def offline(request: Request):
 
 @router.get("/robots.txt", response_class=PlainTextResponse)
 def robots():
-    private = "Disallow: /app\nDisallow: /company\nDisallow: /auth\nDisallow: /screen\n"
+    private = "Disallow: /app\nDisallow: /company\nDisallow: /auth\nDisallow: /screen\nDisallow: /admin\nDisallow: /boost\nDisallow: /try\n"
     ai = "".join(f"User-agent: {b}\nAllow: /\n{private}\n" for b in AI_BOTS)
     return f"User-agent: *\n{private}\n{ai}Sitemap: {get_settings().base_url}/sitemap.xml\n"
 
@@ -466,26 +614,73 @@ def robots():
 @router.get("/sitemap.xml")
 def sitemap(s: Session = Depends(get_db)):
     base = get_settings().base_url
-    urls = ["/", "/jobs", "/us-jobs", "/europe-jobs", "/remote-jobs", "/hidden-jobs", "/fresher-jobs",
+    urls: list[tuple[str, str]] = [
+        (u, "") for u in (
+            "/", "/jobs", "/us-jobs", "/europe-jobs", "/remote-jobs", "/hidden-jobs", "/fresher-jobs",
             "/remote-internships", "/off-campus-drives", "/telegram",
             "/tools/stipend-calculator", "/reports/fresher-hiring", "/for-companies", "/browse", "/blog",
-            "/cold-emails", "/about", "/help", "/pricing", "/contact", "/privacy", "/terms", "/docs"]
+            "/cold-emails", "/about", "/help", "/pricing", "/contact", "/privacy", "/terms", "/docs",
+        )
+    ]
     from sonar import content
     from sonar.web.routes_content import TOP_CITIES, TOP_ROLES
-    urls += [f"/blog/{d.slug}" for d in content.posts()]
-    urls += [f"/roles/{r}-jobs-in-{slugify(c)}" for r in TOP_ROLES for c in TOP_CITIES]
-    urls += [f"/internships/{slugify(c)}" for c in sorted(INDIAN_CITIES)]
-    urls += [f"/fresher-jobs/{slugify(c)}" for c in sorted(INDIAN_CITIES)]
-    urls += ["/hiring", "/changelog"] + [f"/reports/fresher-hiring/{slugify(c)}" for c in sorted(INDIAN_CITIES)]
-    urls += [f"/hiring/{slugify(c)}" for (c,) in s.execute(
+    urls += [(f"/blog/{d.slug}", d.date.isoformat() if d.date else "") for d in content.posts()]
+    urls += [(f"/roles/{r}-jobs-in-{slugify(c)}", "") for r in TOP_ROLES for c in TOP_CITIES]
+    urls += [(f"/internships/{slugify(c)}", "") for c in sorted(INDIAN_CITIES)]
+    urls += [(f"/fresher-jobs/{slugify(c)}", "") for c in sorted(INDIAN_CITIES)]
+    urls += [("/hiring", ""), ("/changelog", "")] + [(f"/reports/fresher-hiring/{slugify(c)}", "") for c in sorted(INDIAN_CITIES)]
+    urls += [(f"/hiring/{slugify(c)}", "") for (c,) in s.execute(
         select(Job.company).where(_recent(60), Job.company != "").group_by(Job.company)
         .having(func.count() >= 1).order_by(func.count().desc()).limit(2000))]
-    for jid, title, company in s.execute(select(Job.id, Job.title, Job.company).where(_recent(30))
-                                         .order_by(Job.posted_at.desc()).limit(5000)):
-        urls.append(f"/jobs/{jid}/{slugify(title + ' ' + company)}")
-    body = "".join(f"<url><loc>{base}{u}</loc></url>" for u in urls)
+    for jid, title, company, posted_at in s.execute(
+        select(Job.id, Job.title, Job.company, Job.posted_at).where(_recent(30))
+        .order_by(Job.posted_at.desc()).limit(5000)
+    ):
+        lastmod = posted_at.date().isoformat() if posted_at else ""
+        urls.append((f"/jobs/{jid}/{slugify(title + ' ' + company)}", lastmod))
+    body = "".join(
+        f"<url><loc>{base}{u}</loc>{f'<lastmod>{lm}</lastmod>' if lm else ''}</url>"
+        for u, lm in urls
+    )
     return Response(f'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{body}</urlset>',
                     media_type="application/xml")
+
+
+@router.get("/api/hidden-jobs.json")
+def api_hidden_jobs(limit: int = 100, days: int = 3, s: Session = Depends(get_db)):
+    """Public read-only feed of fresh hidden hiring posts (for auto-updating GitHub repos and tools).
+    Never exposes raw email addresses; every entry links back to HiringSonar."""
+    lim = max(1, min(limit, 200))
+    win = max(1, min(days, 14))
+    base = get_settings().base_url.rstrip("/")
+    rows = s.scalars(
+        select(Job)
+        .where(_recent(win), Job.is_hidden.is_(True))
+        .order_by((Job.direct_email != "").desc(), Job.posted_at.desc())
+        .limit(lim)
+    ).all()
+    if not rows:
+        rows = s.scalars(select(Job).where(_recent(win)).order_by(Job.posted_at.desc()).limit(lim)).all()
+    items = [{
+        "id": j.id,
+        "title": j.title,
+        "company": j.company or "Startup team",
+        "market": j.market or "india",
+        "location": (j.location or ("Remote" if j.remote else "")).split(",")[0] or "Remote",
+        "remote": bool(j.remote),
+        "role": j.role_category or "software",
+        "job_type": j.job_type or "full_time",
+        "level": j.level or "",
+        "source": j.source or "linkedin",
+        "has_direct_email": bool(j.direct_email),
+        "posted_at": j.posted_at.isoformat() if j.posted_at else "",
+        "age": _age_short(j.posted_at),
+        "url": f"{base}/jobs/{j.id}/{slugify((j.title or '') + ' ' + (j.company or ''))}?ref=github-repo",
+    } for j in rows]
+    return JSONResponse(
+        {"updated_at": datetime.now(timezone.utc).isoformat(), "source": base, "count": len(items), "jobs": items},
+        headers={"Cache-Control": "public, max-age=300"},
+    )
 
 
 # ---------------------------------------------------------------- v1 board + JSON API

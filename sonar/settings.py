@@ -66,6 +66,13 @@ class Settings(BaseSettings):
     # X (Twitter) API v2 recent search, optional paid source.
     x_bearer_token: str = ""
 
+    # Hiring-manager email finder (optional verification APIs; falls back to free MX + SMTP check).
+    hunter_api_key: str = ""
+    email_verify_api_url: str = ""
+    email_verify_api_key: str = ""
+    smtp_verify_enabled: bool = True
+    max_sends_per_manager_week: int = 5
+
     # PostHog product analytics (project API key, starts with "phc_"). Empty = no tracking
     # script at all. The browser library loads only after the page has finished loading.
     posthog_key: str = ""

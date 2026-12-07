@@ -238,6 +238,43 @@ def apply(request: Request, job_id: str, send: bool = Form(False), user: User = 
     return RedirectResponse(f"/app/applications/{app.id}", 303)
 
 
+@router.post("/jobs/{job_id}/find-manager")
+def find_manager(request: Request, job_id: str, user: User = Depends(require_user), s: Session = Depends(get_db)):
+    """Look up (or reuse cached) verified hiring-manager email for a link-only job."""
+    from sonar.services import manager_finder
+
+    job = s.get(Job, job_id)
+    if not job:
+        _404()
+    app = s.scalars(select(Application).where(Application.user_id == user.id, Application.job_id == job_id)).first()
+    if not app:
+        app = actions.prepare_application(s, user.id, job_id)
+    if app.status not in ("manual", "draft"):
+        return RedirectResponse(f"/app/applications/{app.id}", 303)
+    hm = manager_finder.find_for_job(s, job)
+    if not hm or hm.verify_status != "valid" or not hm.email:
+        if hm and hm.name:
+            flash(request, f"Found {hm.name} ({hm.title or job.company}) but could not verify their work email. Apply on their site instead.")
+        else:
+            flash(request, f"Could not find a verified hiring manager email for {job.company or 'this company'}. Apply on their site instead.")
+        return RedirectResponse(f"/app/applications/{app.id}", 303)
+    if not manager_finder.manager_available(s, hm.email):
+        flash(request, "This manager already received several outreach emails this week. Apply on their site so your application stands out.")
+        return RedirectResponse(f"/app/applications/{app.id}", 303)
+    student = actions._student(s, user.id)
+    jdict = {**actions._job(job), "poster_name": hm.name or job.poster_name, "direct_email": hm.email}
+    with ai.time_limit(WEB_AI_SECONDS):
+        draft = ai.write_application(student, jdict)
+    app.to_email = hm.email
+    app.subject = draft.subject[:300]
+    app.body = draft.body
+    app.status = "draft"
+    app.error = ""
+    who = f"{hm.name} ({hm.title})" if hm.name and hm.title else (hm.name or hm.email)
+    flash(request, f"Verified email found for {who}. Review the draft and send from your Gmail.")
+    return RedirectResponse(f"/app/applications/{app.id}", 303)
+
+
 @router.post("/jobs/{job_id}/save")
 def save_job(request: Request, job_id: str, back: str = Form("/app"), user: User = Depends(require_user),
              s: Session = Depends(get_db)):

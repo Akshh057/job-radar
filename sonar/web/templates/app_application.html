@@ -16,6 +16,7 @@
         {% endif %}
         <div class="btn-row">
           <a class="btn btn-primary" href="{{ ext_url }}" target="_blank" rel="noopener">Open application</a>
+          {% if app.job.company %}<form class="inline" method="post" action="/app/jobs/{{ app.job.id }}/find-manager"><button class="btn" type="submit">Find hiring manager email</button></form>{% endif %}
           <form class="inline" method="post" action="/app/applications/{{ app.id }}/status"><input type="hidden" name="status" value="sent"><input type="hidden" name="back" value="/app/applications/{{ app.id }}"><button class="btn" type="submit">I've applied</button></form>
           <form class="inline" method="post" action="/app/jobs/{{ app.job.id }}/referral"><button class="btn btn-ghost" type="submit">Ask for a referral</button></form>
         </div>

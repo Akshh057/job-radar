@@ -210,7 +210,7 @@ def test_slow_ai_in_a_web_request_falls_back_to_the_template(ai_on, monkeypatch)
     with ai.time_limit(0.5):
         email = ai.write_application(student, job)
     assert _time.monotonic() - t0 < 2
-    assert email.body.startswith("Hi Asha,") and "Data Analyst" in email.body
+    assert email.body.startswith("Hey Asha") and "Data Analyst" in email.body
     # Outside a web request (a background task), the error still reaches the queue so it retries.
     ai.set_client(FakeClient(RuntimeError("overloaded")))
     with pytest.raises(RuntimeError):

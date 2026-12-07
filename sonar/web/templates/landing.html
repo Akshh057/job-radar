@@ -1,8 +1,10 @@
 {% extends "base.html" %}
+{% block canonical %}<link rel="canonical" href="{{ settings().base_url }}/">{% endblock %}
 {% block title %}{{ settings().app_name }}: hidden jobs across India, US, Europe &amp; Remote, minutes after they’re posted{% endblock %}
 {% block description %}{{ settings().app_name }} watches LinkedIn, X, Hacker News and {{ boards }} company career pages across India, the US, UK/Europe and Remote, sends you roles that fit, and applies from your own Gmail.{% endblock %}
 {% block head %}
-<link rel="stylesheet" href="/static/home.css?v=16">
+<link rel="stylesheet" href="/static/home.css?v=17">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":{{ settings().app_name|tojson }},"url":{{ settings().base_url|tojson }},"potentialAction":{"@type":"SearchAction","target":{{ (settings().base_url ~ '/jobs?q={search_term_string}')|tojson }},"query-input":"required name=search_term_string"}}</script>
 {% endblock %}
 {% block body_class %}home{% endblock %}
 
@@ -26,7 +28,7 @@
       <p class="hero-lede">{{ settings().app_name }} finds internships and jobs minutes after they’re posted, applies for you from your own Gmail, and gets you referred by people inside the company.</p>
       <div class="hero-act">
         {% if user %}<a class="hs-btn" href="/app">See your matches</a>{% else %}<a class="hs-btn hs-btn-google" href="/auth/google?next=/app&amp;ref=home-hero">{{ i_google() }}Continue with Google</a>{% endif %}
-        <a class="hs-btn hs-btn-ghost" href="/jobs">Browse jobs</a>
+        <a class="hs-btn hs-btn-ghost" href="#try">Try without signing up</a>
       </div>
       <div class="hero-src"><span>Works with</span>
         <span class="lg" tabindex="0" role="img" aria-label="LinkedIn: finds jobs in LinkedIn hiring posts" data-tip="Finds jobs in LinkedIn hiring posts">{{ i_linkedin() }}</span>
@@ -59,6 +61,74 @@
   </div>
 </section>
 
+
+{# ================================================================== try without signing up #}
+<section class="hs-sec try-sec" id="try" aria-labelledby="try-title">
+  <div class="hs-grid">
+    <div class="try-card rv" data-try>
+      <div class="try-left">
+        <p class="kicker">Try it right now</p>
+        <h2 id="try-title" class="sec-h">See your matches and a real email before signing&nbsp;up.</h2>
+        <p class="try-lede">Drop your resume PDF or type what you build. We find 3 live hiring posts and write a short human email you can actually send. Nothing is saved.</p>
+        <form class="try-form" action="/try" method="post" enctype="multipart/form-data" data-try-form>
+          <div class="try-row-2">
+            <label class="try-field">
+              <span>First name (optional)</span>
+              <input type="text" name="name" placeholder="Akshat" maxlength="80" autocomplete="given-name">
+            </label>
+            <label class="try-field">
+              <span>Where you want to work</span>
+              <select name="market">
+                <option value="india">India</option>
+                <option value="us">United States</option>
+                <option value="europe">UK &amp; Europe</option>
+                <option value="global">Global Remote</option>
+                <option value="any">Anywhere</option>
+              </select>
+            </label>
+          </div>
+          <label class="try-field">
+            <span>Skills and one thing you built</span>
+            <textarea name="about" rows="3" placeholder="Python FastAPI Postgres. Built an order queue handling 20k requests a day."></textarea>
+          </label>
+          <div class="try-upload-row">
+            <label class="try-file">
+              <input type="file" name="resume" accept=".pdf,application/pdf" data-try-file>
+              <span data-try-file-label>Or attach resume PDF (optional)</span>
+            </label>
+            <button type="submit" class="hs-btn" data-try-btn>Find matches &amp; write email</button>
+          </div>
+          <p class="try-err" data-try-err hidden></p>
+        </form>
+      </div>
+      <div class="try-right" data-try-out>
+        <div class="try-empty" data-try-empty>
+          <p class="try-eyebrow">What you get in 5 seconds</p>
+          <ul>
+            <li><strong>3 live roles</strong> matched from LinkedIn X HN and company pages</li>
+            <li><strong>1 human cold email</strong> written from your actual work (zero AI fluff)</li>
+            <li><strong>Zero account needed</strong> to preview it</li>
+          </ul>
+        </div>
+        <div class="try-res" data-try-res hidden>
+          <p class="try-eyebrow">Live matches for you <span class="try-hint">Click any role to rewrite the email</span></p>
+          <ul class="try-jobs" data-try-jobs></ul>
+          <div class="try-mail">
+            <div class="try-mail-head">
+              <div><span>To</span><strong data-try-to></strong></div>
+              <div><span>Subject</span><strong data-try-subject></strong></div>
+            </div>
+            <pre class="try-mail-body" data-try-body></pre>
+            <div class="try-mail-acts">
+              <a class="hs-btn hs-btn-google" data-try-send href="/auth/google?next=/app&amp;ref=home-try">{{ i_google() }}Send from my Gmail</a>
+              <button type="button" class="hs-btn hs-btn-ghost" data-try-copy>Copy email</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
 
 {# ================================================================== what you get #}
 <section class="offers" aria-labelledby="offers-title">
@@ -147,9 +217,9 @@
         <div><dt>Subject</dt><dd data-subject>{{ m0.title }} at {{ m0.company }}</dd></div>
       </dl>
       <div class="mu-body">
-        <p data-hi>Hi {{ (m0.poster_name or 'there').split(' ')[0] }},</p>
-        <p>I saw your post about the <span data-role>{{ m0.title }}</span> role at <span data-co>{{ m0.company }}</span>. Last semester I built a dashboard in SQL and Python that our placement cell still uses, and I’d like to do that kind of work with your team.</p>
-        <p>My resume is attached. Could we talk this week?</p>
+        <p data-hi>Hey {{ (m0.poster_name or 'there').split(' ')[0] }}</p>
+        <p>Saw you are hiring for <span data-role>{{ m0.title }}</span> at <span data-co>{{ m0.company }}</span>. Built a dashboard in SQL and Python last semester that our placement cell still uses every week.</p>
+        <p>Attached my resume below. Let me know if you are still looking and want to talk</p>
         <p>Riya</p>
       </div>
       <p class="mu-att"><span aria-hidden="true">PDF</span>Riya_Sharma_Resume.pdf</p>
@@ -315,4 +385,4 @@
 </section>
 {% endblock %}
 
-{% block scripts %}<script src="/static/site.js?v=17" defer></script><script src="/static/home.js?v=10" defer></script>{% endblock %}
+{% block scripts %}<script src="/static/site.js?v=17" defer></script><script src="/static/home.js?v=11" defer></script>{% endblock %}

@@ -65,7 +65,7 @@
       setTimeout(() => {
         const set = (k, v) => { const el = $(`[data-${k}]`, mail); if (el) el.textContent = v; };
         set("role", b.dataset.role); set("co", b.dataset.co); set("to", b.dataset.to);
-        set("subject", `${b.dataset.role} at ${b.dataset.co}`); set("hi", `Hi ${b.dataset.hi},`);
+        set("subject", `${b.dataset.role} at ${b.dataset.co}`); set("hi", `Hey ${b.dataset.hi}`);
         mail.classList.remove("swap");
       }, reduce ? 0 : 180);
     });
@@ -115,6 +115,85 @@
       q.addEventListener("mouseenter", () => pick(q, true));
       q.addEventListener("focus", () => pick(q, true));
     });
+  }
+
+  /* ---------------------------------------------------------------- try without signing up */
+  const tryRoot = $("[data-try]");
+  if (tryRoot) {
+    const form = $("[data-try-form]", tryRoot);
+    const btn = $("[data-try-btn]", tryRoot);
+    const err = $("[data-try-err]", tryRoot);
+    const empty = $("[data-try-empty]", tryRoot);
+    const resBox = $("[data-try-res]", tryRoot);
+    const jobsList = $("[data-try-jobs]", tryRoot);
+    const toEl = $("[data-try-to]", tryRoot);
+    const subjEl = $("[data-try-subject]", tryRoot);
+    const bodyEl = $("[data-try-body]", tryRoot);
+    const sendLink = $("[data-try-send]", tryRoot);
+    const copyBtn = $("[data-try-copy]", tryRoot);
+    const fileIn = $("[data-try-file]", tryRoot);
+    const fileLabel = $("[data-try-file-label]", tryRoot);
+    if (fileIn && fileLabel) {
+      fileIn.addEventListener("change", () => {
+        fileLabel.textContent = fileIn.files && fileIn.files[0] ? fileIn.files[0].name : "Or attach resume PDF (optional)";
+      });
+    }
+    const runTry = async (jobId = "") => {
+      err.hidden = true;
+      btn.disabled = true;
+      const oldLabel = btn.textContent;
+      btn.textContent = jobId ? "Rewriting email…" : "Finding matches…";
+      try {
+        const fd = new FormData(form);
+        if (jobId) fd.set("job_id", jobId);
+        const r = await fetch("/try", { method: "POST", body: fd });
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok) {
+          err.textContent = data.error || "Something went wrong. Try again in a moment.";
+          err.hidden = false;
+          return;
+        }
+        jobsList.textContent = "";
+        data.matches.forEach((m) => {
+          const li = document.createElement("li");
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "try-job" + (m.id === data.email.job_id ? " on" : "");
+          const left = document.createElement("div");
+          const st = document.createElement("strong"); st.textContent = m.title;
+          const sp = document.createElement("span");
+          sp.textContent = `${m.company} · ${m.location} · ${m.age}`;
+          left.append(st, sp);
+          const tag = document.createElement("em");
+          tag.textContent = m.has_email ? "Direct email" : m.source;
+          b.append(left, tag);
+          b.addEventListener("click", () => runTry(m.id));
+          li.append(b);
+          jobsList.append(li);
+        });
+        toEl.textContent = data.email.to_masked ? `${data.email.poster} <${data.email.to_masked}>` : data.email.poster;
+        subjEl.textContent = data.email.subject;
+        bodyEl.textContent = data.email.body;
+        sendLink.href = data.email.login_url;
+        empty.hidden = true;
+        resBox.hidden = false;
+      } catch {
+        err.textContent = "Could not reach the server. Check your connection and try again.";
+        err.hidden = false;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = oldLabel;
+      }
+    };
+    form.addEventListener("submit", (e) => { e.preventDefault(); runTry(); });
+    if (copyBtn) {
+      copyBtn.addEventListener("click", async () => {
+        const full = `Subject: ${subjEl.textContent}\n\n${bodyEl.textContent}`;
+        try { await navigator.clipboard.writeText(full); } catch {}
+        copyBtn.textContent = "Copied";
+        setTimeout(() => { copyBtn.textContent = "Copy email"; }, 1800);
+      });
+    }
   }
 
   /* ---------------------------------------------------------------- entrances: heading, then text, then fragment */

@@ -86,6 +86,8 @@ def main() -> None:
     sub.add_parser("telegram-webhook")
     sub.add_parser("check", help="list settings a production deploy still needs")
     sub.add_parser("dodo-products", help="create the Pro and boost products in Dodo; prints the .env lines")
+    em = sub.add_parser("enrich-managers", help="find and cache verified hiring-manager emails for recent link-only jobs")
+    em.add_argument("--limit", type=int, default=25)
     args = parser.parse_args()
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -147,6 +149,10 @@ def main() -> None:
         from sonar.payments import create_products
 
         print("\n".join(create_products()))
+    elif args.cmd == "enrich-managers":
+        from sonar.services.manager_finder import enrich_recent_jobs
+
+        print(f"verified {enrich_recent_jobs(args.limit)} hiring-manager emails")
 
 
 if __name__ == "__main__":
