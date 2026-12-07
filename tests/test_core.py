@@ -7,7 +7,7 @@ from sonar.channels import bot
 from sonar.channels.base import Inbound
 from sonar.db import session_scope
 from sonar.ingest import save_job
-from sonar.models import Application, Job, Match, OutboxMessage, Task
+from sonar.models import ChannelLink, Application, Job, Match, OutboxMessage, Task
 from sonar.queue import enqueue, handler, run_one
 from sonar.services import actions, gmail
 
@@ -653,3 +653,35 @@ def test_user_lane_skips_background_work():
     assert claim_one(None, BACKGROUND_KINDS)["kind"] == "send_application"
     assert claim_one(BACKGROUND_KINDS)["kind"] == "scrape_linkedin"
     assert requeue_stale(all_running=True) == 2
+
+
+def _start_path(sent):
+    url = sent[-1]["links"][0]["url"]
+    return url[url.index("/start?"):]
+
+
+def test_setup_link_connects_chat_and_says_hello(sent_telegram):
+    from tests.test_web import login
+    from sonar.web.app import create_app
+    from fastapi.testclient import TestClient
+
+    # Signed out: tap Set up, sign in, the chat says hello and points at the last step.
+    bot.handle(Inbound("telegram", "999", "Aarav", text="hi"))
+    drain()
+    c = TestClient(create_app())
+    assert c.get(_start_path(sent_telegram), follow_redirects=False).headers["location"].startswith("/login")
+    login(c, "new@x.com")
+    drain()
+    assert "upload your resume" in sent_telegram[-1]["text"]
+
+    # Already signed in on this browser: the chat links right away, no login round trip.
+    bot.handle(Inbound("telegram", "888", "Diya", text="hi"))
+    drain()
+    c2 = TestClient(create_app())
+    login(c2, "other@x.com")
+    r = c2.get(_start_path(sent_telegram), follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] in ("/app", "/app/onboarding")
+    drain()
+    assert sent_telegram[-1]["text"].startswith("Connected.")
+    with session_scope() as s:
+        assert s.scalars(select(ChannelLink).where(ChannelLink.external_id == "888")).one().user_id

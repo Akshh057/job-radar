@@ -35,7 +35,21 @@ def _link_pending_chat(request: Request, s: Session, user: User, token: Optional
     link = s.scalars(select(ChannelLink).where(
         ChannelLink.channel == data["c"], ChannelLink.external_id == data["x"])).first()
     if link and link.user_id in (None, user.id):
+        newly = link.user_id is None
         link.user_id = user.id
+        if newly:  # say hello in the chat they came from, so it isn't silent until the first match
+            s.flush()
+            from sonar.queue import enqueue
+            from sonar.services.outbox import notify
+
+            p = s.get(Profile, user.id)
+            if p and p.resume_text:
+                notify(s, user.id, f"connected:{link.id}", "Connected. I'll message you here when a job fits you.")
+                enqueue(s, "notify_matches", {"user_id": user.id}, dedupe_key=f"notify_matches:{user.id}")
+            else:
+                notify(s, user.id, f"connected:{link.id}",
+                       "Connected. One last step on the site: upload your resume and pick what you want. "
+                       "Your first matches land here right after.")
 
 
 @router.get("/login")
@@ -59,10 +73,15 @@ def invite_landing(request: Request, code: str, s: Session = Depends(get_db)):
 
 
 @router.get("/start")
-def start_from_chat(request: Request, t: str):
+def start_from_chat(request: Request, t: str, user=Depends(current_user), s: Session = Depends(get_db)):
     """Landing for the link the bot sends to new chats."""
     if not read_link_token(t):
         raise HTTPException(400, "This link expired. Message the bot again for a new one.")
+    if user:  # already signed in on this browser: link the chat now, no login round trip
+        _link_pending_chat(request, s, user, t)
+        p = s.get(Profile, user.id)
+        flash(request, "Telegram connected. New matches will come to your chat.")
+        return RedirectResponse("/app" if p and p.resume_text else "/app/onboarding", 303)
     request.session["chat_link"] = t
     return RedirectResponse("/login?next=/app/onboarding", 303)
 

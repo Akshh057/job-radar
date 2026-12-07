@@ -24,6 +24,7 @@ from sonar.queue import enqueue
 from sonar import skills as skill_list
 from sonar.resumes import MAX_BYTES, pdf_text, store
 from sonar.services import actions, gmail, invites, plans
+from sonar.services.outbox import notify
 from sonar.settings import get_settings
 from sonar.web.deps import flash, render, require_user, status_word, templates
 
@@ -204,6 +205,11 @@ def onboarding_save(
     if new_resume:
         # 12 tries back off to an hour apart, so a day's Gemini quota running out doesn't lose the read.
         enqueue(s, "parse_resume", {"user_id": user.id}, dedupe_key=f"parse_resume:{user.id}", max_attempts=12)
+    # First setup with a chat linked: tell them in the chat (once), so the bot isn't silent.
+    notify(s, user.id, f"setup-done:{user.id}",
+           f"You're all set. {found} {'job fits' if found == 1 else 'jobs fit'} you from the last "
+           f"{matching.BACKFILL_DAYS} days; your top ones are coming here now." if found
+           else "You're all set. I'll message you here as soon as a job fits you.")
     if p.apply_mode == "auto" and not gmail.gmail_connected(s, user.id):
         # Auto-apply sends from their Gmail: ask for it right now, not after drafts pile up.
         flash(request, "Saved. Auto-apply sends from your own Gmail, so connect it now. "
