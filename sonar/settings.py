@@ -47,6 +47,11 @@ class Settings(BaseSettings):
     telegram_bot_token: str = ""
     telegram_webhook_secret: str = ""
     telegram_bot_username: str = ""
+    # Public jobs channel the bot posts fresh jobs to (e.g. "@hiringsonar_jobs"; the bot must be
+    # an admin there). Empty = no channel posting.
+    telegram_channel: str = ""
+    telegram_channel_markets: str = "india,global"  # which markets go to the channel
+    telegram_channel_batch: int = 4  # jobs per run (a run every 30 minutes)
 
     # WhatsApp Cloud API
     whatsapp_token: str = ""

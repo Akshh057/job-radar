@@ -11,6 +11,7 @@ import threading
 import time
 
 from sonar import payments
+from sonar.channels import broadcast
 from sonar.db import session_scope
 from sonar.queue import enqueue
 from sonar.settings import get_settings
@@ -46,6 +47,13 @@ def run(tick: float = 10.0) -> None:
                     last[kind] = now
                 except Exception:  # a database blip must not stop the schedule; retry next tick
                     log.exception("could not enqueue %s", kind)
+        if now - last.get("channel_posts", -1e9) >= 1800:  # a few jobs to the Telegram channel
+            try:
+                with session_scope() as s:
+                    broadcast.post_fresh_jobs(s)
+                last["channel_posts"] = now
+            except Exception:
+                log.exception("could not post to the channel")
         if now - last.get("expire_boosts", -1e9) >= 3600:  # quick SQL, no worker needed
             try:
                 with session_scope() as s:
