@@ -15,6 +15,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 import extractor as heuristics
+from sonar import fields as job_fields
 from sonar.db import get_db
 from sonar.markets import (
     ALL_CITIES, CITIES_BY_MARKET, CITY_ALIASES, INDIAN_CITIES, MARKET_LABELS, MARKETS, US_CITIES,
@@ -60,8 +61,10 @@ def _recent(days: int = 30):
 
 
 def _query_jobs(s: Session, q: str = "", market: str = "", city: str = "", job_type: str = "", role: str = "",
-                level: str = "", remote: bool = False, page: int = 1, days: int = 30, extra=None):
+                level: str = "", remote: bool = False, page: int = 1, days: int = 30, extra=None, field: str = ""):
     conds = [_recent(days)]
+    if field in job_fields.LABELS:
+        conds.append(Job.field == field)
     if market == "global":
         conds.append(or_(Job.market == "global", Job.remote.is_(True)))
     elif market in MARKETS:
@@ -100,12 +103,16 @@ def _list(request: Request, s: Session, user, *, h1: str, title: str, descriptio
     jobs, total = _query_jobs(s, q=q, page=page, **filters)
     kept = [(k, v) for k, v in request.query_params.multi_items() if k != "page" and v]
     pager_prefix = (urlencode(kept) + "&") if kept else ""
+    # Tech / everything-else tabs keep every other filter.
+    rest = [(k, v) for k, v in kept if k != "field"]
+    field_urls = {f: request.url.path + (("?" + urlencode(rest + ([("field", f)] if f else []))) if rest or f else "")
+                  for f in ("", *job_fields.LABELS)}
     return render(request, "jobs_list.html", {
         "user": user, "jobs": jobs, "total": total, "page": page, "pages": max(1, -(-total // PAGE)),
         "h1": h1, "title": title, "description": description, "canonical": canonical, "intro": intro,
         "q": q, "filters": filters, "roles": ROLE_LABELS, "city_slugs": sorted(set(CITY_SLUGS.values())),
         "cities_by_market": CITIES_BY_MARKET, "markets": MARKETS, "market_labels": MARKET_LABELS,
-        "pager_prefix": pager_prefix,
+        "pager_prefix": pager_prefix, "field_labels": job_fields.LABELS, "field_urls": field_urls,
     })
 
 
@@ -147,16 +154,18 @@ def home(request: Request, s: Session = Depends(get_db), user=Depends(current_us
 
 @router.get("/jobs")
 def jobs(request: Request, market: str = "", city: str = "", type: str = "", role: str = "", remote: bool = False,
-         s: Session = Depends(get_db), user=Depends(current_user)):
+         field: str = "", s: Session = Depends(get_db), user=Depends(current_user)):
+    field = field if field in job_fields.LABELS else ""
     market = market if market in MARKETS else ""
     city = CITY_SLUGS.get(slugify(city), "") if city else ""
     where = f"in {city}" if city else (f"in {MARKET_LABELS[market]}" if market and market != "global" else ("(Remote)" if market == "global" else ""))
-    bits = [ROLE_LABELS.get(role, ""), "internships" if type == "internship" else "jobs", where]
+    bits = [ROLE_LABELS.get(role, "") or ("Tech" if field == "tech" else ""),
+            "internships" if type == "internship" else "jobs", where]
     h1 = " ".join(b for b in bits if b).strip().capitalize() or "All jobs"
     return _list(request, s, user, h1=h1, title=f"{h1} posted this month",
                  description="Fresh hiring posts from LinkedIn, X, Hacker News and company career pages across India, US, Europe and Remote.",
                  canonical="/jobs", market=market, city=city, job_type=type if type in ("internship", "full_time") else "",
-                 role=role if role in ROLE_LABELS else "", remote=remote)
+                 role=role if role in ROLE_LABELS else "", remote=remote, field=field)
 
 
 @router.get("/us-jobs")
@@ -277,12 +286,14 @@ def job_page(request: Request, job_id: str, slug: str = "", s: Session = Depends
     # Scraped text goes into a <script> block: escape HTML-significant characters so a
     # post can't close the tag or start a comment/escape sequence.
     ld_json = ld and json.dumps(ld).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+    from sonar.channels.broadcast import channel_for
     from sonar.models import SavedJob
     from sonar.tips import tips_for
 
     saved = bool(user and s.get(SavedJob, (user.id, job.id)))
     return render(request, "job_detail.html", {"user": user, "job": job, "ld": ld_json, "similar": similar,
                                                 "tips": tips_for(job.role_category), "saved": saved,
+                                                "tg_channel": channel_for(job),
                                                 "bot": get_settings().telegram_bot_username,
                                                 "canonical": f"/jobs/{job.id}/{slugify(job.title + ' ' + job.company)}"})
 

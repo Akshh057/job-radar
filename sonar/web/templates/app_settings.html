@@ -5,6 +5,11 @@
   <h1>Settings</h1>
   <div class="grid-2 settings-grid">
   <div class="card">
+    <h2>Profile</h2>
+    <p class="muted">{{ field_label }} · {{ p.roles|join(', ') or 'Any role' }} · {{ market_names|join(', ') }} · {% if p.experience_years is not none %}{{ 'new to work' if p.experience_years == 0 else p.experience_years ~ '+ years' }} · {% endif %}{{ p.cities|join(', ') or 'Any city' }}{% if p.remote_ok %} + remote{% endif %} · {{ 'auto-apply on' if p.apply_mode == 'auto' else 'you approve each send' }}</p>
+    <div class="btn-row"><a class="btn btn-primary" href="/app/profile">Edit profile and resume</a><a class="btn" href="/app/resume">See your resume score</a></div>
+  </div>
+  <div class="card">
     <h2>Plan</h2>
     <p>{{ plan_text }}. {{ sent_today }} of {{ daily_limit }} sent today.</p>
     {% if plan == 'free' and not user.trial_used %}
@@ -44,10 +49,10 @@
     {% endif %}
   </div>
   <div class="card">
-    <h2>Chat</h2>
+    <h2>Telegram</h2>
     {% if chats %}
       <ul>{% for c in chats %}<li>{{ c.channel|capitalize }}{% if c.display_name %} ({{ c.display_name }}){% endif %}{% if c.last_inbound_at %}, last message {{ c.last_inbound_at|age }} ago{% endif %}</li>{% endfor %}</ul>
-    {% else %}<p class="muted">No chat connected yet.</p>{% endif %}
+    {% else %}<p class="muted">Not connected yet. Connect it to get new matches in Telegram the minute they are posted, and apply with one tap.</p>{% endif %}
     {% if tg_url %}<a class="btn" href="{{ tg_url }}" target="_blank" rel="noopener">Connect Telegram</a>{% endif %}
     {% if settings().whatsapp_phone_number_id %}<p class="small muted" style="margin-top:10px">WhatsApp: message our number and tap the setup link it sends you while signed in here.</p>{% endif %}
     {% if not tg_url and not settings().whatsapp_phone_number_id %}<p class="small muted">Chat channels aren't configured on this server yet.</p>{% endif %}
@@ -58,11 +63,6 @@
       <label class="check"><input type="checkbox" name="paused" value="true" {% if user.alerts_paused %}checked{% endif %}> Pause job alerts</label>
       <button class="btn" type="submit" style="margin-top:8px">Save</button>
     </form>
-  </div>
-  <div class="card">
-    <h2>Profile</h2>
-    <p class="muted">{{ p.roles|join(', ') or 'Any role' }} · {{ market_names|join(', ') }} · {% if p.experience_years is not none %}{{ 'new to work' if p.experience_years == 0 else p.experience_years ~ '+ years' }} · {% endif %}{{ p.cities|join(', ') or 'Any city' }}{% if p.remote_ok %} + remote{% endif %} · {{ 'auto-apply on' if p.apply_mode == 'auto' else 'you approve each send' }}</p>
-    <div class="btn-row"><a class="btn" href="/app/onboarding">Edit profile and resume</a><a class="btn" href="/app/resume">See your resume score</a></div>
   </div>
   <div class="card">
     <h2>Your data</h2>

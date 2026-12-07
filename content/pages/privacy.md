@@ -10,7 +10,7 @@ This Privacy Policy explains how {legal_entity} ("{app}", "we", "our") collects,
 ## What we collect
 
 - **Google account information:** your name, email address, and Google account identifier when you sign in with Google (`openid`, `email`, `profile`).
-- **Profile and resume:** the resume PDF you upload, the structured text extracted from it, and the preferences you enter (college, graduation year, roles, markets, cities, experience, skills, and minimum pay).
+- **Profile and resume:** the resume PDF you upload, the structured text extracted from it, and the preferences you enter (college and graduation year if you add them, roles, markets, cities, experience, skills, and minimum pay).
 - **Gmail send permission (optional):** only if you explicitly click **Connect Gmail**, we request the `https://www.googleapis.com/auth/gmail.send` scope so {app} can send job applications, referral requests, and follow-up emails from your own Gmail address. We **never** request read or metadata permissions and **cannot read, list, modify, or delete** any messages in your mailbox.
 - **Chat channels (optional):** your Telegram or WhatsApp identifier and messages you send to our bot if you connect chat alerts.
 - **Activity:** jobs you save, skip, apply to, or request referrals for, and the application statuses you record.
@@ -43,7 +43,7 @@ We use [PostHog](https://posthog.com/privacy) to understand which pages and feat
 ## Who sees what
 
 - **Recipients you email** receive the application or referral email you approve (with your uploaded resume PDF attached) directly from your Gmail address.
-- **Partner companies** (opt-in only) see your first name, college, graduation year, skills, and a short summary. Your email address and resume are shared only after you book an interview with them. You can turn this off any time in your profile.
+- **Partner companies** (opt-in only) see your first name, skills, a short summary, and your college and graduation year if you added them. Your email address and resume are shared only after you book an interview with them. You can turn this off any time in your profile.
 - We do not sell your personal data.
 
 ## Security, retention, and deletion

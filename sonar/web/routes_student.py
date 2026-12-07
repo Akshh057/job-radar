@@ -4,19 +4,21 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from sonar import ai, matching
+from sonar import fields as job_fields
 from sonar import tracks as kinds
 from sonar.ai import ROLE_CATEGORIES
 from sonar.channels.bot import connect_code
 from sonar.db import get_db
 from sonar.markets import ALL_CITIES, CITIES_BY_MARKET, MARKET_LABELS, MARKETS, effective_markets
 from sonar.models import (
-    Application, ChannelLink, InterviewInvite, Job, Match, Profile, ReferralRequest, SavedJob, Screening, Task, User,
+    Application, ChannelLink, InterviewInvite, Job, Match, Profile, ReferralRequest, ResumeFile, SavedJob, Screening,
+    Task, User,
 )
 from sonar.queue import enqueue
 from sonar import skills as skill_list
@@ -54,7 +56,7 @@ def matches(request: Request, show: str = "open", sort: str = "newest", email_on
         return RedirectResponse("/company", 303)
     p = _profile(s, user)
     if not p.resume_text:
-        return RedirectResponse("/app/onboarding", 303)
+        return RedirectResponse("/app/profile", 303)
     saved_ids = set(s.scalars(select(SavedJob.job_id).where(SavedJob.user_id == user.id)))
     limit = max(25, min(n, 1000))  # "Show more" adds 50 at a time
     sort = sort if sort in ("newest", "fit") else "newest"
@@ -98,21 +100,28 @@ def matches(request: Request, show: str = "open", sort: str = "newest", email_on
         sent_today=actions.sent_today(s, user.id), daily_limit=plans.daily_limit(user), plan=plans.effective_plan(user)))
 
 
-@router.get("/onboarding")
+@router.get("/profile")
+@router.get("/onboarding")  # the old address, still linked from chat messages and emails
 def onboarding(request: Request, user: User = Depends(require_user), s: Session = Depends(get_db)):
     p = _profile(s, user)
+    resume_file = s.get(ResumeFile, user.id)
     matching.person_tracks(p)  # show what we read from the resume, ready to change
     return render(request, "onboarding.html", _ctx(
         s, user, p=p, roles=ROLE_CATEGORIES, markets=MARKETS, market_labels=MARKET_LABELS,
         picked_markets=effective_markets(p), cities_by_market=CITIES_BY_MARKET,
-        skill_choices=skill_list.choices(s), track_labels=kinds.LABELS))
+        skill_choices=skill_list.choices(s), track_labels=kinds.LABELS, field_labels=job_fields.LABELS,
+        resume_uploaded_at=resume_file.uploaded_at if resume_file else None))
 
 
+@router.post("/profile")
 @router.post("/onboarding")
 def onboarding_save(
     request: Request,
     resume: Optional[UploadFile] = File(None),
     name: str = Form(""),
+    college: str = Form(""),
+    degree: str = Form(""),
+    job_field: str = Form(""),
     roles: list[str] = Form([]),
     tracks: list[str] = Form([]),
     hidden_words: str = Form(""),
@@ -139,18 +148,20 @@ def onboarding_save(
             text = pdf_text(data)
         except ValueError as e:
             flash(request, str(e))
-            return RedirectResponse("/app/onboarding", 303)
+            return RedirectResponse("/app/profile#resume", 303)
         if len(text) < 80:
             flash(request, "Couldn't read text from that PDF. Export it from Word/Google Docs (not a scan) and try again.")
-            return RedirectResponse("/app/onboarding", 303)
+            return RedirectResponse("/app/profile#resume", 303)
         p.resume_path, p.resume_text = path, text
         p.resume_review, p.resume_reviewed_at = {}, None
         new_resume = True
         invites.reward_inviter(s, user)
     elif not p.resume_text:
         flash(request, "Upload your resume (PDF) to continue.")
-        return RedirectResponse("/app/onboarding", 303)
+        return RedirectResponse("/app/profile#resume", 303)
 
+    p.college, p.degree = college.strip()[:200], degree.strip()[:200]  # both optional
+    p.job_field = job_field if job_field in job_fields.LABELS else ""
     p.roles = [r for r in roles if r in ROLE_CATEGORIES]
     p.tracks = [t for t in tracks if t in kinds.TRACKS]  # empty: worked out from the resume again
     p.hidden_words = [w.strip().lower() for w in hidden_words.split(",") if w.strip()][:30]
@@ -443,6 +454,7 @@ def settings_page(request: Request, user: User = Depends(require_user), s: Sessi
     return render(request, "app_settings.html", _ctx(
         s, user, chats=chats, tg_url=tg_url, gmail_ok=gmail.gmail_connected(s, user.id),
         p=p, market_names=[MARKET_LABELS[m] for m in effective_markets(p)],
+        field_label=job_fields.LABELS.get(p.job_field, "All jobs"),
         plan=plans.effective_plan(user), plan_text=plans.describe(user),
         sent_today=actions.sent_today(s, user.id), daily_limit=plans.daily_limit(user),
         invite_url=f"{st.base_url.rstrip('/')}/i/{invites.code_for(s, user)}", invite=invites.stats(s, user)))
@@ -454,7 +466,7 @@ def settings_page(request: Request, user: User = Depends(require_user), s: Sessi
 def resume_page(request: Request, user: User = Depends(require_user), s: Session = Depends(get_db)):
     p = _profile(s, user)
     if not p.resume_text:
-        return RedirectResponse("/app/onboarding", 303)
+        return RedirectResponse("/app/profile#resume", 303)
     if not p.resume_review:
         _review(p)
     return render(request, "app_resume.html", _ctx(s, user, p=p, review=p.resume_review))
@@ -473,6 +485,16 @@ def _review(p: Profile) -> None:
     with ai.time_limit(WEB_AI_SECONDS):  # too slow: the rule-based review answers instead
         p.resume_review = ai.review_resume(p.resume_text, p.roles)
     p.resume_reviewed_at = datetime.now(timezone.utc)
+
+
+@router.get("/resume/file")
+def resume_file(user: User = Depends(require_user), s: Session = Depends(get_db)):
+    """Your own resume PDF, to check which one we send."""
+    row = s.get(ResumeFile, user.id)
+    if not row:
+        return RedirectResponse("/app/profile#resume", 303)
+    return Response(row.data, media_type="application/pdf",
+                    headers={"Content-Disposition": 'inline; filename="resume.pdf"', "Cache-Control": "private, no-store"})
 
 
 # ---------------------------------------------------------------- your data

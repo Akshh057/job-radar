@@ -118,7 +118,7 @@ def test_v1_api_shape(client):
 def test_student_onboarding_upload_and_matching(client):
     make_job()
     login(client, "aarav@example.com", name="Aarav Mehta")
-    assert client.get("/app", follow_redirects=False).headers["location"] == "/app/onboarding"
+    assert client.get("/app", follow_redirects=False).headers["location"] == "/app/profile"
     pdf = make_pdf("Aarav Mehta. BBA, Christ University 2026. Skills: SQL, Excel, Python. Built a sales dashboard in Power BI.")
     r = client.post("/app/onboarding", files={"resume": ("cv.pdf", pdf, "application/pdf")},
                     data={"roles": ["data"], "cities": ["Bengaluru"], "job_types": ["internship"],

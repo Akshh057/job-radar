@@ -2,8 +2,8 @@
 {% block title %}Company profile · {{ settings().app_name }}{% endblock %}
 {% block main %}
 <div class="wrap" style="max-width:600px">
-  <h1>{% if c %}Company profile{% else %}Tell students who you are{% endif %}</h1>
-  <p class="lede">Students see this name on your interview invites.</p>
+  <h1>{% if c %}Company profile{% else %}Tell candidates who you are{% endif %}</h1>
+  <p class="lede">Candidates see this name on your interview invites.</p>
   <form method="post" action="/company/setup" class="card">
     <div class="field"><label for="name">Company name</label><input id="name" name="name" type="text" required value="{{ c.name if c else '' }}"></div>
     <div class="field"><label for="website">Website</label><input id="website" name="website" type="url" value="{{ c.website if c else '' }}" placeholder="https://"></div>

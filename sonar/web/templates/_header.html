@@ -10,7 +10,7 @@
       <a href="/app"{% if request.url.path == '/app' %} aria-current="page"{% endif %}>Matches{% if nav_counts and (nav_counts.get('new',0) + nav_counts.get('notified',0)) %} <span class="h-count">{{ nav_counts.get('new',0) + nav_counts.get('notified',0) }}</span>{% endif %}</a>
       <a href="/app/applications"{% if request.url.path.startswith('/app/applications') %} aria-current="page"{% endif %}>Applications</a>
       <a href="/app/referrals"{% if request.url.path.startswith('/app/referrals') %} aria-current="page"{% endif %}>Referrals</a>
-      <a href="/app/resume"{% if request.url.path.startswith('/app/resume') %} aria-current="page"{% endif %}>Resume</a>
+      <a href="/app/profile"{% if request.url.path.startswith('/app/profile') or request.url.path.startswith('/app/onboarding') or request.url.path.startswith('/app/resume') %} aria-current="page"{% endif %}>Profile</a>
       <a href="/app/settings"{% if request.url.path.startswith('/app/settings') %} aria-current="page"{% endif %}>Settings</a>
       <a class="h-phone-only" href="/jobs"{% if request.url.path.startswith('/jobs') %} aria-current="page"{% endif %}>Jobs</a>
       <a class="h-btn" href="/jobs">Browse jobs</a>
@@ -21,4 +21,5 @@
       <a class="h-btn" href="/login?ref=nav">Get started</a>
     {% endif %}
   </nav>
+  {% if user and user.role != 'company' %}<form class="h-out" method="post" action="/logout"><button type="submit" class="h-link">Sign out</button></form>{% endif %}
 </header>

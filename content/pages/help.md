@@ -37,7 +37,7 @@ People who have posted publicly that they refer candidates at their company. We 
 
 ## How do exclusive interviews work?
 
-Partner companies see a short, anonymous profile and invite students they like. You pick a slot from your chat. Your email and resume are shared only once you book. If you aren't selected, the company tells you why.
+Partner companies see a short, anonymous profile and invite candidates they like. You pick a slot from your chat. Your email and resume are shared only once you book. If you aren't selected, the company tells you why.
 
 ## How do I stop alerts?
 

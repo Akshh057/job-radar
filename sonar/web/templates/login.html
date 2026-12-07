@@ -5,8 +5,8 @@
 <div class="ph-split">
   <div>
     {% if role == 'company' %}
-      <h1>Hire students directly.</h1>
-      <p class="lede">Sign in with your work Google account, describe a role, and get a ranked shortlist of AI-interviewed students.</p>
+      <h1>Hire the right people, directly.</h1>
+      <p class="lede">Sign in with your work Google account, describe a role, and get a ranked shortlist of AI-interviewed candidates.</p>
     {% elif job %}
       <h1>Sign in to apply</h1>
       <div class="card signin-job" style="margin-top:16px">
@@ -23,7 +23,7 @@
   <div class="card signin">
     <a class="btn btn-primary btn-lg" style="width:100%" href="/auth/google?next={{ next|urlencode }}&role={{ role }}">{% if job %}Continue with Google and apply{% else %}Continue with Google{% endif %}</a>
     <p class="small muted">Signing in shares only your name and email. Sending mail from Gmail is a separate step you choose later.</p>
-    {% if role != 'company' %}<p class="small"><a href="/login?role=company">Hiring? Sign in as a company</a></p>{% else %}<p class="small"><a href="/login">Looking for a job? Sign in as a student</a></p>{% endif %}
+    {% if role != 'company' %}<p class="small"><a href="/login?role=company">Hiring? Sign in as a company</a></p>{% else %}<p class="small"><a href="/login">Looking for a job? Sign in as a job seeker</a></p>{% endif %}
   </div>
 </div>
 {% endblock %}

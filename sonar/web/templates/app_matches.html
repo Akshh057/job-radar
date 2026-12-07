@@ -39,7 +39,7 @@
   {% endfor %}
   {# One setup nudge at a time, most useful first, so the jobs stay near the top on a phone. #}
   {% if p and p.resume_text and p.experience_years is none %}
-  <div class="notice"><span>How many years have you worked full time? We couldn't read it from your resume.</span><a class="btn btn-primary" href="/app/onboarding#experience">Set experience</a></div>
+  <div class="notice"><span>How many years have you worked full time? We couldn't read it from your resume.</span><a class="btn btn-primary" href="/app/profile#about">Set experience</a></div>
   {% elif not gmail_ok %}<div class="notice"><span>Connect Gmail so Apply for me can send from your own address.</span><a class="btn" href="/auth/gmail">Connect Gmail</a></div>
   {% elif not has_chat and (settings().telegram_bot_username or settings().whatsapp_phone_number_id) %}<div class="notice"><span>Get matches on your phone the minute they're posted.</span><a class="btn" href="/app/settings">Connect WhatsApp or Telegram</a></div>
   {% endif %}
@@ -81,6 +81,7 @@
         {% elif key == 'cities' %}<b>{{ n }}</b> are in cities you didn't pick
         {% elif key == 'roles' %}<b>{{ n }}</b> are other roles than {{ p.roles|join(', ') }}
         {% elif key == 'job_type' %}<b>{{ n }}</b> are {{ 'full-time jobs' if p.job_types == ['internship'] else 'internships' }}, which you unchecked
+        {% elif key == 'field' %}<b>{{ n }}</b> are {{ 'non-tech jobs' if p.job_field == 'tech' else 'tech jobs' }}, which you turned off
         {% elif key == 'kind' %}<b>{{ n }}</b> are other kinds of work than you picked
         {% elif key == 'hidden' %}<b>{{ n }}</b> have words you hid in the title
         {% elif key == 'entry' %}<b>{{ n }}</b> are internships or entry-level roles, below your {{ p.experience_years }}+ years
@@ -88,7 +89,7 @@
       {% endfor %}
     </ul>
     {% endif %}
-    <a class="btn btn-primary" href="/app/onboarding">Widen my profile</a>
+    <a class="btn btn-primary" href="/app/profile#wants">Widen my profile</a>
     <a class="btn" href="/jobs">Browse all jobs</a>
   </div>
   {% if why.near %}

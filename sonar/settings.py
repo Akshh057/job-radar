@@ -43,15 +43,17 @@ class Settings(BaseSettings):
     google_client_id: str = ""
     google_client_secret: str = ""
 
-    # Telegram bot (personal chat with each student)
+    # Telegram bot (personal chat with each job seeker)
     telegram_bot_token: str = ""
     telegram_webhook_secret: str = ""
     telegram_bot_username: str = ""
-    # Public jobs channel the bot posts fresh jobs to (e.g. "@hiringsonar_jobs"; the bot must be
-    # an admin there). Empty = no channel posting.
+    # Public jobs channels the bot posts fresh jobs to (the bot must be an admin in each).
+    # Tech jobs go to TELEGRAM_CHANNEL, every other job to TELEGRAM_CHANNEL_GENERAL (sonar.fields
+    # decides which). Only jobs people in India can take are posted (sonar.channels.broadcast).
+    # Empty = that channel is off.
     telegram_channel: str = ""
-    telegram_channel_markets: str = "india,global"  # which markets go to the channel
-    telegram_channel_batch: int = 4  # jobs per run (a run every 30 minutes)
+    telegram_channel_general: str = ""
+    telegram_channel_batch: int = 4  # jobs per channel per run (a run every 30 minutes)
 
     # WhatsApp Cloud API
     whatsapp_token: str = ""

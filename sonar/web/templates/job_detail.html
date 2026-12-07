@@ -69,7 +69,7 @@
     <div class="card card-dark"><h2>Get jobs like this</h2>
       <p>New openings like this land in your chat the minute they're posted. Reply stop any time.</p>
       {% if bot %}<a class="btn btn-primary" style="width:100%" href="https://t.me/{{ bot }}?start=ref-job">Chat on Telegram</a>{% endif %}
-      {% if settings().telegram_channel %}<a class="btn" style="width:100%;margin-top:8px" href="https://t.me/{{ settings().telegram_channel|replace('@', '') }}" rel="noopener" target="_blank">Join the free jobs channel</a>{% endif %}
+      {% if tg_channel %}<a class="btn" style="width:100%;margin-top:8px" href="https://t.me/{{ tg_channel|replace('@', '') }}" rel="noopener" target="_blank">Join the free {{ 'tech ' if tg_channel == settings().telegram_channel else '' }}jobs channel</a>{% endif %}
       <a class="btn" style="width:100%;margin-top:8px" href="/login?ref=job-alerts">Sign up free</a>
     </div>
     {% endif %}

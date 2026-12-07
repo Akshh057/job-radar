@@ -364,7 +364,7 @@ def test_referrer_harvests_from_existing_jobs_and_renders_sonar_and_outreach_kit
     r3 = client.get("/app/referrals")
     assert "Find Figma employees on LinkedIn" in r3.text
     assert "linkedin.com/search/results/people/" in r3.text
-    assert "Ready-to-send LinkedIn DM" in r3.text
+    assert "Your LinkedIn message, ready to send" in r3.text
 
 
 def test_referral_click_never_calls_ai_synchronously_on_false_positive_reference_word(client, monkeypatch):

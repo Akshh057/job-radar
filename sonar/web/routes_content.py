@@ -100,9 +100,9 @@ def llms_txt():
 
 ## Facts
 
-- Applies from the student's own Gmail; the student chooses send-now or review-first.
+- Applies from the job seeker's own Gmail; they choose send-now or review-first.
 - Every listing passes a scam check (fees, earn-per-day pitches, impersonation) before it is shown.
-- Students who aren't selected after an exclusive interview are told why.
+- Candidates who aren't selected after an exclusive interview are told why.
 - Free plan: {s.free_applies_per_day} applications a day; {s.trial_days}-day unlimited trial with no card.
 
 ## Pages

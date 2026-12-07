@@ -1,77 +1,124 @@
 {% extends "base.html" %}
 {% block title %}Your profile · {{ settings().app_name }}{% endblock %}
 {% block main %}
-<div class="wrap" style="max-width:720px">
+<div class="wrap profile-page" style="max-width:760px">
   <h1>{% if p.resume_text %}Your profile{% else %}Set up in a minute{% endif %}</h1>
-  <p class="lede">We match every new hiring post against this. Leave things blank to see more.</p>
-  <form method="post" action="/app/onboarding" enctype="multipart/form-data" class="card">
-    <div class="field"><label for="name">Your name</label><input id="name" name="name" type="text" value="{{ user.name }}" autocomplete="name"></div>
-    <div class="field">
-      <label for="resume">Resume (PDF)</label>
-      <label class="file-pick"><input id="resume" name="resume" type="file" accept="application/pdf" title="" {% if not p.resume_text %}required{% endif %}><span class="btn">Choose PDF</span><span class="file-name" data-empty="{% if p.resume_path %}Current resume kept{% else %}No file chosen{% endif %}">{% if p.resume_path %}Current resume kept{% else %}No file chosen{% endif %}</span></label>
-      <div class="hint">{% if p.resume_path %}You've uploaded one. Pick a file only to replace it.{% else %}This is what we attach when we apply for you. Under 5 MB.{% endif %}</div>
-    </div>
-    <fieldset class="field" style="border:0;padding:0;margin:0 0 18px">
-      <legend style="font-weight:600;font-size:.875rem;margin-bottom:6px">Roles you want</legend>
-      <div class="choices">{% for r in roles %}<label class="choice"><input type="checkbox" name="roles" value="{{ r }}" {% if r in p.roles %}checked{% endif %}><span>{{ "HR" if r == "hr" else r|capitalize }}</span></label>{% endfor %}</div>
-      <div class="hint">Leave empty and we'll use what your resume suggests.</div>
-    </fieldset>
-    <fieldset id="kinds" class="field" style="border:0;padding:0;margin:0 0 18px">
-      <legend style="font-weight:600;font-size:.875rem;margin-bottom:6px">Kind of tech work</legend>
-      <div class="choices">{% for k, label in track_labels.items() %}<label class="choice"><input type="checkbox" name="tracks" value="{{ k }}" {% if k in p.tracks %}checked{% endif %}><span>{{ label }}</span></label>{% endfor %}</div>
-      <div class="hint">For software and data roles. We only show these kinds; QA, SAP, hardware or manager roles stay hidden unless you tick them. Leave empty and we'll read it from your resume.</div>
-    </fieldset>
-    <div class="field">
-      <label for="hidden_words">Hide jobs with these words in the title</label>
-      <input id="hidden_words" name="hidden_words" type="text" value="{{ (p.hidden_words or [])|join(', ') }}" placeholder="odoo, php, sales">
-      <div class="hint">Separate with commas.</div>
-    </div>
-    <fieldset id="markets" class="field" style="border:0;padding:0;margin:0 0 18px">
-      <legend style="font-weight:600;font-size:.875rem;margin-bottom:6px">Where you want to work</legend>
-      <div class="choices">{% for m in markets %}<label class="choice"><input type="checkbox" name="markets" value="{{ m }}" {% if m in picked_markets %}checked{% endif %}><span>{{ market_labels[m] }}</span></label>{% endfor %}</div>
-      <div class="hint">Pick one or more regions. Global Remote includes worldwide remote roles.</div>
-    </fieldset>
-    <fieldset class="field" style="border:0;padding:0;margin:0 0 18px">
-      <legend style="font-weight:600;font-size:.875rem;margin-bottom:6px">Cities (optional)</legend>
-      {% for m in ('india', 'us', 'europe') %}
-      <div class="city-group" data-market-group="{{ m }}">
-        <p class="small muted" style="margin:8px 0 6px;font-weight:600">{{ market_labels[m] }}</p>
-        <div class="choices">{% for c in cities_by_market[m] %}<label class="choice"><input type="checkbox" name="cities" value="{{ c }}" {% if c in p.cities %}checked{% endif %}><span>{{ c }}</span></label>{% endfor %}</div>
+  <p class="lede">{% if p.resume_text %}We match every new hiring post against this. Change anything, then save.{% else %}Upload your resume and pick what you want. Leave things blank to see more jobs.{% endif %}</p>
+  {% if p.resume_text %}
+  <nav class="tabs pf-jump" aria-label="Profile sections">
+    <a href="#about">About you</a><a href="#resume">Resume</a><a href="#skills">Skills</a><a href="#wants">What you want</a><a href="#prefs">Preferences</a>
+  </nav>
+  {% endif %}
+  <form method="post" action="/app/profile" enctype="multipart/form-data" class="pf-form">
+
+    <section class="card pf-sec" id="about">
+      <h2>About you</h2>
+      <div class="field"><label for="name">Your name</label><input id="name" name="name" type="text" value="{{ user.name }}" autocomplete="name"></div>
+      <div class="pf-pair">
+        <div class="field"><label for="college">College or university <span class="muted">(optional)</span></label><input id="college" name="college" type="text" value="{{ p.college }}" autocomplete="organization"></div>
+        <div class="field"><label for="degree">Degree <span class="muted">(optional)</span></label><input id="degree" name="degree" type="text" value="{{ p.degree }}" placeholder="B.Tech CSE, B.Com, MBA…"></div>
       </div>
-      {% endfor %}
-      <label class="check" style="margin-top:10px"><input type="checkbox" name="remote_ok" value="true" {% if p.remote_ok %}checked{% endif %}> Remote roles are fine too</label>
-    </fieldset>
-    <fieldset id="experience" class="field" style="border:0;padding:0;margin:0 0 18px">
-      <legend style="font-weight:600;font-size:.875rem;margin-bottom:6px">Work experience</legend>
-      <div class="choices">
-        {% for v, label in [(0, 'New to work'), (1, '1–2 years'), (3, '3–5 years'), (6, '6–9 years'), (10, '10+ years')] %}
-        <label class="choice"><input type="radio" name="experience" value="{{ v }}" {% if p.experience_years is not none and (p.experience_years >= v) and (loop.last or p.experience_years < [1, 3, 6, 10, 99][loop.index0]) %}checked{% endif %}><span>{{ label }}</span></label>
+      <fieldset id="experience" class="field pf-set">
+        <legend>Work experience</legend>
+        <div class="choices">
+          {% for v, label in [(0, 'New to work'), (1, '1–2 years'), (3, '3–5 years'), (6, '6–9 years'), (10, '10+ years')] %}
+          <label class="choice"><input type="radio" name="experience" value="{{ v }}" {% if p.experience_years is not none and (p.experience_years >= v) and (loop.last or p.experience_years < [1, 3, 6, 10, 99][loop.index0]) %}checked{% endif %}><span>{{ label }}</span></label>
+          {% endfor %}
+        </div>
+        <div class="hint">Full-time work, not internships. Leave empty and we'll read it from your resume.</div>
+      </fieldset>
+    </section>
+
+    <section class="card pf-sec" id="resume">
+      <h2>Resume</h2>
+      {% if p.resume_path %}
+      <div class="pf-resume">
+        <span class="pf-file" aria-hidden="true">PDF</span>
+        <div class="pf-resume-text">
+          <strong>Your current resume</strong>
+          <span class="small muted">{% if resume_uploaded_at %}Uploaded {{ resume_uploaded_at|ist }}{% else %}Uploaded earlier{% endif %} · this is what we attach when we apply for you</span>
+          <span class="small"><a href="/app/resume/file" target="_blank" rel="noopener">View PDF</a> · <a href="/app/resume">See your resume score</a></span>
+        </div>
+      </div>
+      {% endif %}
+      <label class="file-pick" for="resume"><input id="resume" name="resume" type="file" accept="application/pdf" title="" {% if not p.resume_text %}required{% endif %}><span class="btn{% if not p.resume_path %} btn-primary{% endif %}">{% if p.resume_path %}Replace resume{% else %}Upload resume (PDF){% endif %}</span><span class="file-name" data-empty="{% if p.resume_path %}Keeping the current one{% else %}No file chosen{% endif %}">{% if p.resume_path %}Keeping the current one{% else %}No file chosen{% endif %}</span></label>
+      <div class="hint">PDF under 5 MB, exported from Word or Google Docs (not a scan).{% if p.resume_path %} The new one replaces the old one when you save.{% endif %}</div>
+    </section>
+
+    <section class="card pf-sec" id="skills">
+      <h2>Skills</h2>
+      <div class="field skill-field" data-skills='{{ skill_choices|tojson }}'>
+        <label for="skills">Your skills</label>
+        <input id="skills" name="skills" type="text" value="{{ p.skills|join(', ') }}" placeholder="sql, excel, python, figma">
+        <div class="hint">Up to 25. Remove any that are wrong; leave empty and we'll fill this from your resume.</div>
+      </div>
+    </section>
+
+    <section class="card pf-sec" id="wants">
+      <h2>What you want</h2>
+      <fieldset class="field pf-set">
+        <legend>Kind of jobs</legend>
+        <div class="choices">
+          <label class="choice"><input type="radio" name="job_field" value="" {% if not p.job_field %}checked{% endif %}><span>All jobs</span></label>
+          {% for f, label in field_labels.items() %}<label class="choice"><input type="radio" name="job_field" value="{{ f }}" {% if p.job_field == f %}checked{% endif %}><span>{{ label }}</span></label>{% endfor %}
+        </div>
+        <div class="hint">Tech is software, data, product, design, QA, DevOps, IT and hardware. The other side is sales, marketing, ops, finance, HR, support and more.</div>
+      </fieldset>
+      <fieldset class="field pf-set">
+        <legend>Roles</legend>
+        <div class="choices">{% for r in roles %}<label class="choice"><input type="checkbox" name="roles" value="{{ r }}" {% if r in p.roles %}checked{% endif %}><span>{{ "HR" if r == "hr" else r|capitalize }}</span></label>{% endfor %}</div>
+        <div class="hint">Leave empty and we'll use what your resume suggests.</div>
+      </fieldset>
+      <fieldset id="kinds" class="field pf-set" data-tech-only>
+        <legend>Kind of tech work</legend>
+        <div class="choices">{% for k, label in track_labels.items() %}<label class="choice"><input type="checkbox" name="tracks" value="{{ k }}" {% if k in p.tracks %}checked{% endif %}><span>{{ label }}</span></label>{% endfor %}</div>
+        <div class="hint">For software and data roles. We only show these kinds; QA, SAP, hardware or manager roles stay hidden unless you tick them. Leave empty and we'll read it from your resume.</div>
+      </fieldset>
+      <fieldset class="field pf-set">
+        <legend>Looking for</legend>
+        <div class="choices">
+          <label class="choice"><input type="checkbox" name="job_types" value="full_time" {% if 'full_time' in p.job_types %}checked{% endif %}><span>Full-time</span></label>
+          <label class="choice"><input type="checkbox" name="job_types" value="internship" {% if 'internship' in p.job_types %}checked{% endif %}><span>Internships</span></label>
+        </div>
+      </fieldset>
+      <div class="field">
+        <label for="hidden_words">Hide jobs with these words in the title</label>
+        <input id="hidden_words" name="hidden_words" type="text" value="{{ (p.hidden_words or [])|join(', ') }}" placeholder="odoo, php, sales">
+        <div class="hint">Separate with commas.</div>
+      </div>
+    </section>
+
+    <section class="card pf-sec" id="prefs">
+      <h2>Preferences</h2>
+      <fieldset id="markets" class="field pf-set">
+        <legend>Where you want to work</legend>
+        <div class="choices">{% for m in markets %}<label class="choice"><input type="checkbox" name="markets" value="{{ m }}" {% if m in picked_markets %}checked{% endif %}><span>{{ market_labels[m] }}</span></label>{% endfor %}</div>
+        <div class="hint">Pick one or more regions. Global Remote includes worldwide remote roles.</div>
+      </fieldset>
+      <fieldset class="field pf-set">
+        <legend>Cities <span class="muted">(optional)</span></legend>
+        {% for m in ('india', 'us', 'europe') %}
+        <div class="city-group" data-market-group="{{ m }}">
+          <p class="small muted" style="margin:8px 0 6px;font-weight:600">{{ market_labels[m] }}</p>
+          <div class="choices">{% for c in cities_by_market[m] %}<label class="choice"><input type="checkbox" name="cities" value="{{ c }}" {% if c in p.cities %}checked{% endif %}><span>{{ c }}</span></label>{% endfor %}</div>
+        </div>
         {% endfor %}
-      </div>
-      <div class="hint">Full-time work, not internships. Leave empty and we'll read it from your resume.</div>
-    </fieldset>
-    <fieldset class="field" style="border:0;padding:0;margin:0 0 18px">
-      <legend style="font-weight:600;font-size:.875rem;margin-bottom:6px">Looking for</legend>
-      <div class="choices">
-        <label class="choice"><input type="checkbox" name="job_types" value="internship" {% if 'internship' in p.job_types %}checked{% endif %}><span>Internships</span></label>
-        <label class="choice"><input type="checkbox" name="job_types" value="full_time" {% if 'full_time' in p.job_types %}checked{% endif %}><span>Full-time</span></label>
-      </div>
-    </fieldset>
-    <div class="field" data-india-only><label for="min_stipend">Minimum stipend / salary per month (India)</label><div class="money"><span aria-hidden="true">₹</span><input id="min_stipend" name="min_stipend" type="text" inputmode="numeric" autocomplete="off" value="{{ p.min_stipend|indian if p.min_stipend else '' }}" placeholder="0" data-indian></div><div class="hint">India posts that state a lower ₹ number are skipped. Posts without stated pay still come through.</div></div>
-    <div class="field skill-field" data-skills='{{ skill_choices|tojson }}'>
-      <label for="skills">Skills</label>
-      <input id="skills" name="skills" type="text" value="{{ p.skills|join(', ') }}" placeholder="sql, excel, python, figma">
-      <div class="hint">Pick up to 25. Leave empty and we'll fill this from your resume.</div>
+        <label class="check" style="margin-top:10px"><input type="checkbox" name="remote_ok" value="true" {% if p.remote_ok %}checked{% endif %}> Remote roles are fine too</label>
+      </fieldset>
+      <div class="field" data-india-only><label for="min_stipend">Minimum pay per month (India)</label><div class="money"><span aria-hidden="true">₹</span><input id="min_stipend" name="min_stipend" type="text" inputmode="numeric" autocomplete="off" value="{{ p.min_stipend|indian if p.min_stipend else '' }}" placeholder="0" data-indian></div><div class="hint">India posts that state a lower ₹ number are skipped. Posts without stated pay still come through.</div></div>
+      <fieldset class="field pf-set">
+        <legend>When a job matches</legend>
+        <label class="check"><input type="radio" name="apply_mode" value="ask" {% if p.apply_mode != 'auto' %}checked{% endif %}> Show me the email first; I tap Send</label>
+        <label class="check"><input type="radio" name="apply_mode" value="auto" {% if p.apply_mode == 'auto' %}checked{% endif %}> Apply automatically to strong matches ({{ p.auto_apply_min_score }}+), up to {{ settings().max_auto_applies_per_day }} a day</label>
+      </fieldset>
+      <label class="check field"><input type="checkbox" name="visible_to_companies" value="true" {% if p.visible_to_companies %}checked{% endif %}> Let partner companies find me and invite me to interviews (they see your first name, skills and college if you added one; your email and resume only after you book)</label>
+    </section>
+
+    <div class="pf-save">
+      <button class="btn btn-primary btn-lg" type="submit">{% if p.resume_text %}Save profile{% else %}Save and find matches{% endif %}</button>
     </div>
-    <fieldset class="field" style="border:0;padding:0;margin:0 0 18px">
-      <legend style="font-weight:600;font-size:.875rem;margin-bottom:6px">When a job matches</legend>
-      <label class="check"><input type="radio" name="apply_mode" value="ask" {% if p.apply_mode != 'auto' %}checked{% endif %}> Show me the email first; I tap Send</label>
-      <label class="check"><input type="radio" name="apply_mode" value="auto" {% if p.apply_mode == 'auto' %}checked{% endif %}> Apply automatically to strong matches ({{ p.auto_apply_min_score }}+), up to {{ settings().max_auto_applies_per_day }} a day</label>
-    </fieldset>
-    <label class="check field"><input type="checkbox" name="visible_to_companies" value="true" {% if p.visible_to_companies %}checked{% endif %}> Let partner companies find me and invite me to interviews (they see first name, college, skills; your email and resume only after you book)</label>
-    <button class="btn btn-primary btn-lg" type="submit">Save and find matches</button>
   </form>
   {% if p.resume_summary %}<div class="card"><h2>What we read from your resume</h2><p class="muted" style="margin:0">{{ p.resume_summary }}</p></div>{% endif %}
 </div>
 {% endblock %}
-{% block scripts %}{{ super() }}<script src="/static/profile.js?v=3" defer></script>{% endblock %}
+{% block scripts %}{{ super() }}<script src="/static/profile.js?v=4" defer></script>{% endblock %}

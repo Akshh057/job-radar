@@ -96,7 +96,7 @@ def test_leads_list_companies_hiring_freshers_with_matched_students_and_a_messag
     r = client.get("/admin/leads")
     assert r.status_code == 200
     assert "Swiggy" in r.text and "3 matched" in r.text
-    assert "Hi Neha," in r.text and "3 students on HiringSonar already match it" in r.text
+    assert "Hi Neha," in r.text and "3 job seekers on HiringSonar already match it" in r.text
     assert "Akshat, HiringSonar" in r.text and "mailto:hr@swiggy.in" in r.text
     assert "Bigco" not in r.text and "Oldco" not in r.text
 

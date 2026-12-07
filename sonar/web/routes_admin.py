@@ -112,8 +112,8 @@ def _first_name(name: str) -> str:
 
 def _pitch(job: Job, matched: int, sender: str) -> str:
     hi = f"Hi {_first_name(job.poster_name)}," if _first_name(job.poster_name) else "Hi,"
-    students = (f"{matched} students on HiringSonar already match it" if matched >= 3
-                else "we have students on HiringSonar looking for roles like this")
+    students = (f"{matched} job seekers on HiringSonar already match it" if matched >= 3
+                else "we have job seekers on HiringSonar looking for roles like this")
     sign = f"{sender}, HiringSonar" if sender else "HiringSonar"
     return (f"{hi}\n\nSaw that {job.company} is hiring for {job.title}. {students[0].upper()}{students[1:]}.\n\n"
             "If useful, we'll give them a short AI interview and send you the top 5, with the interview notes, "

@@ -25,18 +25,18 @@
       <td><a class="btn" href="/company/screenings/{{ sc.id }}">Report</a></td>
     </tr>{% endfor %}</tbody>
   </table></div>
-  {% else %}<div class="card"><p class="muted" style="margin:0">No one yet. Send the AI interview to students below, or add your own applicants.</p></div>{% endif %}
+  {% else %}<div class="card"><p class="muted" style="margin:0">No one yet. Send the AI interview to people below, or add your own applicants.</p></div>{% endif %}
 
-  <h2 style="margin-top:28px">Students who fit, from our network</h2>
+  <h2 style="margin-top:28px">Candidates who fit, from our network</h2>
   {% if cands %}
   <form method="post" action="/company/openings/{{ o.id }}/screen">
-    <p class="small muted">First name, college and skills only. Email and resume unlock when a student books your final round.</p>
+    <p class="small muted">First name, skills and college (if they added one) only. Email and resume unlock when a candidate books your final round.</p>
     {% for c in cands %}
     <div class="card" style="display:flex;gap:12px;align-items:flex-start">
       <input type="checkbox" name="student_ids" value="{{ c.p.user_id }}" id="st-{{ c.p.user_id }}" {% if loop.index <= 10 %}checked{% endif %} style="margin-top:6px">
       <label for="st-{{ c.p.user_id }}" style="flex:1;font-weight:400">
         <strong>{{ c.first }}</strong> <span class="tag">{{ c.score }} fit</span>
-        <span class="small muted">{{ c.p.college or 'College not stated' }}{% if c.p.grad_year %} · {{ c.p.grad_year }}{% endif %}</span>
+        <span class="small muted">{% if c.p.college %}{{ c.p.college }}{% if c.p.grad_year %} · {{ c.p.grad_year }}{% endif %}{% elif c.p.experience_years %}{{ c.p.experience_years }}+ years of work{% endif %}</span>
         {% if c.p.resume_summary %}<br><span class="small">{{ c.p.resume_summary }}</span>{% endif %}
         <span class="why" style="display:block;margin-top:6px">{% for r in c.reasons %}<span class="tag">{{ r }}</span>{% endfor %}</span>
       </label>
@@ -44,7 +44,7 @@
     {% endfor %}
     <button class="btn btn-primary" type="submit">Send the AI interview to selected</button>
   </form>
-  {% else %}<div class="card"><p class="muted" style="margin:0">No more students fit right now. Wider cities or fewer must-have skills bring more.</p></div>{% endif %}
+  {% else %}<div class="card"><p class="muted" style="margin:0">No more candidates fit right now. Wider cities or fewer must-have skills bring more.</p></div>{% endif %}
 
   <h2 style="margin-top:28px" id="uploaded">Your own applicants</h2>
   <div class="card">

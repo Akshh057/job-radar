@@ -176,7 +176,7 @@ def screen_network(request: Request, opening_id: int, student_ids: list[int] = F
     fit = {p.user_id: sc for p, sc, _ in actions.candidates_for_opening(s, o, limit=500)}
     ids = [i for i in student_ids if i in fit]  # only students who actually fit this opening
     n = recruiting.invite_network(s, o, ids, fit)
-    flash(request, f"Sent the AI interview to {n} student{'s' if n != 1 else ''}. Scores appear here as they finish.")
+    flash(request, f"Sent the AI interview to {n} candidate{'s' if n != 1 else ''}. Scores appear here as they finish.")
     return RedirectResponse(f"/company/openings/{o.id}", 303)
 
 
@@ -267,7 +267,7 @@ def invite(request: Request, opening_id: int, student_id: int = Form(...), slots
         flash(request, "Add at least one future slot.")
         return RedirectResponse(f"/company/openings/{o.id}", 303)
     actions.invite(s, o, student_id, parsed[:3], note.strip()[:500], meeting_link.strip()[:500])
-    flash(request, "Invite sent. The student picks a slot from their chat.")
+    flash(request, "Invite sent. The candidate picks a slot from their chat.")
     return RedirectResponse(f"/company/openings/{o.id}", 303)
 
 
@@ -280,10 +280,10 @@ def outcome(request: Request, invite_id: int, outcome: str = Form(...), feedback
         raise HTTPException(404)
     dest = back if back.startswith("/") and not back.startswith("//") else f"/company/openings/{inv.opening_id}"
     if outcome == "not_selected" and len(feedback.strip()) < 15:
-        flash(request, "Tell the student why in a sentence or two. They see exactly what you write.")
+        flash(request, "Tell the candidate why in a sentence or two. They see exactly what you write.")
         return RedirectResponse(dest, 303)
     actions.record_outcome(s, inv, outcome, feedback)
-    flash(request, "Saved. The student has been told.")
+    flash(request, "Saved. The candidate has been told.")
     return RedirectResponse(dest, 303)
 
 

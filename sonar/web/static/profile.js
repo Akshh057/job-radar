@@ -45,6 +45,17 @@
     syncMarkets();
   }
 
+  // "Kind of tech work" only matters when tech jobs are in the mix.
+  const fieldInputs = [...document.querySelectorAll('input[name="job_field"]')];
+  if (fieldInputs.length) {
+    const syncField = () => {
+      const picked = (fieldInputs.find((i) => i.checked) || {}).value || "";
+      document.querySelectorAll("[data-tech-only]").forEach((el) => { el.hidden = picked === "other"; });
+    };
+    fieldInputs.forEach((i) => i.addEventListener("change", syncField));
+    syncField();
+  }
+
   const field = document.querySelector(".skill-field");
   if (!field) return;
   const MAX = 25, SHOWN = 24;

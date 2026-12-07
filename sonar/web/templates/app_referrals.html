@@ -41,7 +41,8 @@
     </div>
     {% elif x.state == 'none' %}
     {% set ext_url = x.job.apply_contact if x.job.apply_contact and x.job.apply_contact.startswith(('http://', 'https://')) else x.job.post_url %}
-    <p style="margin:0"><span class="status plain">No public post found</span> Nobody at <strong>{{ x.job.company }}</strong> has posted an open referral offer recently for <a href="/jobs/{{ x.job.id }}">{{ x.job.title }}</a> — so we prepared a direct outreach kit for you.</p>
+    <h2 class="ref-h"><a href="/jobs/{{ x.job.id }}">{{ x.job.title }}</a> <span>at {{ x.job.company }}</span></h2>
+    <p class="ref-note"><span class="status plain">No referral post</span> Nobody at {{ x.job.company }} has offered referrals lately. Reach out to people there with the message below.</p>
     <div class="btn-row" style="margin-top:.85rem">
       {% if x.kit %}<a class="btn btn-primary" href="{{ x.kit.linkedin_url }}" target="_blank" rel="noopener">Find {{ x.job.company }} employees on LinkedIn</a>{% endif %}
       {% if x.job.direct_email %}
@@ -51,13 +52,14 @@
       {% endif %}
     </div>
     {% if x.kit %}
-    <details open style="margin-top:.85rem"><summary>Ready-to-send LinkedIn DM</summary>
+    <details open style="margin-top:.85rem"><summary>Your LinkedIn message, ready to send</summary>
       <div class="post-text" id="cold-ref-{{ x.job.id }}" style="margin-top:8px">{{ x.kit.message }}</div>
       <button class="btn" type="button" data-copy="#cold-ref-{{ x.job.id }}" style="margin-top:.75rem">Copy message</button>
     </details>
     {% endif %}
     {% else %}
-    <p style="margin:0"><span class="status plain failed">Couldn't search</span> The search for <strong>{{ x.job.company }}</strong> hit a snag. You can still reach out directly on LinkedIn or try again.</p>
+    <h2 class="ref-h"><a href="/jobs/{{ x.job.id }}">{{ x.job.title }}</a> <span>at {{ x.job.company }}</span></h2>
+    <p class="ref-note"><span class="status plain failed">Couldn't search</span> The search hit a snag. Try again, or reach out on LinkedIn yourself.</p>
     <div class="btn-row" style="margin-top:.75rem">
       {% if x.kit %}<a class="btn btn-primary" href="{{ x.kit.linkedin_url }}" target="_blank" rel="noopener">Find {{ x.job.company }} employees on LinkedIn</a>{% endif %}
       <form class="inline" method="post" action="/app/jobs/{{ x.job.id }}/referral"><button class="btn" type="submit">Try searching again</button></form>

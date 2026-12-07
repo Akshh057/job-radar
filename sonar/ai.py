@@ -397,7 +397,7 @@ def write_application(student: dict, job: dict) -> Email:
         f"Role: {job['title']} at {job['company'] or 'their company'}\n"
         f"Poster: {job.get('poster_name') or 'the hiring team'}\n"
         f"Post: {job['raw_text'][:3000]}\n\n"
-        f"Student: {student['name']}\nResume:\n{student['resume_text'][:6000]}\n\n"
+        f"Candidate: {student['name']}\nResume:\n{student['resume_text'][:6000]}\n\n"
         "Say the resume is attached."
     )
     try:
@@ -487,7 +487,7 @@ def tailor_resume(student: dict, job: dict) -> Optional[TailoredResume]:
     if not get_settings().ai_enabled:
         return None
     user = (
-        f"Rewrite this student's resume bullets to fit the role. Reorder and reword only; never "
+        f"Rewrite this person's resume bullets to fit the role. Reorder and reword only; never "
         f"add anything not in the resume.\n\nRole post:\n{job['raw_text'][:3000]}\n\n"
         f"Resume:\n{student['resume_text'][:8000]}"
     )
@@ -559,16 +559,16 @@ class RoleProfile(BaseModel):
     skills: list[str] = Field(description="Up to 10 concrete skills, lowercase")
     must_haves: list[str] = Field(description="3-5 things a hire must show; skills or behaviours, not degrees")
     nice_to_haves: list[str] = Field(description="Up to 4")
-    questions: list[str] = Field(description="Exactly 5 interview questions for a student or fresher, each answerable "
+    questions: list[str] = Field(description="Exactly 5 interview questions at the level the role needs, each answerable "
                                              "in writing in 3-5 minutes, testing the must-haves with real examples")
     rubric: list[RubricItem] = Field(description="Exactly 4 criteria used to score every candidate the same way")
     task: WorkTask
 
 
 _RECRUITER_SYSTEM = (
-    "You are a recruiter for early-career hiring in India. Companies describe a role the way they would to a "
-    "colleague; you work out what actually matters. Candidates are students and fresh graduates, so judge "
-    "potential and real examples, not years of experience or college brand. Be specific to this role."
+    "You are a recruiter for hiring in India. Companies describe a role the way they would to a "
+    "colleague; you work out what actually matters. Candidates range from fresh graduates to experienced "
+    "people, so judge real examples at the level the role needs, not college brand. Be specific to this role."
 )
 
 

@@ -41,7 +41,7 @@
   </div>
 
   <h2 style="margin-top:1.5rem">Failed applications</h2>
-  {% if failed %}<div class="table-wrap"><table class="table"><thead><tr><th>Student</th><th>Job</th><th>Error</th><th>When</th></tr></thead><tbody>
+  {% if failed %}<div class="table-wrap"><table class="table"><thead><tr><th>Job seeker</th><th>Job</th><th>Error</th><th>When</th></tr></thead><tbody>
     {% for a, email, title, company in failed %}<tr><td>{{ email }}</td><td>{{ title }}<br><span class="small muted">{{ company }}</span></td><td class="small">{{ a.error[:300] }}</td><td>{{ a.created_at.astimezone(ist).strftime('%d %b %H:%M') }}</td></tr>{% endfor %}
   </tbody></table></div>{% else %}<div class="card"><p class="muted" style="margin:0">No failed applications.</p></div>{% endif %}
 

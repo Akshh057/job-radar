@@ -14,8 +14,15 @@
     {% endfor %}
   </nav>
   {% endif %}
+  {% if field_urls %}
+  <nav class="tabs field-tabs" aria-label="Kind of job">
+    <a href="{{ field_urls[''] }}" {% if not filters.field %}aria-current="page"{% endif %}>All jobs</a>
+    {% for f, label in field_labels.items() %}<a href="{{ field_urls[f] }}" {% if filters.field == f %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+  </nav>
+  {% endif %}
   <form method="get" class="filters{% if not (filters.city or filters.role or filters.job_type) %} is-collapsed{% endif %}" role="search">
     {% if canonical == '/jobs' and filters.market %}<input type="hidden" name="market" value="{{ filters.market }}">{% endif %}
+    {% if filters.field %}<input type="hidden" name="field" value="{{ filters.field }}">{% endif %}
     <div class="f-q"><label for="q">Search</label><input id="q" type="search" name="q" value="{{ q }}" placeholder="engineer, analyst, figma, sql…"></div>
     {% if canonical == '/jobs' %}
     <div><label for="city">City</label>

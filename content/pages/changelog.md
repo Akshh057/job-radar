@@ -9,7 +9,7 @@ Questions or something broken? Email {support_email}.
 
 **Send-only Gmail.** Connecting Gmail now asks for one permission: send email as you. We can't read your mail, so follow-ups wait for your tap, and you mark replies in your tracker.
 
-**Resume score.** Every student gets a score out of 100 for how likely their resume is to get a reply, with the fixes that matter most, written for their own resume. Find it under Resume.
+**Resume score.** Everyone gets a score out of 100 for how likely their resume is to get a reply, with the fixes that matter most, written for their own resume. Find it under Profile.
 
 **Match score on every job.** Each match now shows how well it fits you, next to the reasons: your roles, cities, skills and the type of work you picked.
 

@@ -3,7 +3,7 @@ title: For AI agents and developers
 description: What AI assistants and crawlers can read on {app}, and where each thing lives.
 ---
 
-{app} has no public API. Students use it in chat (Telegram, WhatsApp) or on the web.
+{app} has no public API. Job seekers use it in chat (Telegram, WhatsApp) or on the web.
 
 | What | Where |
 | --- | --- |

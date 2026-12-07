@@ -17,6 +17,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, defer, joinedload
 
 from sonar import tracks as kinds
+from sonar import fields as job_fields
 from sonar.fmt import indian_digits
 from sonar.markets import CITY_TO_MARKET, effective_markets
 from sonar.models import Job, Match, Profile, User
@@ -68,6 +69,8 @@ def score(job: Job, p: Profile) -> Fit:
     in_market = jm in wanted or (job.remote and p.remote_ok and (jm == "global" or "global" in wanted))
     if not in_market:
         return Fit(0, blocked="outside India" if wanted == {"india"} else "outside your markets")
+    if p.job_field and job_fields.of_job(job) != p.job_field:  # the person picked Tech only, or non-tech only
+        return Fit(0, blocked="tech jobs only" if p.job_field == job_fields.TECH else "non-tech jobs only")
     why_not = kinds.blocked(job.title, job.role_category, person_tracks(p), p.hidden_words or [])
     if why_not:
         return Fit(0, blocked=why_not)
@@ -219,10 +222,11 @@ def _after_match(s: Session, p: Profile, job: Job, fit: Fit) -> None:
                 dedupe_key=f"auto_apply:{p.user_id}:{job.id}")
 
 
-# Blocker text -> the profile setting a student can change. "needs N+ years" falls through to experience.
+# Blocker text -> the profile setting a person can change. "needs N+ years" falls through to experience.
 _BLOCK_GROUP = {"pays below your minimum": "stipend", "not in your cities": "cities",
                 "outside India": "markets", "outside your markets": "markets",
-                "experienced hires only": "experience", "entry-level role": "entry"}
+                "experienced hires only": "experience", "entry-level role": "entry",
+                "tech jobs only": "field", "non-tech jobs only": "field"}
 
 
 @dataclass

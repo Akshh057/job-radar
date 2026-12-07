@@ -5,7 +5,7 @@
   <article>
     <p class="small"><a href="/company/openings/{{ o.id }}">← {{ o.title }}</a></p>
     <h1 style="margin-bottom:4px">{% if show_identity %}{{ sc.name or sc.email }}{% else %}{{ first }}{% endif %}</h1>
-    <p class="muted" style="margin-top:0">{% if show_identity and (sc.email or sc.user) %}{{ sc.email or sc.user.email }} · {% endif %}{% if p %}{{ p.college or 'College not stated' }}{% if p.grad_year %} · {{ p.grad_year }}{% endif %}{% endif %} · <span class="status {{ sc.stage }}">{{ sc.stage|replace('_', ' ') }}</span></p>
+    <p class="muted" style="margin-top:0">{% if show_identity and (sc.email or sc.user) %}{{ sc.email or sc.user.email }} · {% endif %}{% if p %}{% if p.college %}{{ p.college }}{% if p.grad_year %} · {{ p.grad_year }}{% endif %}{% elif p.experience_years %}{{ p.experience_years }}+ years of work{% else %}From our network{% endif %}{% endif %} · <span class="status {{ sc.stage }}">{{ sc.stage|replace('_', ' ') }}</span></p>
 
     {% set r = sc.interview_report or {} %}
     <div class="stats">
@@ -60,7 +60,7 @@
         <form method="post" action="/company/invites/{{ invite.id }}/outcome" style="margin-top:10px">
           <input type="hidden" name="back" value="/company/screenings/{{ sc.id }}">
           <div class="field"><label for="inv-outcome">After the interview</label><select id="inv-outcome" name="outcome"><option value="selected">Selected</option><option value="not_selected">Not selected</option></select></div>
-          <div class="field"><label for="inv-fb">Feedback (required if not selected)</label><textarea id="inv-fb" name="feedback" rows="3" placeholder="A sentence or two the student will see."></textarea></div>
+          <div class="field"><label for="inv-fb">Feedback (required if not selected)</label><textarea id="inv-fb" name="feedback" rows="3" placeholder="A sentence or two the candidate will see."></textarea></div>
           <button class="btn btn-primary" type="submit">Save outcome</button>
         </form>
         {% elif invite.feedback %}<p class="small muted">Feedback sent: {{ invite.feedback }}</p>{% endif %}

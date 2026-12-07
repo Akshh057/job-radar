@@ -20,7 +20,7 @@
     </div>
     <div>
       <h2>Interviews</h2>
-      {% if invites %}<div class="table-wrap"><table class="table"><thead><tr><th>Student</th><th>Opening</th><th>Status</th></tr></thead><tbody>
+      {% if invites %}<div class="table-wrap"><table class="table"><thead><tr><th>Candidate</th><th>Opening</th><th>Status</th></tr></thead><tbody>
         {% for i in invites %}<tr>
           <td>{% if i.status == 'booked' %}<strong>{{ i.user.name }}</strong><br><span class="small">{{ i.user.email }}</span><br><a class="small" href="/company/invites/{{ i.id }}/resume">Resume</a>{% else %}{{ (i.user.name or 'Student').split(' ')[0] }}{% endif %}</td>
           <td>{{ i.opening.title }}</td>

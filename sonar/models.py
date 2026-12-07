@@ -84,6 +84,7 @@ class Profile(Base):
     cities: Mapped[list[str]] = mapped_column(ARRAY(String), default=list)
     job_types: Mapped[list[str]] = mapped_column(ARRAY(String), default=list)    # internship | full_time
     remote_ok: Mapped[bool] = mapped_column(Boolean, default=True)
+    job_field: Mapped[str] = mapped_column(String(10), default="")  # '' any | tech | other (sonar.fields)
     min_stipend: Mapped[int] = mapped_column(Integer, default=0)                 # INR / month
     skills: Mapped[list[str]] = mapped_column(ARRAY(String), default=list)
     resume_path: Mapped[str] = mapped_column(String(500), default="")  # "db:<user_id>", or a legacy disk path
@@ -187,6 +188,9 @@ class Job(Base):
     is_hidden: Mapped[bool] = mapped_column(Boolean, default=True)  # found in a post, not on a portal
     ai_extracted: Mapped[bool] = mapped_column(Boolean, default=False)
     posted_to_channel: Mapped[bool] = mapped_column(Boolean, default=False)
+    posted_channels: Mapped[list[str]] = mapped_column(ARRAY(String), default=list)  # channel keys: tech, general
+    # tech | other (sonar.fields). '' until worked out; the scheduler fills it within a minute.
+    field: Mapped[str] = mapped_column(String(10), default="", index=True)
     views_count: Mapped[int] = mapped_column(Integer, default=0)
     posted_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
     created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
