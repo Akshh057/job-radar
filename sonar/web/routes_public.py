@@ -709,20 +709,31 @@ def indexnow_key_file(key: str):
 
 
 @router.get("/api/hidden-jobs.json")
-def api_hidden_jobs(limit: int = 100, days: int = 3, s: Session = Depends(get_db)):
+def api_hidden_jobs(limit: int = 100, days: int = 7, field: str = "", s: Session = Depends(get_db)):
     """Public read-only feed of fresh hidden hiring posts (for auto-updating GitHub repos and tools).
     Never exposes raw email addresses; every entry links back to HiringSonar."""
+    from sonar.markets import is_foreign_regional_remote
+
     lim = max(1, min(limit, 200))
     win = max(1, min(days, 14))
     base = get_settings().base_url.rstrip("/")
+    conds = [_recent(win), Job.is_hidden.is_(True)]
+    if field in job_fields.LABELS:
+        conds.append(Job.field == field)
+    if field == job_fields.TECH:
+        conds.append(Job.role_category.in_(("software", "data", "product", "design")))
     rows = s.scalars(
         select(Job)
-        .where(_recent(win), Job.is_hidden.is_(True))
+        .where(*conds)
         .order_by((Job.direct_email != "").desc(), Job.posted_at.desc())
-        .limit(lim)
+        .limit(lim * 2)
     ).all()
+    rows = [j for j in rows if not is_foreign_regional_remote(j.location or "")][:lim]
     if not rows:
-        rows = s.scalars(select(Job).where(_recent(win)).order_by(Job.posted_at.desc()).limit(lim)).all()
+        fallback_conds = [_recent(win)]
+        if field in job_fields.LABELS:
+            fallback_conds.append(Job.field == field)
+        rows = s.scalars(select(Job).where(*fallback_conds).order_by(Job.posted_at.desc()).limit(lim)).all()
     items = [{
         "id": j.id,
         "title": j.title,

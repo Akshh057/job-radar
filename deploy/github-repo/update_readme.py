@@ -11,7 +11,7 @@ import os
 import urllib.request
 from datetime import datetime, timezone
 
-FEED_URL = os.environ.get("HIRINGSONAR_FEED_URL", "https://hiringsonar.com/api/hidden-jobs.json")
+FEED_URL = os.environ.get("HIRINGSONAR_FEED_URL", "https://hiringsonar.com/api/hidden-jobs.json?field=tech&days=7")
 SITE_URL = os.environ.get("HIRINGSONAR_SITE_URL", "https://hiringsonar.com")
 
 SECTIONS = [
