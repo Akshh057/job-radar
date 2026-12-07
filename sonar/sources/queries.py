@@ -31,8 +31,17 @@ GLOBAL_ROLES = [
 EXPERIENCED_WORDS = ("(\"years of experience\" OR \"yrs of experience\" OR \"years experience\" OR experienced "
                      "OR \"immediate joiner\" OR \"immediate joiners\" OR senior OR lead)")
 
-EMAIL_WORDS = ("(\"share your resume\" OR \"send your resume\" OR \"share your cv\" OR \"send your cv\" "
-               "OR \"mail your resume\" OR \"email your resume\" OR \"drop your resume\" OR \"resume at\" OR \"cv at\")")
+# Phrases hiring posts use when they want the resume by email. Google News drops the when:
+# window (and returns years-old posts) once a query ORs several quoted phrases together, so
+# each phrase gets a query of its own. Checked 7 Dec 2026: every one returns fresh posts.
+EMAIL_PHRASES = ['"cv to"', '"resume to"', '"send your cv"', '"send your resume"', '"share your cv"',
+                 '"share your resume"', '"interested candidates" email', "resume gmail.com"]
+
+
+def email_queries(site: str, window: str) -> list[str]:
+    qs = [f"{site} hiring {phrase} when:{window}" for phrase in EMAIL_PHRASES]
+    qs += [f"{site} hiring {roles} resume gmail.com when:{window}" for roles in ROLE_GROUPS]
+    return qs
 
 STUDENT_WORDS = "(intern OR internship OR fresher OR \"freshers\" OR \"2025 batch\" OR \"2026 batch\" OR \"graduate\")"
 EARLY_GLOBAL = "(intern OR internship OR \"new grad\" OR \"entry level\" OR junior OR graduate)"
@@ -51,10 +60,7 @@ def linkedin_queries(window: str = "1d") -> list[str]:
     qs.append(f"site:linkedin.com/posts \"we're hiring\" remote {EXPERIENCED_WORDS} india when:{window}")
     qs.append(f"site:linkedin.com/posts \"off campus\" (drive OR hiring) 2026 when:{window}")
     # Posts that ask for the resume by email: the only jobs auto-apply can send to.
-    for roles in ROLE_GROUPS:
-        qs.append(f"site:linkedin.com/posts hiring {roles} {EMAIL_WORDS} india when:{window}")
-    for city in INDIA_CITIES:
-        qs.append(f"site:linkedin.com/posts hiring ({city}) {EMAIL_WORDS} when:{window}")
+    qs += email_queries("site:linkedin.com/posts", window)
     # United States & UK/Europe & Global Remote
     for hub in US_HUBS:
         qs.append(f"site:linkedin.com/posts \"we're hiring\" ({hub}) (engineer OR product OR design OR data) when:{window}")
@@ -72,6 +78,22 @@ def referrer_queries(company: str, window: str = "90d") -> list[str]:
         f'site:linkedin.com/posts "{c}" ("happy to refer" OR "can refer" OR "refer you" OR "willing to refer" OR "DM for referral") when:{window}',
         f'site:linkedin.com/posts "{c}" ("referral" OR "referring") (hiring OR resume OR DM) when:{window}',
     ]
+
+
+def x_queries(window: str = "2d") -> list[str]:
+    """Hiring posts on x.com, found through Google News (no X API needed). Short queries only:
+    long OR lists make Google ignore the when: window."""
+    site = "site:x.com"
+    qs = email_queries(site, window)
+    qs += [f"{site} hiring ({city}) when:{window}" for city in INDIA_CITIES]
+    qs += [
+        f"{site} hiring (developer OR engineer) india when:{window}",
+        f"{site} hiring (intern OR internship) india when:{window}",
+        f"{site} hiring fresher india when:{window}",
+        f"{site} hiring (designer OR \"product manager\") india when:{window}",
+        f"{site} hiring (marketing OR sales) india when:{window}",
+    ]
+    return qs
 
 
 X_QUERY = (

@@ -90,17 +90,33 @@ def fetch_rss_feed_items(query: str, max_items: int = 40) -> List[Dict[str, str]
         print(f"[Scraper] RSS Fetch Error for query '{query}': {e}")
         return []
 
-def resolve_linkedin_url(rss_link: str) -> Optional[str]:
-    """Decode Google News redirect token to the direct LinkedIn post URL."""
+# Google News links seen in earlier runs, decoded once. Each decode is two requests to Google,
+# and the same posts come back in every 5-minute run, so this saves most of the work.
+_DECODED: Dict[str, Optional[str]] = {}
+_DECODED_MAX = 20_000  # ~8 MB; the server has little memory
+
+
+def decode_gnews(rss_link: str) -> Optional[str]:
+    """The real address behind a Google News RSS link, or None."""
+    if rss_link in _DECODED:
+        return _DECODED[rss_link]
     try:
         result = googlenewsdecoder.gnewsdecoder(rss_link)
-        if result and result.get("success") and result.get("decoded_url"):
-            url = result["decoded_url"]
-            if "linkedin.com/posts/" in url or "linkedin.com/feed/update/" in url:
-                return url
-        return None
-    except Exception as e:
-        return None
+        url = result.get("decoded_url") if result and result.get("success") else None
+    except Exception:
+        return None  # a network error: try again next run
+    if len(_DECODED) >= _DECODED_MAX:
+        _DECODED.clear()
+    _DECODED[rss_link] = url
+    return url
+
+
+def resolve_linkedin_url(rss_link: str) -> Optional[str]:
+    """Decode Google News redirect token to the direct LinkedIn post URL."""
+    url = decode_gnews(rss_link)
+    if url and ("linkedin.com/posts/" in url or "linkedin.com/feed/update/" in url):
+        return url
+    return None
 
 def _parse_og_author(og_title: str, full_text: str) -> tuple[str, str]:
     """Extract (poster_name, poster_headline) from LinkedIn og:title metadata."""

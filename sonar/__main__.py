@@ -102,7 +102,8 @@ def main() -> None:
         problems = st.launch_problems()
         optional = [name for name, ok in (("TELEGRAM_BOT_TOKEN (chat alerts)", bool(st.telegram_bot_token)),
                                           ("WHATSAPP_TOKEN (WhatsApp alerts)", bool(st.whatsapp_token)),
-                                          ("X_BEARER_TOKEN (X as a source)", bool(st.x_bearer_token))) if not ok]
+                                          ("X_BEARER_TOKEN (paid X API; X posts are read for free without it)",
+                                           bool(st.x_bearer_token))) if not ok]
         print("Required for launch:" if problems else "Required for launch: all set.")
         for p in problems:
             print(f"  - {p}")
@@ -131,9 +132,7 @@ def main() -> None:
         from sonar.settings import get_settings
 
         with session_scope() as s:
-            for kind in ("scrape_linkedin", "scrape_hn", "scrape_feeds", "scrape_boards") + (
-                ("scrape_x",) if get_settings().x_bearer_token else ()
-            ):
+            for kind in ("scrape_linkedin", "scrape_x", "scrape_hn", "scrape_feeds", "scrape_boards"):
                 enqueue(s, kind, {}, dedupe_key=f"periodic:{kind}")
         print("queued; a worker will pick them up")
     elif args.cmd == "seed-demo":

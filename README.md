@@ -47,7 +47,7 @@ Step-by-step: [DEPLOY.md](DEPLOY.md). `python -m sonar check` lists what is stil
 | Sign-in + Gmail sending | Google OAuth client, Gmail API enabled | `gmail.send` and `gmail.metadata` are restricted scopes: 100 test users until Google verification + CASA assessment |
 | Telegram chat | Bot from @BotFather, then `python -m sonar telegram-webhook` | |
 | WhatsApp chat | Meta business verification, WhatsApp Cloud API number, an approved `job_alert` template | Free-form messages only within 24h of the student's last message; the template is used outside it |
-| X source | Paid X API plan (`X_BEARER_TOKEN`) | Skipped when empty |
+| X source | Nothing: posts are found through Google News and read from X's public embed endpoint | `X_BEARER_TOKEN` switches to the paid X API search |
 
 The v1 board still works at `/board` on the new API. v1 docs follow.
 

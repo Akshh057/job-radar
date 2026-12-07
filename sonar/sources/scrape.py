@@ -14,12 +14,12 @@ import httpx
 
 from sonar.ingest import job_exists
 from sonar.settings import get_settings
-from sonar.sources.queries import X_QUERY, linkedin_queries
+from sonar.sources.queries import X_QUERY, linkedin_queries, x_queries
 
 log = logging.getLogger("sonar.sources")
 
 
-def linkedin_posts(queries: list[str] | None = None, max_per_query: int = 25) -> list[dict]:
+def linkedin_posts(queries: list[str] | None = None, max_per_query: int = 40) -> list[dict]:
     from scrapers.linkedin_scraper import discover_new_posts
 
     posts = discover_new_posts(
@@ -62,10 +62,15 @@ def hn_posts(max_comments: int = 80) -> list[dict]:
 
 
 def x_posts(max_results: int = 50) -> list[dict]:
-    """X API v2 recent search. Needs a paid X API plan (X_BEARER_TOKEN)."""
+    """Hiring posts on X. Free by default: Google News finds them and X's public embed endpoint
+    reads them. With X_BEARER_TOKEN set, the paid X API search is used instead."""
     token = get_settings().x_bearer_token
     if not token:
-        return []
+        from scrapers.x_scraper import discover_x_posts
+
+        return discover_x_posts(x_queries(), is_job_seen_fn=job_exists,
+                                max_age_days=get_settings().max_post_age_days,
+                                deadline=time.monotonic() + 15 * 60)
     r = httpx.get(
         "https://api.x.com/2/tweets/search/recent",
         params={

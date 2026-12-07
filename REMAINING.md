@@ -22,13 +22,17 @@
 
 The job page used to paste the whole post, company story included. It now shows **"What they're asking for"**: experience, degree, skills, and the requirement bullets from the post (`sonar/jd.py`, no AI calls). Duties, the company story, perks and how-to-apply are left out. The full post sits folded under "Read the full listing" for anyone who wants it. Tests: `tests/test_jd.py`. About a quarter of posts list no requirements at all (mostly reposts that only give a link); those say so.
 
-### More jobs from LinkedIn and X posts
+### More jobs from LinkedIn and X posts ✅ 7 Dec 2026, free
 
-**Why most jobs are links:** career pages (Greenhouse, Lever, Ashby, SmartRecruiters, 115 boards) and job feeds give thousands of listings a week, all "apply on our site". LinkedIn and X hiring posts are where emails are ("send your resume to..."), but we get far fewer of them:
+**Why most jobs are links:** career pages (115 boards) and job feeds give thousands of listings a week, all "apply on our site". LinkedIn and X hiring posts are where emails are ("send your CV to..."). Both are now read for free, with no login and no paid API:
 
-- **LinkedIn**: read every 5 minutes through Google News search of `linkedin.com/posts`, since logging in to LinkedIn to scrape is against its terms and gets accounts banned. Google indexes only some posts. ✅ 7 Dec: added 14 searches aimed at posts that ask for the resume by email (49 searches in all). A test run gave 48–100 results per search.
-- **X**: the code is there (`sonar/sources/scrape.py` `x_posts`) but it's off, because `X_BEARER_TOKEN` isn't set. X now charges per use instead of a $200/month plan; recent search is about $0.005 a request per X's docs ([X API pricing](https://docs.x.com/x-api/getting-started/pricing)). Searching every 10 minutes is ~4,300 requests a month, roughly $22 at that rate; X may also charge per post read, so check the console before buying. **Your call:** buy X API credits and add the token to the server `.env`.
-- **More LinkedIn posts (paid):** Apify actors search LinkedIn posts by keyword without a login for about $1.50–3 per 1,000 posts ([example](https://apify.com/harvestapi/linkedin-post-search/pricing)). They scrape LinkedIn, which its terms forbid. No account of ours is involved, but it is still scraped data. **Your call** before we try it.
+- **How:** Google News search limited to `linkedin.com/posts` or `x.com` finds recent posts. LinkedIn posts are read from their public page (as before). X posts are read from X's public embed endpoint, the one websites use to show an embedded post (`scrapers/x_scraper.py`). Posts over ~280 characters come back cut short; the job keeps the link to the full post.
+- **Searches:** LinkedIn 51 every 5 minutes, X 27 every 15 minutes (`sonar/sources/queries.py`). 16 of them per site look for resume-by-email posts ("cv to", "resume to", "interested candidates" + email, "resume gmail.com", per kind of job).
+- **Lesson:** Google News ignores the `when:` time window once a query ORs several quoted phrases, and returns years-old posts. The resume-by-email LinkedIn searches added earlier on 7 Dec had that shape and found nothing fresh; they were rewritten as one phrase per search. Checked: most searches return 10–40 posts from the last 1–2 days.
+- **Cost control:** Google News links are decoded once and remembered, so repeat results cost nothing. X posts plainly for countries we don't serve (Nigeria, Indonesia, Pakistan and others) are dropped before the AI reads them.
+- **Test run (7 Dec, 4 X searches):** 67 fresh posts, 22 real hiring posts, 6 with an email.
+- **Watch after deploy:** X and LinkedIn job counts in `/admin`, Google 429 (rate-limit) warnings in the worker log, and Gemini quota use. If Google rate-limits, slow the LinkedIn searches to every 10 minutes.
+- **Paid options, not needed now:** the X API (`X_BEARER_TOKEN`, pay per use) replaces the free X path when set; Apify LinkedIn post search costs about $1.50–3 per 1,000 posts.
 
 ### B. New feature: apply for people on company career-site links
 
@@ -65,7 +69,7 @@ The job page used to paste the whole post, company story included. It now shows 
 
 ---
 
-Status on 7 December 2026. Live at hiringsonar.com on the Oracle server. 395 tests pass. Below: the older notes from 19–21 Nov, with what's done since marked ✅.
+Status on 7 December 2026. Live at hiringsonar.com on the Oracle server. 402 tests pass. Below: the older notes from 19–21 Nov, with what's done since marked ✅.
 
 ## Server: squeezed for now, move to Oracle Ampere when there's room
 
@@ -163,7 +167,7 @@ Test each one on a staging address before inviting students.
 
 ## 8. Already done
 
-- Auto-apply fixes, requirements-only job pages, and resume-by-email LinkedIn searches (7 Dec).
+- Auto-apply fixes, requirements-only job pages, free X and LinkedIn post search (7 Dec).
 - Career-aware matching: frontend vs backend vs fullstack, kinds of work and industries read from the resume and the post (Dec).
 - Signed-in app frame with side menu and Today panel; tech vs other jobs; two public Telegram channels; Dodo payments; PostHog (Nov–Dec).
 - Homepage style (clean gradient, Manrope) on every page, checked on phone, tablet and desktop (19 Nov).

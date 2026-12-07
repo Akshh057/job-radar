@@ -24,7 +24,7 @@ def schedule() -> list[tuple[str, int, bool]]:
     return [
         # (task kind, every N seconds, enabled)
         ("scrape_linkedin", 300, True),
-        ("scrape_x", 600, bool(s.x_bearer_token)),
+        ("scrape_x", 900, True),  # free path through Google News; the paid X API if X_BEARER_TOKEN is set
         ("scrape_hn", 3600, True),
         ("scrape_feeds", 2 * 3600, True),   # Y Combinator, Remotive, RemoteOK, Himalayas, Arbeitnow, Jobicy, WWR
         ("scrape_boards", 3 * 3600, True),  # company career pages change slowly
