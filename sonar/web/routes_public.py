@@ -381,6 +381,17 @@ def hidden_jobs(request: Request, s: Session = Depends(get_db), user=Depends(cur
 # countries applicants may live in (applicantLocationRequirements).
 _EU_COUNTRIES = {"London": "GB", "Dublin": "IE", "Berlin": "DE", "Munich": "DE", "Paris": "FR",
                  "Amsterdam": "NL", "Barcelona": "ES", "Stockholm": "SE", "Warsaw": "PL", "Zurich": "CH"}
+_CITY_REGIONS = {
+    "Bengaluru": "Karnataka", "Mumbai": "Maharashtra", "Delhi": "Delhi", "Gurugram": "Haryana",
+    "Noida": "Uttar Pradesh", "Hyderabad": "Telangana", "Pune": "Maharashtra", "Chennai": "Tamil Nadu",
+    "Kolkata": "West Bengal", "Ahmedabad": "Gujarat", "Jaipur": "Rajasthan", "Chandigarh": "Chandigarh",
+    "Kochi": "Kerala", "Indore": "Madhya Pradesh", "Coimbatore": "Tamil Nadu",
+    "San Francisco": "CA", "New York": "NY", "Seattle": "WA", "Austin": "TX", "Boston": "MA",
+    "Los Angeles": "CA", "Chicago": "IL", "Denver": "CO", "Miami": "FL", "Atlanta": "GA",
+    "London": "England", "Dublin": "Leinster", "Berlin": "Berlin", "Munich": "Bavaria",
+    "Paris": "Ile-de-France", "Amsterdam": "North Holland", "Barcelona": "Catalonia",
+    "Stockholm": "Stockholm", "Warsaw": "Masovian", "Zurich": "Zurich",
+}
 _COUNTRY_NAMES = {"IN": "India", "US": "United States", "GB": "United Kingdom", "IE": "Ireland",
                   "DE": "Germany", "FR": "France", "NL": "Netherlands", "ES": "Spain", "SE": "Sweden",
                   "PL": "Poland", "CH": "Switzerland"}
@@ -398,8 +409,14 @@ def _job_location_ld(job, ld: dict) -> Optional[dict]:
     places = []
     for c in job.cities or []:
         addr = {"@type": "PostalAddress", "addressLocality": c}
+        if c in _CITY_REGIONS:
+            addr["addressRegion"] = _CITY_REGIONS[c]
         if _city_country(c):
             addr["addressCountry"] = _city_country(c)
+        elif job.market == "india":
+            addr["addressCountry"] = "IN"
+        elif job.market == "us":
+            addr["addressCountry"] = "US"
         places.append({"@type": "Place", "address": addr})
     countries = _MARKET_COUNTRIES.get(job.market or "", [])
     if job.remote and countries:
@@ -409,6 +426,9 @@ def _job_location_ld(job, ld: dict) -> Optional[dict]:
         places = [{"@type": "Place", "address": {"@type": "PostalAddress", "addressCountry": countries[0]}}]
     if places:
         ld["jobLocation"] = places
+    # Never emit TELECOMMUTE without applicantLocationRequirements (Google Jobs error).
+    if ld.get("jobLocationType") == "TELECOMMUTE" and not ld.get("applicantLocationRequirements"):
+        return None
     return ld if (places or "applicantLocationRequirements" in ld) else None
 
 
@@ -639,7 +659,7 @@ def offline(request: Request):
 
 @router.get("/robots.txt", response_class=PlainTextResponse)
 def robots():
-    private = "Disallow: /app\nDisallow: /company\nDisallow: /auth\nDisallow: /screen\nDisallow: /admin\nDisallow: /boost\nDisallow: /try\n"
+    private = "Disallow: /app\nDisallow: /company\nDisallow: /auth\nDisallow: /login\nDisallow: /screen\nDisallow: /admin\nDisallow: /boost\nDisallow: /try\n"
     ai = "".join(f"User-agent: {b}\nAllow: /\n{private}\n" for b in AI_BOTS)
     return f"User-agent: *\n{private}\n{ai}Sitemap: {get_settings().base_url}/sitemap.xml\n"
 

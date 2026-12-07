@@ -27,7 +27,7 @@
       <h1 id="hero-title" class="hero-h">Apply before the crowd shows&nbsp;up.</h1>
       <p class="hero-lede">{{ settings().app_name }} finds internships and jobs minutes after they’re posted, applies for you from your own Gmail, and gets you referred by people inside the company.</p>
       <div class="hero-act">
-        {% if user %}<a class="hs-btn" href="/app">See your matches</a>{% else %}<a class="hs-btn hs-btn-google" href="/auth/google?next=/app&amp;ref=home-hero">{{ i_google() }}Continue with Google</a>{% endif %}
+        {% if user %}<a class="hs-btn" href="/app">See your matches</a>{% else %}<a class="hs-btn hs-btn-google" rel="nofollow" href="/auth/google?next=/app&amp;ref=home-hero">{{ i_google() }}Continue with Google</a>{% endif %}
         <a class="hs-btn hs-btn-ghost" href="#try">Try without signing up</a>
       </div>
       <div class="hero-src"><span>Works with</span>
@@ -120,7 +120,7 @@
             </div>
             <pre class="try-mail-body" data-try-body></pre>
             <div class="try-mail-acts">
-              <a class="hs-btn hs-btn-google" data-try-send href="/auth/google?next=/app&amp;ref=home-try">{{ i_google() }}Send from my Gmail</a>
+              <a class="hs-btn hs-btn-google" rel="nofollow" data-try-send href="/auth/google?next=/app&amp;ref=home-try">{{ i_google() }}Send from my Gmail</a>
               <button type="button" class="hs-btn hs-btn-ghost" data-try-copy>Copy email</button>
             </div>
           </div>
@@ -186,7 +186,7 @@
           <div class="ru-acts" data-acts>
             <button type="button" class="ru-b ru-b-main" data-send>Apply for me</button>
             <button type="button" class="ru-b" data-send>Apply with me</button>
-            <a class="ru-b" href="/login?ref=home-referral">Ask for a referral</a>
+            <a class="ru-b" rel="nofollow" href="/login?ref=home-referral">Ask for a referral</a>
           </div>
           <p class="ru-note ru-sent" data-sent hidden>Sent from your Gmail just now · resume attached · follow-up in 5 days if no reply</p>
         </div>
@@ -304,7 +304,7 @@
       <p class="kicker">Price</p>
       <h2 id="price-title" class="sec-h">Start free.</h2>
       <p>Applying hard during placement season? Take the {{ settings().trial_days }}-day trial for unlimited applications. No card, and it simply ends.</p>
-      <a class="hs-btn hs-btn-google" href="/auth/google?next=/app&amp;ref=home-free">{{ i_google() }}Start free with Google</a>
+      <a class="hs-btn hs-btn-google" rel="nofollow" href="/auth/google?next=/app&amp;ref=home-free">{{ i_google() }}Start free with Google</a>
     </div>
     <div class="price-fig rv">
       <p class="fig" aria-label="Free to start"><span class="fig-n grad">$0</span><span class="fig-per">a month (₹0)</span></p>
@@ -361,7 +361,7 @@
       <div class="close-copy">
       <h2 id="close-title">Someone is posting your next job right&nbsp;now.</h2>
       <p>Sign in with Google, add your resume, and your first matches arrive today.</p>
-      <a class="hs-btn hs-btn-light hs-btn-google" href="/auth/google?next=/app&amp;ref=home-close">{{ i_google() }}Continue with Google</a>
+      <a class="hs-btn hs-btn-light hs-btn-google" rel="nofollow" href="/auth/google?next=/app&amp;ref=home-close">{{ i_google() }}Continue with Google</a>
       </div>
       {% set c1 = panel[0] if panel else none %}{% set c2 = panel[1] if panel|length > 1 else c1 %}{% set ns = namespace(c3=none) %}{% for f in panel %}{% if not ns.c3 and f is not sameas c1 and f.company and f.company != f.poster_name %}{% set ns.c3 = f %}{% endif %}{% endfor %}{% set c3 = ns.c3 or c1 %}
       {% if c1 %}

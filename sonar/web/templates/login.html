@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block canonical %}<link rel="canonical" href="{{ settings().base_url }}/login">{% endblock %}
+{% block head %}<meta name="robots" content="noindex, nofollow">{% endblock %}
 {% block title %}Sign in · {{ settings().app_name }}{% endblock %}
 {% block page_head %}
 <div class="ph-split">
@@ -21,7 +22,7 @@
     {% endif %}
   </div>
   <div class="card signin">
-    <a class="btn btn-primary btn-lg" style="width:100%" href="/auth/google?next={{ next|urlencode }}&role={{ role }}">{% if job %}Continue with Google and apply{% else %}Continue with Google{% endif %}</a>
+    <a class="btn btn-primary btn-lg" style="width:100%" rel="nofollow" href="/auth/google?next={{ next|urlencode }}&role={{ role }}">{% if job %}Continue with Google and apply{% else %}Continue with Google{% endif %}</a>
     <p class="small muted">Signing in shares only your name and email. Sending mail from Gmail is a separate step you choose later.</p>
     {% if role != 'company' %}<p class="small"><a href="/login?role=company">Hiring? Sign in as a company</a></p>{% else %}<p class="small"><a href="/login">Looking for a job? Sign in as a job seeker</a></p>{% endif %}
   </div>

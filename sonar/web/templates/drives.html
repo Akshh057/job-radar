@@ -12,7 +12,7 @@
 {% endblock %}
 {% block main %}
 <div class="wrap">
-  {% if not user %}<div class="notice"><span>Never pay a registration fee for a drive. Every listing here passed our scam check.</span><a class="btn btn-primary" href="/login?ref=off-campus-drives">Apply to these for me</a></div>{% endif %}
+  {% if not user %}<div class="notice"><span>Never pay a registration fee for a drive. Every listing here passed our scam check.</span><a class="btn btn-primary" rel="nofollow" href="/login?ref=off-campus-drives">Apply to these for me</a></div>{% endif %}
   {% if rows %}
   <div class="table-wrap"><table class="table">
     <thead><tr><th>Company</th><th>Roles</th><th>Where</th><th>Batch</th><th>Latest</th><th>Openings</th></tr></thead>

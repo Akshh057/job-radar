@@ -18,7 +18,7 @@
       <a class="h-keep" href="/jobs">Jobs</a>
       <a href="/for-companies">For companies</a>
       <a href="/pricing">Pricing</a>
-      <a class="h-btn" href="/login?ref=nav">Get started</a>
+      <a class="h-btn" rel="nofollow" href="/login?ref=nav">Get started</a>
     {% endif %}
   </nav>
   {% if user and user.role != 'company' %}<form class="h-out" method="post" action="/logout"><button type="submit" class="h-link">Sign out</button></form>{% endif %}

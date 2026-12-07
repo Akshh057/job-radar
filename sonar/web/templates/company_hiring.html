@@ -6,7 +6,7 @@
 {% block page_head %}
   <h1 class="h-long">{{ company }} is hiring freshers</h1>
   <p class="lede">{{ jobs|length }} opening{{ 's' if jobs|length != 1 }} in the last 60 days{% if week %}, {{ week }} of them this week{% endif %}. Updated {{ updated.strftime('%d %b %Y') }}.</p>
-  <div class="ph-actions"><a class="btn btn-primary" href="/login?ref=company:{{ slug }}">Get {{ company }} openings first</a><a class="btn" href="/hiring">All companies</a></div>
+  <div class="ph-actions"><a class="btn btn-primary" rel="nofollow" href="/login?ref=company:{{ slug }}">Get {{ company }} openings first</a><a class="btn" href="/hiring">All companies</a></div>
 {% endblock %}
 {% block main %}
 <div class="wrap">
