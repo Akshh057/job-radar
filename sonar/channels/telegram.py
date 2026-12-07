@@ -28,10 +28,13 @@ def _api(method: str, payload: dict) -> dict:
     return data["result"]
 
 
-def send(chat_id: str, text: str, buttons: Optional[list[dict]] = None, links: Optional[list[dict]] = None) -> str:
+def send(chat_id: str, text: str, buttons: Optional[list[dict]] = None, links: Optional[list[dict]] = None,
+         html: bool = False) -> str:
     keyboard = [[{"text": b["label"], "callback_data": b["data"][:64]}] for b in (buttons or [])]
     keyboard += [[{"text": l["label"], "url": l["url"]}] for l in (links or [])]
     payload = {"chat_id": chat_id, "text": text[:4096], "disable_web_page_preview": True}
+    if html:
+        payload["parse_mode"] = "HTML"
     if keyboard:
         payload["reply_markup"] = {"inline_keyboard": keyboard}
     return str(_api("sendMessage", payload)["message_id"])

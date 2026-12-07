@@ -7,6 +7,7 @@ utm tags so PostHog shows how many visitors and signups the channel brings. Hidd
 
 from __future__ import annotations
 
+import html
 import logging
 import re
 from datetime import datetime, timedelta, timezone
@@ -37,18 +38,47 @@ def job_url(job: Job) -> str:
             "?utm_source=telegram&utm_medium=channel&utm_campaign=jobs")
 
 
+ROLE_TAGS = {"software": "SoftwareJobs", "data": "DataJobs", "product": "ProductJobs", "design": "DesignJobs",
+             "marketing": "MarketingJobs", "sales": "SalesJobs", "operations": "OperationsJobs",
+             "finance": "FinanceJobs", "hr": "HRJobs", "business": "BusinessJobs", "consulting": "ConsultingJobs",
+             "content": "ContentJobs", "growth": "GrowthJobs"}
+
+
+def clean_title(title: str) -> str:
+    """Career-site titles often carry internal codes: 'IN_RBIN_Senior Manager_Ops' -> 'Senior Manager Ops'."""
+    t = re.sub(r"^(?:[A-Z]{2,5}_)+", "", title.strip())
+    t = re.sub(r"\s*_\s*", " ", t)
+    return re.sub(r"\s{2,}", " ", t).strip(" -/") or title.strip()
+
+
+def _tag(text: str) -> str:
+    return re.sub(r"[^A-Za-z0-9]", "", text.title())
+
+
 def message(job: Job) -> str:
-    where = job.location or ("Remote" if job.remote else "")
-    lines = [job.title.strip(), " · ".join(x for x in (job.company, where) if x)]
-    facts = []
-    if job.is_hidden:
-        facts.append("found in a hiring post, not on job portals")
+    e = html.escape
+    where = (job.location or "").strip(" ,") or ("Remote" if job.remote else "")
+    where = re.sub(r"\s*,\s*,+\s*", ", ", where)
+    lines = [f"🔥 <b>{e(clean_title(job.title))}</b>", ""]
+    lines.append(f"🏢 {e(job.company)}")
+    if where:
+        lines.append(f"📍 {e(where[:80])}{' · Remote' if job.remote and 'remote' not in where.lower() else ''}")
     if job.stipend_min:
-        facts.append(f"₹{job.stipend_min:,}/month")
+        lines.append(f"💰 ₹{job.stipend_min:,}/month")
     elif job.salary_range:
-        facts.append(job.salary_range[:40])
-    facts.append(f"posted {_age(job.posted_at)} ago")
-    lines.append(" · ".join(facts))
+        lines.append(f"💰 {e(job.salary_range[:40])}")
+    if job.level in ("fresher", "intern"):
+        lines.append("🎓 Freshers can apply" if job.level == "fresher" else "🎓 Internship")
+    lines.append(f"⏱ Posted {_age(job.posted_at)} ago")
+    if job.is_hidden:
+        lines += ["", "🕵️ <i>Found in a hiring post. Not on job portals, so few people will see it.</i>"]
+    tags = [ROLE_TAGS.get(job.role_category or "", "")]
+    tags += [_tag(c) + "Jobs" for c in (job.cities or [])[:2]]
+    tags += ["Remote"] if job.remote else []
+    tags += ["Freshers"] if job.level in ("fresher", "intern") else []
+    tags = [t for t in dict.fromkeys(tags) if t]
+    if tags:
+        lines += ["", " ".join(f"#{t}" for t in tags)]
     return "\n".join(lines)
 
 
@@ -71,8 +101,8 @@ def post_fresh_jobs(s: Session) -> int:
     sent = 0
     for job in candidates(s, st.telegram_channel_batch):
         try:
-            telegram.send(st.telegram_channel, message(job),
-                          links=[{"label": "See the job and apply", "url": job_url(job)}])
+            telegram.send(st.telegram_channel, message(job), html=True,
+                          links=[{"label": "👉 See the job and apply", "url": job_url(job)}])
         except Exception:
             log.exception("channel post failed for %s", job.id)
             break  # a rate limit or a removed bot: stop this run, try again next run
