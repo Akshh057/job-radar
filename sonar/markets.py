@@ -101,7 +101,8 @@ FOREIGN_COUNTRY_RE = re.compile(
     r"latin america|south america|australia|sydney|melbourne|new zealand|anz|apac|"
     r"singapore|japan|tokyo|south korea|seoul|china|hong kong|taiwan|philippines|vietnam|"
     r"indonesia|malaysia|thailand|pakistan|bangladesh|sri lanka|nigeria|kenya|south africa|"
-    r"egypt|morocco|ghana|uae|dubai|abu dhabi|saudi arabia|qatar|israel|tel aviv|turkey|russia|ukraine)\b",
+    r"egypt|morocco|ghana|uae|dubai|abu dhabi|saudi arabia|qatar|israel|tel aviv|turkey|russia|ukraine|"
+    r"serbia|bosnia|croatia|montenegro|romania|bulgaria|hungary|greece|slovakia|slovenia|belarus|georgia|armenia)\b",
     re.I,
 )
 

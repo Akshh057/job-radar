@@ -121,16 +121,25 @@ _DATA_SPECIALIST_TITLE = re.compile(
 )
 
 
+from functools import lru_cache
+
+
+@lru_cache(maxsize=512)
+def _scan_stack_text(blob: str) -> frozenset[str]:
+    if not blob:
+        return frozenset()
+    return frozenset(key for key, rx in _CONCRETE_STACK_RX.items() if rx.search(blob))
+
+
 def _extract_concrete_stack(*chunks: str, skill_list: list[str] | set[str] = ()) -> set[str]:
-    blob = " ".join(c for c in chunks if c)
     found: set[str] = set()
     for s in skill_list or ():
         c = career.canonical_skill(s)
         if c in _CONCRETE_STACK_RX:
             found.add(c)
-    for key, rx in _CONCRETE_STACK_RX.items():
-        if key not in found and rx.search(blob):
-            found.add(key)
+    blob = " ".join(c for c in chunks if c)
+    if blob:
+        found |= _scan_stack_text(blob)
     return found
 
 
