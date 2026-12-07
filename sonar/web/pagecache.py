@@ -105,7 +105,7 @@ def _write(key: str, html: bytes) -> bytes:
 
 
 def _serve(request: Request, gz: bytes, state: str) -> Response:
-    headers = {"x-page-cache": state, "vary": "Accept-Encoding, Cookie"}
+    headers = {"x-page-cache": state, "vary": "Accept-Encoding"}  # the session layer adds Cookie
     if "gzip" in request.headers.get("accept-encoding", ""):
         headers["content-encoding"] = "gzip"
         body = gz
