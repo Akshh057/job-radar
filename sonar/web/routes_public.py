@@ -85,8 +85,11 @@ def _query_jobs(s: Session, q: str = "", market: str = "", city: str = "", job_t
         conds.append(extra)
     where = and_(*conds)
     total = s.scalar(select(func.count()).select_from(Job).where(where)) or 0
-    jobs = s.scalars(select(Job).where(where).order_by(Job.is_featured.desc(), Job.posted_at.desc())
-                     .offset((page - 1) * PAGE).limit(PAGE)).all()
+    order = [Job.is_featured.desc(), Job.posted_at.desc()]
+    if not market:  # all markets: within each day, India first (most visitors are in India), then the rest
+        order = [Job.is_featured.desc(), func.date_trunc("day", Job.posted_at).desc(), (Job.market == "india").desc(),
+                 Job.posted_at.desc()]
+    jobs = s.scalars(select(Job).where(where).order_by(*order).offset((page - 1) * PAGE).limit(PAGE)).all()
     return jobs, total
 
 

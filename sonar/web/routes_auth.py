@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import secrets
 from typing import Optional
 
@@ -10,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from sonar.channels.bot import read_link_token
 from sonar.db import get_db
-from sonar.models import ChannelLink, User
+from sonar.models import ChannelLink, Job, User
 from sonar.services import gmail, invites
 from sonar.settings import get_settings
 from sonar.web.deps import current_user, flash, render, require_user
@@ -38,10 +39,14 @@ def _link_pending_chat(request: Request, s: Session, user: User, token: Optional
 
 
 @router.get("/login")
-def login_page(request: Request, next: str = "/app", role: str = "student", user=Depends(current_user)):
+def login_page(request: Request, next: str = "/app", role: str = "student", user=Depends(current_user),
+               s: Session = Depends(get_db)):
     if user:
         return RedirectResponse(_safe_next(next), 303)
-    return render(request, "login.html", {"next": _safe_next(next), "role": _safe_role(role)})
+    nxt = _safe_next(next)
+    m = re.match(r"^/jobs/([A-Za-z0-9]{6,32})", nxt)
+    job = s.get(Job, m.group(1)) if m else None  # signing in to apply: keep the job in view
+    return render(request, "login.html", {"next": nxt, "role": _safe_role(role), "job": job})
 
 
 @router.get("/i/{code}")

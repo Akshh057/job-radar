@@ -7,13 +7,21 @@
     {% if role == 'company' %}
       <h1>Hire students directly.</h1>
       <p class="lede">Sign in with your work Google account, describe a role, and get a ranked shortlist of AI-interviewed students.</p>
+    {% elif job %}
+      <h1>Sign in to apply</h1>
+      <div class="card signin-job" style="margin-top:16px">
+        <p class="small muted" style="margin:0">{{ job.posted_at|age }} old{% if job.is_hidden %} · found in a hiring post{% endif %}</p>
+        <p style="margin:4px 0 0"><strong>{{ job.title }}</strong></p>
+        <p class="small muted" style="margin:2px 0 0">{{ job.company or 'Company not named' }}{% if job.location %} · {{ job.location }}{% endif %}</p>
+      </div>
+      <p class="lede">One tap with Google brings you straight back to this job. We draft the application for you, and you track every reply in one place.</p>
     {% else %}
       <h1>Fresh jobs, in a minute.</h1>
       <p class="lede">Sign in with Google, upload your resume, and pick the roles and cities you want. Your first matches arrive today.</p>
     {% endif %}
   </div>
   <div class="card signin">
-    <a class="btn btn-primary btn-lg" style="width:100%" href="/auth/google?next={{ next|urlencode }}&role={{ role }}">Continue with Google</a>
+    <a class="btn btn-primary btn-lg" style="width:100%" href="/auth/google?next={{ next|urlencode }}&role={{ role }}">{% if job %}Continue with Google and apply{% else %}Continue with Google{% endif %}</a>
     <p class="small muted">Signing in shares only your name and email. Sending mail from Gmail is a separate step you choose later.</p>
     {% if role != 'company' %}<p class="small"><a href="/login?role=company">Hiring? Sign in as a company</a></p>{% else %}<p class="small"><a href="/login">Looking for a job? Sign in as a student</a></p>{% endif %}
   </div>

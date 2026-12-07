@@ -249,3 +249,11 @@ label.file-pick { display: flex; align-items: center; gap: .75rem; flex-wrap: wr
   .sonar-pulse, .sonar-sweep, .sonar-blip, .sonar-dot, .sonar-bar > span { animation: none !important; }
   .sonar-bar > span { width: 60%; }
 }
+
+/* Phone: keep a Jobs link in the signed-out header, and fold the job filters behind one button */
+.f-toggle { display: none; }
+@media (max-width: 760px) {
+  .h-nav a.h-keep, .ph .h-nav a.h-keep, .h-over .h-nav a.h-keep, body.home .h-bar .h-nav a.h-keep { display: inline-flex; align-items: center; }
+  .filters.is-collapsed > div:not(.f-q) { display: none; }
+  .filters.is-collapsed .f-toggle { display: inline-flex; grid-column: 1 / -1; justify-content: center; }
+}

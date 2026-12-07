@@ -14,7 +14,7 @@
     {% endfor %}
   </nav>
   {% endif %}
-  <form method="get" class="filters" role="search">
+  <form method="get" class="filters{% if not (filters.city or filters.role or filters.job_type) %} is-collapsed{% endif %}" role="search">
     {% if canonical == '/jobs' and filters.market %}<input type="hidden" name="market" value="{{ filters.market }}">{% endif %}
     <div class="f-q"><label for="q">Search</label><input id="q" type="search" name="q" value="{{ q }}" placeholder="engineer, analyst, figma, sql…"></div>
     {% if canonical == '/jobs' %}
@@ -25,6 +25,7 @@
     <div><label for="type">Type</label>
       <select id="type" name="type"><option value="">All types</option><option value="internship" {% if filters.job_type=='internship' %}selected{% endif %}>Internships</option><option value="full_time" {% if filters.job_type=='full_time' %}selected{% endif %}>Full-time</option></select></div>
     {% endif %}
+    {% if canonical == '/jobs' %}<button class="btn f-toggle" type="button" onclick="this.form.classList.remove('is-collapsed')">City, role and type</button>{% endif %}
     <button class="btn btn-primary" type="submit">Show jobs</button>
   </form>
 {% endblock %}

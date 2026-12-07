@@ -50,10 +50,20 @@
         <a class="btn" style="width:100%;margin-top:8px" href="/app/jobs/{{ job.id }}/tailor">Tailor my resume</a>
         <form method="post" action="/app/jobs/{{ job.id }}/save" style="margin-top:8px"><input type="hidden" name="back" value="/jobs/{{ job.id }}"><button class="btn btn-ghost" style="width:100%" type="submit">{% if saved %}Saved for later{% else %}Save for later{% endif %}</button></form>
       {% else %}
-        <p class="muted small">Sign in to apply in one tap from your Gmail, track every application, or find someone at the company who gives referrals.</p>
-        <a class="btn btn-primary btn-lg" style="width:100%" href="/login?next=/jobs/{{ job.id }}&ref=job:{{ job.role_category or 'other' }}">{% if job.direct_email %}Apply for me{% else %}Apply &amp; track{% endif %}</a>
+        {% set login_url = "/login?next=/jobs/" ~ job.id ~ "&ref=job:" ~ (job.role_category or 'other') %}
+        {% if job.direct_email %}
+        <p class="small" style="margin-top:0">Apply by email to <strong>{{ job.direct_email }}</strong></p>
+        <a class="btn btn-primary btn-lg" style="width:100%" target="_blank" rel="noopener" href="https://mail.google.com/mail/?view=cm&amp;fs=1&amp;to={{ job.direct_email|urlencode }}&amp;su={{ ('Application for ' ~ job.title)|urlencode }}">Open in Gmail</a>
+        <a class="btn" style="width:100%;margin-top:8px" href="{{ login_url }}">Let us write the email for you</a>
+        <p class="muted small" style="margin-top:8px">Sign in free: we draft it from your resume, attach the resume, and track the reply.</p>
+        {% else %}
+        {% set ext_url = job.apply_contact if job.apply_contact and job.apply_contact.startswith(('http://', 'https://')) else job.post_url %}
+        <a class="btn btn-primary btn-lg" style="width:100%" href="{{ ext_url }}" target="_blank" rel="nofollow noopener">Apply on {% if job.is_hidden %}the post{% else %}their site{% endif %}</a>
+        <a class="btn" style="width:100%;margin-top:8px" href="{{ login_url }}">Track it and find a referral</a>
+        <p class="muted small" style="margin-top:8px">Sign in free to track this application and get someone at {{ job.company or 'the company' }} to refer you.</p>
+        {% endif %}
       {% endif %}
-      <a class="btn btn-ghost" style="width:100%;margin-top:8px" href="{{ job.post_url }}" rel="nofollow noopener" target="_blank">{% if job.is_hidden %}Open the original post{% else %}Open the listing{% endif %}</a>
+      {% if user or job.direct_email %}<a class="btn btn-ghost" style="width:100%;margin-top:8px" href="{{ job.post_url }}" rel="nofollow noopener" target="_blank">{% if job.is_hidden %}Open the original post{% else %}Open the listing{% endif %}</a>{% endif %}
     </div>
     {% if not user %}
     <div class="card card-dark"><h2>Get jobs like this</h2>
