@@ -439,7 +439,195 @@ def test_skills_list_mentions_dont_make_a_qa_engineer():
     resume = ("Akshat. Full-stack engineer.\nSkills: React, Svelte, Go, Postgres, Jest testing, Playwright testing, "
               "code quality, Android basics, AWS.\nAngel One: built web app, React, Node backend, API, LLM features, AI.")
     kinds = infer_tracks(resume, "Full-stack engineer with 4+ years building web products. Ships LLM features.")
-    assert "web" in kinds and "ai" in kinds and "qa" not in kinds and "mobile" not in kinds
+    assert "fullstack" in kinds and "ai" in kinds and "qa" not in kinds and "mobile" not in kinds
+
+
+def test_frontend_engineer_with_node_in_skills_never_gets_nodejs_backend_jobs():
+    from sonar import career
+
+    fe_resume = (
+        "Rohan Verma — Senior Frontend Engineer\n"
+        "Experience\n"
+        "Senior Frontend Engineer at Razorpay (2023 - Present)\n"
+        "- Built React and TypeScript merchant dashboard and payment checkout UI.\n"
+        "- Led the design system component library and improved Core Web Vitals (LCP) by 38%.\n"
+        "- Collaborated with backend team and integrated with REST APIs.\n"
+        "Frontend Developer at Paytm (2021 - 2023)\n"
+        "- Developed responsive SPA views in React, Redux, and Next.js for consumer payments.\n"
+        "Skills\n"
+        "React, TypeScript, JavaScript, Next.js, CSS, Redux, Node.js, MongoDB, Docker, Jest\n"
+    )
+    cp = career.analyze_resume(fe_resume)
+    assert cp["primary_track"] == "frontend"
+    assert cp["tracks"] == ["frontend"]
+    assert "fintech" in cp["domains"]
+    assert "ui_components" in cp["work_themes"]
+    assert "web_performance" in cp["work_themes"]
+    assert "react" in cp["core_skills"] and "typescript" in cp["core_skills"]
+    # Node.js appeared only in Skills, so it must be secondary — NOT core!
+    assert "node.js" not in cp["core_skills"] and "node.js" in cp["secondary_skills"]
+
+    uid = make_student(
+        experience_years=4, job_types=["full_time"], roles=["software"],
+        skills=["react", "typescript", "node.js", "mongodb"],
+        resume_text=fe_resume,
+    )
+    node_title = make_job(
+        url="https://www.linkedin.com/posts/fe-node-1",
+        title="Senior Node.js Developer",
+        company="HealthCorp",
+        role_category="software", job_type="full_time", level="experienced", min_years=3,
+        skills=["node.js", "mongodb", "express"],
+        summary="Build REST APIs, backend microservices, and worker queues using Node.js and MongoDB.",
+    )
+    generic_be = make_job(
+        url="https://www.linkedin.com/posts/fe-node-2",
+        title="Software Engineer",
+        company="HealthCorp",
+        role_category="software", job_type="full_time", level="experienced", min_years=3,
+        skills=["node.js", "postgresql", "redis"],
+        summary="Own backend microservices, distributed queues in Kafka, and PostgreSQL schema design in Node.js.",
+    )
+    fe_fintech = make_job(
+        url="https://www.linkedin.com/posts/fe-good-1",
+        title="Senior Frontend Engineer",
+        company="Groww",
+        role_category="software", job_type="full_time", level="experienced", min_years=3,
+        skills=["react", "typescript"],
+        summary="Own React and TypeScript trading UI, design system components, and Core Web Vitals in fintech.",
+    )
+    fe_different_stack = make_job(
+        url="https://www.linkedin.com/posts/fe-good-2",
+        title="Frontend Engineer",
+        company="LearnCo",
+        role_category="software", job_type="full_time", level="experienced", min_years=3,
+        skills=["vue", "css"],
+        summary="Build responsive UI components, design system, and frontend architecture for our edtech platform.",
+    )
+    with session_scope() as s:
+        matching.match_user(s, uid)
+        rows = {m.job_id: m for m in s.scalars(select(Match).where(Match.user_id == uid))}
+        # Both Node.js backend roles are rejected despite 'node.js' being in skills!
+        assert node_title not in rows
+        assert generic_be not in rows
+        # Both frontend roles match — fintech + matching stack + matching work ranks highest!
+        assert fe_fintech in rows and fe_different_stack in rows
+        assert rows[fe_fintech].score > rows[fe_different_stack].score
+        assert any("frontend" in r for r in rows[fe_fintech].reasons)
+        assert any("fintech" in r for r in rows[fe_fintech].reasons)
+        assert any("similar work" in r for r in rows[fe_fintech].reasons)
+
+
+def test_backend_engineer_with_react_in_skills_never_gets_frontend_jobs():
+    be_resume = (
+        "Priya Nair — Backend Engineer\n"
+        "Experience\n"
+        "Backend Engineer at PhonePe (2022 - Present)\n"
+        "- Architected high-throughput payment settlement microservices in Go and PostgreSQL.\n"
+        "- Built event-driven Kafka worker queues and Redis caching layer handling 10M daily transactions.\n"
+        "Skills\n"
+        "Go, PostgreSQL, Redis, Kafka, Microservices, React, HTML, CSS\n"
+    )
+    uid = make_student(
+        experience_years=4, job_types=["full_time"], roles=["software"],
+        skills=["go", "postgresql", "react"],
+        resume_text=be_resume,
+    )
+    fe_job = make_job(
+        url="https://www.linkedin.com/posts/be-fe-1",
+        title="Senior React Frontend Engineer",
+        role_category="software", job_type="full_time", level="experienced", min_years=3,
+        skills=["react", "typescript", "css"],
+        summary="Build responsive React UI components and design systems.",
+    )
+    be_fintech = make_job(
+        url="https://www.linkedin.com/posts/be-good-1",
+        title="Backend Engineer",
+        company="Razorpay",
+        role_category="software", job_type="full_time", level="experienced", min_years=3,
+        skills=["go", "postgresql", "kafka"],
+        summary="Build distributed payment microservices, Kafka pipelines, and PostgreSQL storage for fintech.",
+    )
+    with session_scope() as s:
+        matching.match_user(s, uid)
+        ids = {m.job_id for m in s.scalars(select(Match).where(Match.user_id == uid))}
+        assert fe_job not in ids
+        assert be_fintech in ids
+
+
+def test_resume_overrides_self_claimed_role_and_keyword_only_matches():
+    # Candidate's resume is purely digital marketing — even if they ticked 'software' and typed 'node.js',
+    # a software backend job must not match on a single keyword alone.
+    mkt_resume = (
+        "Ananya Gupta — Performance Marketing Manager\n"
+        "Experience\n"
+        "Digital Marketing Manager at Nykaa (2022 - Present)\n"
+        "- Managed Google Ads and Meta Ads paid acquisition campaigns across e-commerce categories.\n"
+        "- Led SEO, conversion rate optimization, and lifecycle email marketing.\n"
+        "Skills\n"
+        "Google Ads, Meta Ads, SEO, Google Analytics, Node.js\n"
+    )
+    uid = make_student(
+        experience_years=3, job_types=["full_time"],
+        roles=["software", "marketing"],
+        skills=["node.js", "google ads", "seo"],
+        resume_text=mkt_resume,
+    )
+    swe_job = make_job(
+        url="https://www.linkedin.com/posts/mkt-swe-1",
+        title="Software Engineer",
+        company="InfraCo",
+        role_category="software", job_type="full_time", level="experienced", min_years=2,
+        skills=["node.js", "kubernetes", "grpc"],
+        summary="Build distributed microservices and Kubernetes cloud infrastructure in Node.js.",
+    )
+    mkt_job = make_job(
+        url="https://www.linkedin.com/posts/mkt-good-1",
+        title="Performance Marketing Manager",
+        company="Meesho",
+        role_category="marketing", job_type="full_time", level="experienced", min_years=2,
+        skills=["google ads", "seo"],
+        summary="Own paid acquisition, SEO, and conversion rate optimization for our e-commerce marketplace.",
+    )
+    with session_scope() as s:
+        matching.match_user(s, uid)
+        rows = {m.job_id: m for m in s.scalars(select(Match).where(Match.user_id == uid))}
+        assert swe_job not in rows
+        assert mkt_job in rows
+        assert rows[mkt_job].score >= 80
+        assert any("e-commerce" in r for r in rows[mkt_job].reasons)
+
+
+def test_merge_ai_resume_preserves_holistic_fields():
+    from sonar import ai, career
+
+    resume = (
+        "Dev Patel — Frontend Engineer\n"
+        "Experience\n"
+        "Frontend Engineer at Zerodha (2022 - Present): Built React/TypeScript trading charts and design system.\n"
+        "Skills: React, TypeScript, Node.js, Python\n"
+    )
+    ai_prof = ai.ResumeProfile(
+        name="Dev Patel",
+        years_experience=3,
+        skills=["react", "typescript", "node.js", "python"],
+        core_skills=["react", "typescript"],
+        secondary_skills=["node.js", "python"],
+        suggested_roles=["software"],
+        primary_track="frontend",
+        tracks=["frontend"],
+        domains=["fintech"],
+        work_themes=["ui_components", "interactive_viz"],
+        summary="Frontend engineer with 3 years in fintech building React trading UIs.",
+    )
+    merged = career.merge_ai_resume(resume, ai_prof)
+    assert merged["source"] == "ai"
+    assert merged["primary_track"] == "frontend"
+    assert merged["tracks"] == ["frontend"]
+    assert "fintech" in merged["domains"]
+    assert "ui_components" in merged["work_themes"] and "interactive_viz" in merged["work_themes"]
+    assert merged["core_skills"] == ["react", "typescript"]
+    assert "node.js" in merged["secondary_skills"] and "node.js" not in merged["core_skills"]
 
 
 def test_rematch_does_not_count_or_auto_apply_existing_matches(monkeypatch):

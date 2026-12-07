@@ -415,16 +415,16 @@ def test_ai_web_timeout_fails_over_to_backup_model(monkeypatch):
 
 
 def test_auto_apply_does_not_queue_send_without_gmail():
+    """Without Gmail nothing can go out, so no draft is written either (they used to pile up unseen)."""
     from sonar.queue import enqueue
 
-    uid = make_student(email="nogmail@example.com", gmail=False)
+    uid = make_student(email="nogmail@example.com", gmail=False, apply_mode="auto", auto_apply_min_score=0)
     jid = make_job(url="https://linkedin.com/posts/auto1", direct_email="hr@acme.in")
     with session_scope() as s:
         enqueue(s, "auto_apply", {"user_id": uid, "job_id": jid})
     drain()
     with session_scope() as s:
-        app = s.scalars(select(Application).where(Application.user_id == uid, Application.job_id == jid)).one()
-        assert app.status == "draft"
+        assert not s.scalars(select(Application).where(Application.user_id == uid)).all()
 
 
 def test_linkedin_og_author_parser_extracts_name_not_company():

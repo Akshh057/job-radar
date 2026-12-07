@@ -84,6 +84,8 @@ body.app .skip:focus { left: 8px; }
 .rail-box h2 { font-size: .875rem; margin: 0 0 .625rem; }
 .rail-box p { margin: 0; font-size: .875rem; color: #55555f; }
 .rail-nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; margin: 0; }
+.rail-nums.four { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: .75rem; }
+.rail-nums dt a { color: inherit; }
 .rail-nums div { min-width: 0; }
 .rail-nums dt { font-size: .75rem; color: #6b6b75; font-weight: 600; }
 .rail-nums dd { margin: 0; font-size: 1.5rem; font-weight: 800; letter-spacing: -.02em; line-height: 1.2; font-variant-numeric: tabular-nums; order: -1; }

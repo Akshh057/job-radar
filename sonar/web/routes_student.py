@@ -9,7 +9,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from sonar import ai, matching
+from sonar import ai, career, matching
 from sonar import fields as job_fields
 from sonar import tracks as kinds
 from sonar.ai import ROLE_CATEGORIES
@@ -111,6 +111,7 @@ def matches(request: Request, show: str = "open", sort: str = "newest", email_on
         s, user, rows=rows, show=show, sort=sort, email_only=email_only, limit=limit, invites=invites,
         screenings=screenings, has_chat=bool(has_chat), saved_ids=saved_ids,
         gmail_ok=gmail.gmail_connected(s, user.id), why=why, p=p, backfill_days=matching.BACKFILL_DAYS,
+        auto_today=actions.auto_sent_today(s, user.id) if p.apply_mode == "auto" else None,
         sent_today=actions.sent_today(s, user.id), daily_limit=plans.daily_limit(user), plan=plans.effective_plan(user),
         new_today=new_today, field_label=job_fields.LABELS.get(p.job_field, ""), market_names=[MARKET_LABELS[m] for m in effective_markets(p)]))
 
@@ -121,11 +122,14 @@ def onboarding(request: Request, user: User = Depends(require_user), s: Session 
     p = _profile(s, user)
     resume_file = s.get(ResumeFile, user.id)
     matching.person_tracks(p)  # show what we read from the resume, ready to change
+    cp = career.profile_for(p)
     return render(request, "onboarding.html", _ctx(
-        s, user, p=p, roles=ROLE_CATEGORIES, markets=MARKETS, market_labels=MARKET_LABELS,
+        s, user, p=p, cp=cp, roles=ROLE_CATEGORIES, markets=MARKETS, market_labels=MARKET_LABELS,
         picked_markets=effective_markets(p), cities_by_market=CITIES_BY_MARKET,
         skill_choices=skill_list.choices(s), track_labels=kinds.LABELS, field_labels=job_fields.LABELS,
-        resume_uploaded_at=resume_file.uploaded_at if resume_file else None))
+        resume_uploaded_at=resume_file.uploaded_at if resume_file else None,
+        gmail_ok=gmail.gmail_connected(s, user.id),
+        domain_labels=career.DOMAIN_LABELS, work_theme_labels=career.WORK_THEME_LABELS))
 
 
 @router.post("/profile")
@@ -168,6 +172,8 @@ def onboarding_save(
             flash(request, "Couldn't read text from that PDF. Export it from Word/Google Docs (not a scan) and try again.")
             return RedirectResponse("/app/profile#resume", 303)
         p.resume_path, p.resume_text = path, text
+        p.resume_summary = ""
+        p.career_profile = career.analyze_resume(text)
         p.resume_review, p.resume_reviewed_at = {}, None
         new_resume = True
         invites.reward_inviter(s, user)
@@ -198,6 +204,13 @@ def onboarding_save(
     if new_resume:
         # 12 tries back off to an hour apart, so a day's Gemini quota running out doesn't lose the read.
         enqueue(s, "parse_resume", {"user_id": user.id}, dedupe_key=f"parse_resume:{user.id}", max_attempts=12)
+    if p.apply_mode == "auto" and not gmail.gmail_connected(s, user.id):
+        # Auto-apply sends from their Gmail: ask for it right now, not after drafts pile up.
+        flash(request, "Saved. Auto-apply sends from your own Gmail, so connect it now. "
+                       "Until you do, auto-apply is paused.")
+        return RedirectResponse("/auth/gmail?next=/app", 303)
+    if p.apply_mode == "auto":
+        actions.schedule_auto_apply(s, user.id)
     flash(request, f"Saved. {found} new {'match' if found == 1 else 'matches'} from the last "
                    f"{matching.BACKFILL_DAYS} days." if found else "Saved. We'll keep looking as new posts come in.")
     return RedirectResponse("/app", 303)
@@ -284,8 +297,11 @@ def applications(request: Request, show: str = "all", user: User = Depends(requi
     sent = sum(len(by_state.get(k, [])) for k in ("sent", "replied", "interview", "offer", "rejected"))
     replied = sum(len(by_state.get(k, [])) for k in ("replied", "interview", "offer"))
     due_count = sum(1 for a in all_apps if actions.followup_due(a))
-    show = show if show in ("all", "followup", "drafts", "applied", "interviews") else "all"
-    if show == "followup":
+    show = show if show in ("all", "followup", "drafts", "applied", "interviews", "auto") else "all"
+    auto_count = sum(1 for a in all_apps if a.auto)
+    if show == "auto":
+        apps = [a for a in all_apps if a.auto]
+    elif show == "followup":
         apps = [a for a in all_apps if actions.followup_due(a)]
     elif show == "drafts":
         apps = [a for a in all_apps if a.status in ("draft", "failed", "manual")]
@@ -297,7 +313,8 @@ def applications(request: Request, show: str = "all", user: User = Depends(requi
         apps = all_apps
     return render(request, "app_applications.html", _ctx(
         s, user, apps=apps, total_apps=len(all_apps), by_state=by_state, states=TRACKER_STATES,
-        sent=sent, replied=replied, due_count=due_count, show=show))
+        sent=sent, replied=replied, due_count=due_count, show=show, auto_count=auto_count,
+        auto_mode=_profile(s, user).apply_mode == "auto"))
 
 
 @router.get("/applications/{app_id}")
@@ -533,7 +550,7 @@ def export_data(user: User = Depends(require_user), s: Session = Depends(get_db)
             "cities": p.cities,
             "job_types": p.job_types, "remote_ok": p.remote_ok, "min_stipend": p.min_stipend, "skills": p.skills,
             "apply_mode": p.apply_mode, "visible_to_companies": p.visible_to_companies,
-            "resume_text": p.resume_text, "resume_summary": p.resume_summary, "resume_review": p.resume_review},
+            "resume_text": p.resume_text, "resume_summary": p.resume_summary, "career_profile": p.career_profile, "resume_review": p.resume_review},
         "matches": [{"job": job(j), "score": m.score, "reasons": m.reasons, "status": m.status}
                     for m, j in s.execute(select(Match, Job).join(Job, Job.id == Match.job_id)
                                           .where(Match.user_id == user.id))],

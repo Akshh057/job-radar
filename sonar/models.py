@@ -90,6 +90,9 @@ class Profile(Base):
     resume_path: Mapped[str] = mapped_column(String(500), default="")  # "db:<user_id>", or a legacy disk path
     resume_text: Mapped[str] = mapped_column(Text, default="")
     resume_summary: Mapped[str] = mapped_column(Text, default="")
+    # Structured career profile read from the resume: primary_track, tracks, roles, domains,
+    # work_themes, core_skills, secondary_skills, work_keywords, source.
+    career_profile: Mapped[dict] = mapped_column(JSONB, default=dict)
     visible_to_companies: Mapped[bool] = mapped_column(Boolean, default=False)  # opt-in
     # ask: every send needs a tap. auto: apply to matches >= auto_apply_min_score.
     apply_mode: Mapped[str] = mapped_column(String(10), default="ask")
@@ -169,6 +172,8 @@ class Job(Base):
     level: Mapped[str] = mapped_column(String(20), default="")  # intern | fresher | experienced
     min_years: Mapped[Optional[int]] = mapped_column(Integer)
     skills: Mapped[list[str]] = mapped_column(ARRAY(String), default=list)
+    # Structured work profile read from title + description: tracks, domains, work_themes, core_skills, work_keywords.
+    work_profile: Mapped[dict] = mapped_column(JSONB, default=dict)
     stipend_min: Mapped[Optional[int]] = mapped_column(Integer)  # INR / month
     stipend_max: Mapped[Optional[int]] = mapped_column(Integer)
     salary_range: Mapped[str] = mapped_column(String(100), default="")
@@ -238,6 +243,7 @@ class Application(Base):
     gmail_thread_id: Mapped[str] = mapped_column(String(100), default="")
     rfc_message_id: Mapped[str] = mapped_column(String(300), default="")  # Message-ID header we set
     error: Mapped[str] = mapped_column(Text, default="")
+    auto: Mapped[bool] = mapped_column(Boolean, default=False)  # sent by auto-apply, not a tap
     sent_at: Mapped[Optional[datetime]] = mapped_column(TS)
     followups_sent: Mapped[int] = mapped_column(Integer, default=0)
     # When a follow-up becomes due. We can't see replies (gmail.send only), so we ask first.

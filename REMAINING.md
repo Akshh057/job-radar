@@ -2,31 +2,33 @@
 
 ## Launch: the two things to finish first (written 7 Dec 2026)
 
-### A. Auto-apply by Gmail: how it works today, and what to fix
+### A. Auto-apply by Gmail ✅ fixed 7 Dec 2026
 
-**How it works now** (code: `sonar/matching.py` `_after_match`, `sonar/tasks.py` `auto_apply`, `sonar/services/actions.py` `send_application`):
+**How it works now** (code: `sonar/services/actions.py` `run_auto_apply` and `send_application`, `sonar/matching.py` `_after_match`):
 
-1. The person turns it on in Profile → Preferences → "When a job matches: Apply automatically to strong matches (80+)". Default is off ("show me the email first").
-2. It is **not** "the first 10 matching jobs". Every new post is matched the moment it arrives. A post is auto-applied only if **all** of these hold:
-   - the match score is 80 or more,
-   - the post has a **direct email address** (it sends an email; it cannot fill a career-site form),
-   - the post is less than 2 days old,
-   - the person has connected Gmail.
-3. The AI writes the email for that job, and it goes out from the person's own Gmail with their resume attached.
-4. Daily cap: free plan 10 a day (+5 per invited friend), trial or Pro up to 40 a day. Anything over the cap waits and goes out the next morning (09:00 IST).
-5. No reply in 5 days: a short follow-up is offered or sent, at most twice.
+1. The person turns it on in Profile → "When a job matches: Apply automatically". Default is off. Turning it on without Gmail takes them straight to Connect Gmail.
+2. A post is auto-applied only if the match is 80+, the post gives an **email address**, it is under **2 days** old, and Gmail is connected.
+3. New matches are gathered for 5 minutes, then sent **best fit first**, up to what's left of the daily cap (free 10 a day, +5 per invited friend; trial or Pro 40). What doesn't fit waits for 09:00 IST the next morning; anything over 2 days old by then is dropped, never sent late.
+4. The AI writes each email. If every AI model is out of quota, the first four tries wait and retry, and the last try uses the plain template, so the email still goes out.
+5. Without Gmail nothing is written or sent (no more piles of unseen drafts). Matches shows "Auto-apply is paused: connect Gmail", and connecting Gmail starts auto-apply on the strong matches that are still fresh.
+6. People see what happened: an "auto-applied" count in the Today panel, Applications → "Sent automatically", an "Auto-applied" tag on each one, and a Telegram message per send with the fit score and a link to the email in Gmail.
+7. Tests: `tests/test_auto_apply.py` (7 tests).
 
-**What the live numbers say** (server, 7 Dec):
-- Only **3%** of last week's jobs have a direct email (485 of 16,170). **94%** are "apply on the company's site" links (15,257). So auto-apply can only ever reach a small slice of jobs. Part B is the big one.
-- 8 people have auto-apply on, but only **1** has Gmail connected. For the other 7 nothing is sent; drafts pile up (217 drafts in 30 days, only 9 sent).
-- **54 auto-applies failed** in the last 30 days. The AI ran out of free quota (Gemini down, Groq "429 Too Many Requests"), and the background task retried and then gave up instead of using the plain template.
+**The live numbers before the fix** (server, 7 Dec): only 3% of last week's jobs had an email (485 of 16,170) and 94% were career-site links. 8 people had auto-apply on but only 1 had Gmail; 217 drafts in 30 days, 9 sent; 54 auto-applies failed when the AI ran out of quota.
 
-**Fixes before launch** (in order):
-1. On the last retry, write the email from the template instead of failing (`ai.write_application`), so a quota-out day still sends.
-2. When someone turns on auto-apply without Gmail, stop and ask them to connect Gmail right there; show "Auto-apply is paused: connect Gmail" on Matches until they do.
-3. When more strong matches arrive than the daily cap allows, send the **best-fit** ones first, not just the earliest. Drop anything that waited past 2 days instead of sending it late.
-4. Show what happened: "Auto-applied today: 3" in the Today panel, a list under Applications → "Sent automatically", and a Telegram message per send with a link to the email.
-5. Add a test for each of the above.
+**Still to watch after deploy:** the share of sends that used the template, and how many of the 7 people without Gmail connect it once the banner shows.
+
+### Job pages: requirements only ✅ 7 Dec 2026
+
+The job page used to paste the whole post, company story included. It now shows **"What they're asking for"**: experience, degree, skills, and the requirement bullets from the post (`sonar/jd.py`, no AI calls). Duties, the company story, perks and how-to-apply are left out. The full post sits folded under "Read the full listing" for anyone who wants it. Tests: `tests/test_jd.py`. About a quarter of posts list no requirements at all (mostly reposts that only give a link); those say so.
+
+### More jobs from LinkedIn and X posts
+
+**Why most jobs are links:** career pages (Greenhouse, Lever, Ashby, SmartRecruiters, 115 boards) and job feeds give thousands of listings a week, all "apply on our site". LinkedIn and X hiring posts are where emails are ("send your resume to..."), but we get far fewer of them:
+
+- **LinkedIn**: read every 5 minutes through Google News search of `linkedin.com/posts`, since logging in to LinkedIn to scrape is against its terms and gets accounts banned. Google indexes only some posts. ✅ 7 Dec: added 14 searches aimed at posts that ask for the resume by email (49 searches in all). A test run gave 48–100 results per search.
+- **X**: the code is there (`sonar/sources/scrape.py` `x_posts`) but it's off, because `X_BEARER_TOKEN` isn't set. X now charges per use instead of a $200/month plan; recent search is about $0.005 a request per X's docs ([X API pricing](https://docs.x.com/x-api/getting-started/pricing)). Searching every 10 minutes is ~4,300 requests a month, roughly $22 at that rate; X may also charge per post read, so check the console before buying. **Your call:** buy X API credits and add the token to the server `.env`.
+- **More LinkedIn posts (paid):** Apify actors search LinkedIn posts by keyword without a login for about $1.50–3 per 1,000 posts ([example](https://apify.com/harvestapi/linkedin-post-search/pricing)). They scrape LinkedIn, which its terms forbid. No account of ours is involved, but it is still scraped data. **Your call** before we try it.
 
 ### B. New feature: apply for people on company career-site links
 
@@ -63,7 +65,7 @@
 
 ---
 
-Status on 19 November 2026, `main` at `fd95c89`. Live at hiringsonar.com on the Oracle server. 75 tests pass.
+Status on 7 December 2026. Live at hiringsonar.com on the Oracle server. 395 tests pass. Below: the older notes from 19–21 Nov, with what's done since marked ✅.
 
 ## Server: squeezed for now, move to Oracle Ampere when there's room
 
@@ -80,25 +82,15 @@ The site was slow on the first visit because the 498 MB VM was out of memory (69
 
 1. ✅ **Backups.** Nightly at 03:30 IST (cron as `opc`: `0 22 * * *` GMT runs `deploy/oracle/backup.sh`, kept 14 days in `/opt/hiringsonar/backups`, log in `backup.log`). First backup taken 19 Nov and test-restored: same row counts as live. Still open: the copies sit on the same VM, so also copy them off the server (see section 5).
 2. **Now: testing (you).** Work through the open items in section 2 below. Note anything odd and we fix it.
-3. **Later: discuss growth (section 4).** Job supply from Workday/Darwinbox/Keka sites, WhatsApp paperwork, Q&A/comparison/guide pages, a 2–3 college closed beta, contacting companies from `/admin/leads`.
+3. **Growth (section 4).** Still open: job supply from Workday/Darwinbox/Keka sites, WhatsApp paperwork, Q&A/comparison/guide pages, a 2–3 college closed beta, contacting companies from `/admin/leads`.
 
 Shipped 19 Nov: invite a friend (+5 free applications a day per friend who uploads a resume, under the daily cap of 40 on the server), the companies-to-contact list at `/admin/leads`, and the homepage style on every page.
 
 ---
 
-## 1. Blockers before any real student signs in
+## 1. Blockers before any real student signs in ✅ all done (18–19 Nov)
 
-These need your accounts, so only you can do them. Step-by-step instructions are in [DEPLOY.md](DEPLOY.md). Run `python -m sonar check` to see what's still missing.
-
-| # | What | Why it blocks | Where |
-|---|---|---|---|
-| 1 | ✅ **Gemini API key** (done 18 Nov; the code now uses `gemini-3.5-flash-lite` / `gemini-3.5-flash`, because 2.5 is closed to new keys) | Without it, job titles and companies come out garbled (for example "Indianairforce Afcat2026 Hiringfreshers", or the poster's name as the company). Production refuses to start without it. | aistudio.google.com/apikey |
-| 2 | ✅ **Google Cloud project**: OAuth client plus Gmail API (done 18 Nov, project `hiringsonar`, in Testing mode; add `https://<domain>/auth/google/callback` once the domain is bought) | No one can sign in, and Apply for me can't send. Dev sign-in is off in production. | console.cloud.google.com |
-| 3 | ✅ **Domain and HTTPS** (done 18 Nov: hiringsonar.com via BigRock, DNS on Cloudflare, HTTPS by Caddy) | Google sign-in needs a public `https://` address. | Any registrar |
-| 4 | ✅ **Support inbox** (done 18 Nov: help@hiringsonar.com forwards to Gmail via Cloudflare Email Routing) | It's shown on the legal, help and contact pages. Right now it reads `help@example.com`. | Google Workspace / Zoho |
-| 5 | ✅ **`SECRET_KEY` and `ENCRYPTION_KEY`** (set on the server, checked 19 Nov) | Sessions and stored Gmail tokens depend on them. | Commands in DEPLOY.md |
-| 6 | ✅ **Company name** (18 Nov: legal pages say "HiringSonar"; no company registered yet. Free Udyam registration is an option later, e.g. for Meta verification.) | | |
-| 7 | ✅ **Hosting** (done 18 Nov: Oracle Always Free micro VM, Postgres on the VM, systemd + Caddy; files in deploy/oracle, update with `sh deploy/oracle/update.sh`) | There's nowhere to run it yet. | DEPLOY.md, step 2 |
+Gemini key (`gemini-3.5-flash-lite` / `gemini-3.5-flash`), Google Cloud project with OAuth and the Gmail API, hiringsonar.com with HTTPS, help@hiringsonar.com, `SECRET_KEY` and `ENCRYPTION_KEY`, "HiringSonar" on the legal pages (no company registered yet; free Udyam registration is an option, e.g. for Meta verification), and hosting on the Oracle VM. `python -m sonar check` lists anything a deploy still lacks.
 
 ## 2. Never tested, because it needs the keys above
 
@@ -109,7 +101,8 @@ Test each one on a staging address before inviting students.
 - [ ] Referral ask sent from Gmail.
 - [ ] Gemini extraction on a day of real posts: check titles, companies, cities and the scam filter by eye.
 - [ ] AI-written application emails and resume reviews: read 10 of each before trusting them.
-- [ ] Telegram bot: connect it, get a job alert, and tap Apply for me from chat. (`TELEGRAM_BOT_TOKEN` is not set on the server yet.)
+- [ ] Telegram bot: connect it, get a job alert, and tap Apply for me from chat. (The bot token is set: the public channels post jobs. The personal bot flow is what still needs a test.)
+- [ ] Auto-apply on the live site: turn it on, connect Gmail, and check the first sends, the Telegram message and Applications → Sent automatically.
 - [ ] Company flow with Gemini on: a role brief, an AI interview, the grading, and the rejection feedback a student receives.
 - [ ] Installing the PWA on a real Android and a real iPhone.
 - [ ] Invite a friend on the live site: share your link, sign up from another Google account, upload a resume, and check Settings shows +5.
@@ -122,18 +115,19 @@ Test each one on a staging address before inviting students.
 - `gmail.send` is a *sensitive* scope: until Google verifies the app, only **100 test users**, with an "unverified app" warning. Verification needs a privacy policy, a homepage and a demo video, and takes days to weeks. No CASA assessment.
 - Later, once revenue covers the yearly CASA assessment, `gmail.metadata` can bring back automatic reply detection.
 - In the Google Cloud console, remove `gmail.metadata` from the OAuth consent screen's scopes if it was added there.
+- ✅ 7 Dec 2026: `gmail.send` verification submitted to Google. Waiting on their reply.
 
 ## 4. Product gaps compared with Hopin
 
 | Gap | Hopin has | Effort | Suggestion |
 |---|---|---|---|
-| **Payments** (unlimited auto-apply) | Weekly, monthly and quarterly prepaid plans via Razorpay, no auto-renew | Medium | You said later. The plan and trial logic already exists, so only checkout and webhooks are missing. |
-| **Job supply** | About 24,000 live listings from job boards and career pages | Medium | **Biggest risk.** We get roughly 30–60 relevant posts a day. On 18 Nov `data/boards.txt` grew from 24 to 77 checked boards, and SmartRecruiters was added (Swiggy, Bosch, Freshworks, ServiceNow); one run now finds ~138 entry-level India roles, up from ~45. Many Indian startups use Workday, Darwinbox or Keka, which we don't read yet. |
+| ✅ **Payments** | Weekly, monthly and quarterly prepaid plans via Razorpay, no auto-renew | Done | Dodo Payments: Pro passes and hirer boosts, with checkout and webhooks (`sonar/payments.py`). |
+| **Job supply** | About 24,000 live listings from job boards and career pages | Medium | Partly done: 115 career boards (Greenhouse, Lever, Ashby, SmartRecruiters), Y Combinator and 7 job feeds; about 16,000 jobs a week by 7 Dec. **Not done:** Workday, Darwinbox and Keka sites, which many Indian companies use. More LinkedIn/X posts: see "More jobs from LinkedIn and X posts" at the top. |
 | **WhatsApp** | WhatsApp is their main channel | Medium, mostly Meta paperwork | Code exists. It needs Meta business verification and an approved `job_alert` template. Start the paperwork now, because approval is slow. |
 | Native mobile app | iOS and Android | Large | The PWA covers most of it. Build a native app only if students ask. |
-| Q&A pages (~108) | `/answers/...`, programmatic pages with live counts | Small–medium | Good for Google traffic. Write 20 good ones rather than 100 thin ones. |
-| Comparison pages | vs Internshala, Naukri, LinkedIn Easy Apply; best job apps | Small each | Write them carefully: every claim about a competitor needs a source. |
-| Guides (~10) | How to get a job with no experience, how to get interview calls, and so on | Small each | The blog has 2 posts. Aim for 2 a week. |
+| Q&A pages (~108) | `/answers/...`, programmatic pages with live counts | Small–medium | Not started. Good for Google traffic. Write 20 good ones rather than 100 thin ones. |
+| Comparison pages | vs Internshala, Naukri, LinkedIn Easy Apply; best job apps | Small each | Not started. Write them carefully: every claim about a competitor needs a source. |
+| Guides (~10) | How to get a job with no experience, how to get interview calls, and so on | Small each | Not started: the blog still has 2 posts. Aim for 2 a week. |
 | Intern tracker with predicted dates | `/roles`, built from three years of hiring history | Large | Skip until we have a year of our own data. |
 | Job-search time calculator | `/calculator` | Small | Low value; skip. |
 | AI interview recordings | Video or audio recordings on the company side | Large | Text interviews are enough for a first company customer. |
@@ -149,8 +143,8 @@ Test each one on a staging address before inviting students.
 - ✅ **Duplicate jobs.** Done 18 Nov: a social repost of the same company and title within 48 hours is saved once (and passes on its apply email). Separate career-board listings are never merged.
 - **Scraper fragility.** LinkedIn posts are found through Google News search. If Google changes or rate-limits it, supply drops to zero. Watch the daily job count and alert when it falls.
 - ✅ **Admin view.** Done 18 Nov: `/admin` for emails in `ADMIN_EMAILS` shows signups and sources, Gmail connections, sends, failures, dead tasks, company leads and daily job supply with a low-supply warning.
-- **Analytics.** Signup sources are recorded (`?ref=`), but no dashboard shows them. Add privacy-friendly analytics (Plausible, Umami) to the public pages.
-- **Rate limiting.** Sign-in is done (18 Nov: 120 requests per 10 minutes per address, shared across processes through Postgres). Still to do: the cold-email submission form and the company contact form, which can reuse `sonar.web.ratelimit.limit`.
+- ✅ **Analytics.** PostHog on every page (own org, project 795469), sent through hiringsonar.com/relay so ad blockers don't drop it.
+- ✅ **Rate limiting.** Sign-in (120 requests per 10 minutes per address), and the public forms and API writes (`public_form_limit`, `api_write_limit`).
 - **Load test** the jobs list and matching with about 10,000 jobs and about 1,000 students before a public launch.
 
 ## 6. Content and trust
@@ -164,11 +158,14 @@ Test each one on a staging address before inviting students.
 1. **This week:** get the keys from section 1, deploy to staging, and work through section 2. Start the WhatsApp and Google verification paperwork, since both are slow.
 2. **Closed beta, up to 100 students** from 2–3 colleges you can reach directly. Watch every application sent for the first week.
 3. **Fix what the beta shows**, add Sentry, backups and an admin view, and add 50+ career pages to grow job supply.
-4. **Payments** once students are sending applications every day and hitting the free limit.
+4. ✅ **Payments** (Dodo, Nov).
 5. **Public launch** after Google verification: SEO pages, guides, and real testimonials from the beta.
 
 ## 8. Already done
 
+- Auto-apply fixes, requirements-only job pages, and resume-by-email LinkedIn searches (7 Dec).
+- Career-aware matching: frontend vs backend vs fullstack, kinds of work and industries read from the resume and the post (Dec).
+- Signed-in app frame with side menu and Today panel; tech vs other jobs; two public Telegram channels; Dodo payments; PostHog (Nov–Dec).
 - Homepage style (clean gradient, Manrope) on every page, checked on phone, tablet and desktop (19 Nov).
 - Invite a friend and the companies-to-contact list (19 Nov).
 - Nightly database backups with a tested restore (19 Nov).

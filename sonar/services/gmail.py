@@ -18,7 +18,7 @@ from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 from email.utils import make_msgid
 from typing import Optional
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 import httpx
 from sqlalchemy.orm import Session
@@ -94,6 +94,17 @@ def store_tokens(s: Session, user_id: int, tok: dict, email: str) -> None:
 def gmail_connected(s: Session, user_id: int) -> bool:
     row = s.get(OAuthToken, (user_id, "google"))
     return bool(row and row.refresh_token_enc and "gmail.send" in (row.scopes or ""))
+
+
+def account_email(s: Session, user_id: int) -> str:
+    row = s.get(OAuthToken, (user_id, "google"))
+    return row.account_email if row else ""
+
+
+def sent_link(message_id: str, email: str = "") -> str:
+    """Opens the sent email in Gmail web, in the right account when several are signed in."""
+    who = f"?authuser={quote(email)}" if email else ""
+    return f"https://mail.google.com/mail/{who}#sent/{message_id}" if message_id else f"https://mail.google.com/mail/{who}#sent"
 
 
 def _access_token(s: Session, user_id: int) -> tuple[str, str]:

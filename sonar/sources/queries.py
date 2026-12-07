@@ -31,6 +31,9 @@ GLOBAL_ROLES = [
 EXPERIENCED_WORDS = ("(\"years of experience\" OR \"yrs of experience\" OR \"years experience\" OR experienced "
                      "OR \"immediate joiner\" OR \"immediate joiners\" OR senior OR lead)")
 
+EMAIL_WORDS = ("(\"share your resume\" OR \"send your resume\" OR \"share your cv\" OR \"send your cv\" "
+               "OR \"mail your resume\" OR \"email your resume\" OR \"drop your resume\" OR \"resume at\" OR \"cv at\")")
+
 STUDENT_WORDS = "(intern OR internship OR fresher OR \"freshers\" OR \"2025 batch\" OR \"2026 batch\" OR \"graduate\")"
 EARLY_GLOBAL = "(intern OR internship OR \"new grad\" OR \"entry level\" OR junior OR graduate)"
 
@@ -47,6 +50,11 @@ def linkedin_queries(window: str = "1d") -> list[str]:
         qs.append(f"site:linkedin.com/posts hiring {roles} {EXPERIENCED_WORDS} india when:{window}")
     qs.append(f"site:linkedin.com/posts \"we're hiring\" remote {EXPERIENCED_WORDS} india when:{window}")
     qs.append(f"site:linkedin.com/posts \"off campus\" (drive OR hiring) 2026 when:{window}")
+    # Posts that ask for the resume by email: the only jobs auto-apply can send to.
+    for roles in ROLE_GROUPS:
+        qs.append(f"site:linkedin.com/posts hiring {roles} {EMAIL_WORDS} india when:{window}")
+    for city in INDIA_CITIES:
+        qs.append(f"site:linkedin.com/posts hiring ({city}) {EMAIL_WORDS} when:{window}")
     # United States & UK/Europe & Global Remote
     for hub in US_HUBS:
         qs.append(f"site:linkedin.com/posts \"we're hiring\" ({hub}) (engineer OR product OR design OR data) when:{window}")

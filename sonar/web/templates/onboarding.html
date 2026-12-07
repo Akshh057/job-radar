@@ -109,7 +109,8 @@
       <fieldset class="field pf-set">
         <legend>When a job matches</legend>
         <label class="check"><input type="radio" name="apply_mode" value="ask" {% if p.apply_mode != 'auto' %}checked{% endif %}> Show me the email first; I tap Send</label>
-        <label class="check"><input type="radio" name="apply_mode" value="auto" {% if p.apply_mode == 'auto' %}checked{% endif %}> Apply automatically to strong matches ({{ p.auto_apply_min_score }}+), up to {{ settings().max_auto_applies_per_day }} a day</label>
+        <label class="check"><input type="radio" name="apply_mode" value="auto" {% if p.apply_mode == 'auto' %}checked{% endif %}> Apply automatically to strong matches ({{ p.auto_apply_min_score }}+) that give an email, best fit first, up to {{ shell.daily_limit }} a day</label>
+        <div class="hint">Auto-apply sends from your own Gmail with your resume attached, only to posts under 2 days old.{% if not gmail_ok %} <strong>It needs Gmail:</strong> pick it and we'll ask you to connect Gmail when you save.{% endif %}</div>
       </fieldset>
       <label class="check field"><input type="checkbox" name="visible_to_companies" value="true" {% if p.visible_to_companies %}checked{% endif %}> Let partner companies find me and invite me to interviews (they see your first name, skills and college if you added one; your email and resume only after you book)</label>
     </section>
@@ -118,7 +119,20 @@
       <button class="btn btn-primary btn-lg" type="submit">{% if p.resume_text %}Save profile{% else %}Save and find matches{% endif %}</button>
     </div>
   </form>
-  {% if p.resume_summary %}<div class="card"><h2>What we read from your resume</h2><p class="muted" style="margin:0">{{ p.resume_summary }}</p></div>{% endif %}
+  {% if p.resume_summary or (cp and (cp.primary_track or cp.domains or cp.work_themes)) %}
+  <div class="card">
+    <h2>What we read from your resume</h2>
+    {% if p.resume_summary %}<p class="muted" style="margin:0 0 10px">{{ p.resume_summary }}</p>{% endif %}
+    {% if cp and (cp.primary_track or cp.domains or cp.work_themes or cp.core_skills) %}
+    <ul class="why-list" style="margin:0">
+      {% if cp.primary_track %}<li><strong>Career focus:</strong> {{ track_labels.get(cp.primary_track, cp.primary_track) }}{% if cp.tracks and cp.tracks|length > 1 %} (also {% for t in cp.tracks[1:] %}{{ track_labels.get(t, t) }}{% if not loop.last %}, {% endif %}{% endfor %}){% endif %}</li>{% endif %}
+      {% if cp.work_themes %}<li><strong>Actual work:</strong> {% for wt in cp.work_themes[:4] %}{{ work_theme_labels.get(wt, wt) }}{% if not loop.last %}, {% endif %}{% endfor %}</li>{% endif %}
+      {% if cp.domains %}<li><strong>Domains:</strong> {% for d in cp.domains[:3] %}{{ domain_labels.get(d, d) }}{% if not loop.last %}, {% endif %}{% endfor %}</li>{% endif %}
+      {% if cp.core_skills %}<li><strong>Core stack from experience:</strong> {{ cp.core_skills[:8]|join(', ') }}</li>{% endif %}
+    </ul>
+    {% endif %}
+  </div>
+  {% endif %}
 </div>
 {% endblock %}
 {% block scripts %}{{ super() }}<script src="/static/profile.js?v=4" defer></script>{% endblock %}

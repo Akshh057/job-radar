@@ -18,6 +18,7 @@ from sqlalchemy.orm import joinedload
 
 from sonar import ai
 from sonar.db import session_scope
+from sonar.matching import AUTO_APPLY_MAX_AGE  # never auto-send to a post older than this
 from sonar.models import (
     Application, InterviewInvite, Job, Match, Opening, Profile, ReferralRequest, Referrer, Task, User,
 )
@@ -153,6 +154,13 @@ def sent_today(s, user_id: int) -> int:
         Application.user_id == user_id, Application.sent_at >= since, Application.gmail_message_id != "")) or 0
 
 
+def auto_sent_today(s, user_id: int) -> int:
+    since = now().replace(hour=0, minute=0, second=0, microsecond=0)
+    return s.scalar(select(func.count()).select_from(Application).where(
+        Application.user_id == user_id, Application.auto.is_(True), Application.sent_at >= since,
+        Application.gmail_message_id != "")) or 0
+
+
 def send_application(app_id: int) -> None:
     """At-most-once Gmail send.
     Phase 1 commits status='sending'. Phase 2 calls Gmail. Phase 3 records the result.
@@ -171,6 +179,12 @@ def send_application(app_id: int) -> None:
             return
         if app.status != "queued":
             return
+        if app.auto and app.job.posted_at and app.job.posted_at < now() - AUTO_APPLY_MAX_AGE:
+            # Waited past the daily limit for too long: a late application helps no one.
+            app.status = "draft"
+            app.error = ("Not sent automatically: the post was over 2 days old by the time your daily "
+                         "limit reset. Send it yourself if you still want it.")
+            return
         if not gmail.gmail_connected(s, app.user_id):
             app.status = "draft"
             notify(s, app.user_id, f"connect_gmail:{app.id}",
@@ -179,7 +193,7 @@ def send_application(app_id: int) -> None:
             return
         owner = s.get(User, app.user_id)
         if sent_today(s, app.user_id) >= plans.daily_limit(owner):
-            tomorrow = (now() + timedelta(days=1)).replace(hour=3, minute=30, second=0, microsecond=0)
+            tomorrow = next_morning()
             app.status = "queued"
             enqueue(s, "send_application", {"application_id": app.id}, run_at=tomorrow,
                     dedupe_key=f"send_app_later:{app.id}")
@@ -226,8 +240,17 @@ def send_application(app_id: int) -> None:
         app.rfc_message_id = sent.rfc_message_id
         app.error = ""
         app.next_followup_at = now() + timedelta(days=get_settings().followup_after_days)
-        notify(s, user_id, f"app_sent:{app_id}",
-               f"Done. Applied to {app.job.title} at {app.job.company} from your Gmail ({to}).")
+        gmail_link = gmail.sent_link(sent.message_id, gmail.account_email(s, user_id))
+        if app.auto:
+            m = s.scalars(select(Match).where(Match.user_id == user_id, Match.job_id == app.job_id)).first()
+            fit = f" ({m.score}% fit)" if m else ""
+            text = (f"Auto-applied: {app.job.title} at {app.job.company or 'the company'}{fit}. "
+                    f"Sent from your Gmail to {to} with your resume.")
+        else:
+            text = f"Done. Applied to {app.job.title} at {app.job.company} from your Gmail ({to})."
+        notify(s, user_id, f"app_sent:{app_id}", text,
+               links=[{"label": "See the email", "url": gmail_link},
+                      {"label": "Open tracker", "url": _dash(f"/applications/{app_id}")}])
 
 
 def apply_now(s, user_id: int, job_id: str, approved: bool) -> tuple[Application, str]:
@@ -244,6 +267,75 @@ def apply_now(s, user_id: int, job_id: str, approved: bool) -> tuple[Application
         approve_application(s, app.id, user_id)
         return app, f"Sending your application for {job.title} to {app.to_email}…"
     return app, f"Here's what I'll send to {app.to_email}:\n\nSubject: {app.subject}\n\n{app.body}"
+
+
+# ---------------------------------------------------------------- auto-apply
+
+AUTO_APPLY_DELAY = timedelta(minutes=5)  # gather a burst of new matches, then send the best first
+
+
+def next_morning() -> datetime:
+    """09:00 IST tomorrow, when the daily allowance has reset."""
+    return (now() + timedelta(days=1)).replace(hour=3, minute=30, second=0, microsecond=0)
+
+
+def auto_apply_paused(s, p: Optional[Profile]) -> bool:
+    """Auto-apply is on, but nothing can go out until Gmail is connected."""
+    return bool(p and p.apply_mode == "auto" and not gmail.gmail_connected(s, p.user_id))
+
+
+def schedule_auto_apply(s, user_id: int, delay: timedelta = AUTO_APPLY_DELAY, morning: bool = False) -> None:
+    # The morning run has its own key: the run that schedules it still holds the usual one.
+    enqueue(s, "auto_apply_user", {"user_id": user_id}, run_at=now() + delay,
+            dedupe_key=f"auto_apply_{'morning' if morning else 'user'}:{user_id}", max_attempts=5)
+
+
+def auto_apply_candidates(s, p: Profile, limit: int) -> list[Match]:
+    """Strong, fresh, open matches with an email to send to and no application yet. Best fit first."""
+    have = select(Application.job_id).where(Application.user_id == p.user_id)
+    return s.scalars(
+        select(Match).join(Job, Job.id == Match.job_id)
+        .where(Match.user_id == p.user_id, Match.status.in_(("new", "notified")),
+               Match.score >= p.auto_apply_min_score, Job.direct_email != "",
+               Job.posted_at >= now() - AUTO_APPLY_MAX_AGE, Match.job_id.not_in(have))
+        .order_by(Match.score.desc(), Job.posted_at.desc())
+        .limit(limit)
+    ).all()
+
+
+def in_flight_today(s, user_id: int) -> int:
+    """Sends already waiting to go out today: they count against the allowance too."""
+    return s.scalar(select(func.count()).select_from(Application).where(
+        Application.user_id == user_id, Application.status.in_(("queued", "sending")))) or 0
+
+
+def run_auto_apply(user_id: int) -> int:
+    """Send to the best-fit strong matches, up to what's left of today's allowance.
+    Each one is written and queued in its own transaction, so an AI failure on the third
+    keeps the first two. Whatever doesn't fit waits for tomorrow morning; by then anything
+    older than AUTO_APPLY_MAX_AGE has dropped out of the candidates instead of going out late."""
+    sent = 0
+    while True:
+        with session_scope() as s:
+            p = s.get(Profile, user_id)
+            user = s.get(User, user_id)
+            if not p or not user or p.apply_mode != "auto" or not gmail.gmail_connected(s, user_id):
+                return sent
+            room = plans.daily_limit(user) - sent_today(s, user_id) - in_flight_today(s, user_id)
+            if room <= 0:
+                if auto_apply_candidates(s, p, 1):
+                    schedule_auto_apply(s, user_id, next_morning() - now(), morning=True)
+                return sent
+            batch = auto_apply_candidates(s, p, 1)
+            if not batch:
+                return sent
+            job_id = batch[0].job_id
+        with session_scope() as s:
+            app = prepare_application(s, user_id, job_id)
+            if app.status == "draft":
+                app.auto = True
+                approve_application(s, app.id, user_id)
+                sent += 1
 
 
 # ---------------------------------------------------------------- follow-ups
@@ -583,11 +675,18 @@ def book_slot(s, invite_id: int, user_id: int, idx: int) -> str:
 
 def candidates_for_opening(s, opening: Opening, limit: int = 50) -> list[tuple[Profile, int, list[str]]]:
     """Students who fit an opening, best first. Reuses the job scorer."""
+    from sonar import career
     from sonar.matching import score
 
+    desc = opening.description or opening.brief or ""
     pseudo = Job(
         id="opening", title=opening.title, role_category=opening.role_category, job_type=opening.job_type,
         cities=opening.cities or [], remote=opening.remote, skills=opening.skills or [], level="fresher",
+        summary=desc[:600], raw_text=desc,
+        work_profile=career.analyze_job_text(
+            title=opening.title, summary=desc[:600], raw_text=desc,
+            skills=opening.skills or [], role_category=opening.role_category,
+        ),
         stipend_min=opening.stipend_min, stipend_max=opening.stipend_max, posted_at=now(),
     )
     q = (select(Profile).options(joinedload(Profile.user))
@@ -595,6 +694,7 @@ def candidates_for_opening(s, opening: Opening, limit: int = 50) -> list[tuple[P
     conds = [Profile.roles == []]
     if opening.role_category:
         conds.append(Profile.roles.contains([opening.role_category]))
+        conds.append(Profile.career_profile["roles"].contains([opening.role_category]))
     if opening.skills:
         conds.append(Profile.skills.overlap(opening.skills))
     out = []

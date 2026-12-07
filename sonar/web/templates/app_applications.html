@@ -17,6 +17,7 @@
     <a href="/app/applications?show=drafts" {% if show=='drafts' %}aria-current="page"{% endif %}>To send</a>
     <a href="/app/applications?show=applied" {% if show=='applied' %}aria-current="page"{% endif %}>Applied</a>
     <a href="/app/applications?show=interviews" {% if show=='interviews' %}aria-current="page"{% endif %}>Interviews</a>
+    {% if auto_count or auto_mode %}<a href="/app/applications?show=auto" {% if show=='auto' %}aria-current="page"{% endif %}>Sent automatically{% if auto_count %} ({{ auto_count }}){% endif %}</a>{% endif %}
   </nav>
   {% endif %}
   {% if apps %}
@@ -28,6 +29,7 @@
         <div class="muted small">{{ a.job.company or 'Company not named' }}</div>
         <div class="app-meta small">
           <span class="status plain {{ a.status }}">{{ a.status|status_word }}</span>
+          {% if a.auto %}<span>Auto-applied</span>{% endif %}
           {% if a.sent_at %}<span>Sent {{ a.sent_at|ist('%d %b') }}</span>{% endif %}
           {% if a.followups_sent %}<span>{{ a.followups_sent }} follow-up{{ 's' if a.followups_sent != 1 }}</span>{% endif %}
           {% if followup_due(a) %}<span>Follow-up ready</span>{% elif a.next_followup_at and a.status == 'sent' %}<span>Follow-up from {{ a.next_followup_at|ist('%d %b') }}</span>{% endif %}
@@ -73,7 +75,11 @@
     {% endfor %}
   </ul>
   {% else %}
+  {% if show == 'auto' %}
+  <div class="card"><p class="muted" style="margin:0">Nothing sent automatically yet. Auto-apply sends to strong matches (80+) that give an email and are under 2 days old, best fit first.</p></div>
+  {% else %}
   <div class="card"><p class="muted" style="margin:0">Nothing yet. Tap Apply for me on a <a href="/app">match</a>.</p></div>
+  {% endif %}
   {% endif %}
 </div>
 {% endblock %}

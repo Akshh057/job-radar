@@ -106,10 +106,15 @@ def _parse_resume(payload: dict) -> None:
         # The AI is out of quota or down: fill the years from the text now, so matching
         # doesn't wait on it, and let the task retry for the rest.
         with session_scope() as s:
+            from sonar import career
+
             p = s.get(Profile, uid)
-            if p and p.experience_years is None and p.resume_text:
-                p.experience_years = estimate_years(p.resume_text)
-                if p.experience_years is not None:
+            if p and p.resume_text:
+                if not p.career_profile:
+                    p.career_profile = career.analyze_resume(p.resume_text, p.resume_summary or "")
+                if p.experience_years is None:
+                    p.experience_years = estimate_years(p.resume_text)
+                if p.experience_years is not None or p.career_profile:
                     enqueue(s, "match_user", {"user_id": uid}, dedupe_key=f"match_user:{uid}")
         raise
 
@@ -131,14 +136,16 @@ def _chat(payload: dict) -> None:
     bot.process(payload)
 
 
+@handler("auto_apply_user")
+def _auto_apply_user(payload: dict) -> None:
+    n = actions.run_auto_apply(payload["user_id"])
+    log.info("auto-apply for user %s: %d queued", payload["user_id"], n)
+
+
 @handler("auto_apply")
 def _auto_apply(payload: dict) -> None:
-    from sonar.services import gmail
-
-    with session_scope() as s:
-        app = actions.prepare_application(s, payload["user_id"], payload["job_id"])
-        if app.status == "draft" and gmail.gmail_connected(s, payload["user_id"]):
-            actions.approve_application(s, app.id, payload["user_id"])
+    """Older one-job tasks still in the queue: run the best-fit batch for that person instead."""
+    actions.run_auto_apply(payload["user_id"])
 
 
 @handler("send_application")

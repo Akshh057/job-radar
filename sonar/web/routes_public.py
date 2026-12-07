@@ -286,6 +286,7 @@ def job_page(request: Request, job_id: str, slug: str = "", s: Session = Depends
     # Scraped text goes into a <script> block: escape HTML-significant characters so a
     # post can't close the tag or start a comment/escape sequence.
     ld_json = ld and json.dumps(ld).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+    from sonar import jd
     from sonar.channels.broadcast import channel_for
     from sonar.models import SavedJob
     from sonar.tips import tips_for
@@ -293,6 +294,7 @@ def job_page(request: Request, job_id: str, slug: str = "", s: Session = Depends
     saved = bool(user and s.get(SavedJob, (user.id, job.id)))
     return render(request, "job_detail.html", {"user": user, "job": job, "ld": ld_json, "similar": similar,
                                                 "tips": tips_for(job.role_category), "saved": saved,
+                                                "asks": jd.asks(job),
                                                 "tg_channel": channel_for(job),
                                                 "bot": get_settings().telegram_bot_username,
                                                 "canonical": f"/jobs/{job.id}/{slugify(job.title + ' ' + job.company)}"})

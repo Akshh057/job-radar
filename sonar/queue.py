@@ -44,6 +44,15 @@ class PermanentError(Exception):
     """Raise from a handler when retrying cannot help (bad input, revoked token)."""
 
 
+_running = threading.local()
+
+
+def final_attempt() -> bool:
+    """True inside a handler that will not be retried if it fails. Writers use it to fall back
+    to a plain template instead of failing for good when every AI model is out of quota."""
+    return bool(getattr(_running, "final", False))
+
+
 def handler(kind: str):
     def deco(fn: Handler) -> Handler:
         _HANDLERS[kind] = fn
@@ -136,6 +145,7 @@ def run_one(kinds: Optional[list[str]] = None, skip: Optional[list[str]] = None)
         _finish(task["id"], False, task["attempts"], task["max_attempts"], f"no handler for {task['kind']}", permanent=True)
         return True
     started = time.monotonic()
+    _running.final = task["attempts"] >= task["max_attempts"]
     try:
         fn(task["payload"])
     except PermanentError as e:
@@ -148,6 +158,8 @@ def run_one(kinds: Optional[list[str]] = None, skip: Optional[list[str]] = None)
     else:
         _finish(task["id"], True, task["attempts"], task["max_attempts"])
         log.info("task %s %s done in %.2fs", task["id"], task["kind"], time.monotonic() - started)
+    finally:
+        _running.final = False
     return True
 
 

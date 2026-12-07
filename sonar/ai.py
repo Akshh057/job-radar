@@ -226,11 +226,44 @@ def _parse(schema: type[BaseModel], system: str, user: str, writer: bool = False
 
 # ---------------------------------------------------------------- jobs
 
+TrackKey = Literal[
+    "frontend", "backend", "fullstack", "mobile", "ai", "devops", "qa",
+    "security", "erp", "hardware", "support", "management", "research",
+]
+DomainKey = Literal[
+    "fintech", "ecommerce", "saas_b2b", "ai_llm", "devtools_infra", "consumer_social",
+    "healthtech", "edtech", "logistics_mobility", "cybersecurity", "gaming_media",
+    "web3_crypto", "travel_hospitality", "proptech",
+]
+WorkThemeKey = Literal[
+    "ui_components", "frontend_architecture", "web_performance", "interactive_viz",
+    "api_microservices", "distributed_systems", "databases_storage", "payments_integrations",
+    "end_to_end_product", "mobile_apps", "llm_agents", "ml_modeling", "data_pipelines",
+    "bi_analytics", "cloud_infra", "sre_reliability", "test_automation", "app_security",
+    "embedded_firmware", "product_strategy", "ux_product_design", "growth_marketing",
+    "b2b_sales", "ops_supply_chain", "finance_accounting", "recruiting_hr",
+]
+
+
 class JobFields(BaseModel):
     is_job_opening: bool = Field(description="False for rants, advice posts, job-seeker posts, or 'open to work' posts")
     title: str
     company: str = Field(description="Hiring company. Empty if unknown; never the poster's own name")
     role_category: RoleCategory
+    tracks: list[TrackKey] = Field(
+        default_factory=list,
+        description="For tech roles: the actual engineering discipline(s) required (1-2). Distinguish frontend "
+                    "(UI/React/Vue/CSS), backend (APIs/Node.js/Go/Java/databases/services), and fullstack "
+                    "(genuinely both frontend and backend). Empty for non-tech or truly general SWE roles.",
+    )
+    domains: list[DomainKey] = Field(
+        default_factory=list,
+        description="0-3 industry or business domains this company/role operates in (only if clearly stated).",
+    )
+    work_themes: list[WorkThemeKey] = Field(
+        default_factory=list,
+        description="0-5 concrete kinds of work the person will actually do in this role.",
+    )
     job_type: Literal["internship", "full_time", "contract", "unknown"]
     level: Literal["intern", "fresher", "experienced", "unknown"]
     min_years: Optional[int] = Field(default=None, description="Minimum years of experience asked for")
@@ -278,15 +311,46 @@ class ResumeProfile(BaseModel):
         default=None, description="Years of full-time work after studies, rounded down. Internships and "
                                   "college projects don't count: 0 for a student or fresher")
     skills: list[str] = Field(description="Up to 20 skills/tools, lowercase")
-    suggested_roles: list[RoleCategory] = Field(description="1-3 role categories this person fits best")
-    tracks: list[Literal["web", "mobile", "ai", "devops", "qa", "security", "erp", "hardware", "support",
-                         "management", "research"]] = Field(
+    core_skills: list[str] = Field(
         default_factory=list,
-        description="Only for tech people: the kinds of work their jobs so far have been, 1-3. web = full-stack, "
-                    "frontend or backend; ai = AI/ML/data; devops = SRE/cloud/infra; qa = testing; erp = SAP, "
-                    "Salesforce and similar platforms; hardware = embedded/electronics/mechanical; support = support "
-                    "or solutions engineering; management = managing engineers. Don't add one for a side mention.")
+        description="Up to 12 technologies/tools central to the actual work and projects they delivered in their "
+                    "experience section (NOT tools merely listed once in a skills line), lowercase.",
+    )
+    secondary_skills: list[str] = Field(
+        default_factory=list,
+        description="Up to 12 technologies/tools mentioned only in a skills list or touched lightly, lowercase.",
+    )
+    suggested_roles: list[RoleCategory] = Field(description="1-3 role categories their actual career work fits best")
+    primary_track: Optional[TrackKey] = Field(
+        default=None,
+        description="For tech people: their SINGLE main engineering discipline based on their actual job titles and "
+                    "experience bullets — frontend vs backend vs fullstack vs mobile vs ai vs devops vs qa vs etc. "
+                    "A frontend engineer who lists Node.js in their skills is still 'frontend'. Only pick 'fullstack' "
+                    "if their actual work spans both frontend UI and backend servers/databases. Null for non-tech.",
+    )
+    tracks: list[TrackKey] = Field(
+        default_factory=list,
+        description="Only for tech people: the kinds of work their actual jobs/projects so far have been, 1-3. "
+                    "Distinguish frontend, backend, and fullstack from actual experience — NEVER add 'backend' just "
+                    "because 'Node.js' or 'SQL' appears in a skills list, and NEVER add 'qa' for mentioning testing.")
+    domains: list[DomainKey] = Field(
+        default_factory=list,
+        description="0-4 industry or business domains this person has actually worked in across their jobs/projects.",
+    )
+    work_themes: list[WorkThemeKey] = Field(
+        default_factory=list,
+        description="1-6 concrete kinds of work they have actually done across their career/projects.",
+    )
     summary: str = Field(description="Three sentences in third person: background, strongest work, what they want")
+
+
+_RESUME_SYSTEM = (
+    "You turn a job seeker's resume into a structured career profile. Report only what is written. "
+    "Study their actual job titles, work experience bullets, and projects — NOT just the skills keyword list. "
+    "Accurately distinguish frontend vs backend vs fullstack based on what they actually built and owned, "
+    "separate core technologies proven in their work from secondary listed skills, and identify the business "
+    "domains and concrete kinds of work they delivered throughout their career."
+)
 
 
 def parse_resume(resume_text: str) -> Optional[ResumeProfile]:
@@ -294,7 +358,7 @@ def parse_resume(resume_text: str) -> Optional[ResumeProfile]:
         return None
     return _parse(
         ResumeProfile,
-        "You turn a job seeker's resume text into a structured profile. Report only what is written.",
+        _RESUME_SYSTEM,
         resume_text[:20000],
     )
 
@@ -403,8 +467,11 @@ def write_application(student: dict, job: dict) -> Email:
     try:
         return _parse(Email, _WRITER_SYSTEM, user, writer=True)
     except Exception:
-        if _remaining() is None:
-            raise  # a background task: let the queue retry
+        from sonar.queue import final_attempt
+
+        if _remaining() is None and not final_attempt():
+            raise  # a background task with retries left: try the AI again later
+        # A web request, or the last try of a background task: a plain email beats no email.
         log.warning("application writer unavailable; using the template", exc_info=True)
         return _template_application(student, job)
 

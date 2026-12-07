@@ -16,7 +16,7 @@ from typing import Optional
 from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 
-from sonar import ai
+from sonar import ai, career
 from sonar.markets import (
     ALL_CITIES, CITY_ALIASES, INDIAN_CITIES, canonical_city, detect_market, extract_cities,
 )
@@ -103,21 +103,28 @@ def _build_job(raw: dict, max_age_days: float) -> Optional[dict]:
     remote = "remote" in location.lower()
     level = parsed.get("experience_level", "").lower()
     market = detect_market(location, cities, remote) if (location or cities) else parsed.get("market", "india")
+    title_clean = clean_title(parsed["title"], parsed.get("company", "") or "", guess_role(parsed["title"]) or "")
+    role_cat = guess_role(parsed["title"]) or guess_role(text[:600]) or "other"
+    skill_list = [t.lower() for t in parsed.get("tags", [])]
     return {
         **base,
-        "title": clean_title(parsed["title"], parsed.get("company", "") or "", guess_role(parsed["title"]) or ""),
+        "title": title_clean,
         "company": parsed["company"][:200],
         # The v1 extractor knows nothing about roles. Guess from the title, then the post's opening;
         # "other" (never a role a student picks) is better than a wrong label. Gemini retries later.
-        "role_category": guess_role(parsed["title"]) or guess_role(text[:600]) or "other",
+        "role_category": role_cat,
         "job_type": "internship" if "intern" in (parsed["title"] + text[:400]).lower() else "full_time",
         "level": "intern" if "intern" in level else ("fresher" if "fresher" in level or "0-" in level else ""),
         "cities": cities,
         "remote": remote,
         "location": location,
         "market": market,
-        "skills": [t.lower() for t in parsed.get("tags", [])],
-        "tags": [t.lower() for t in parsed.get("tags", [])],
+        "skills": skill_list,
+        "work_profile": career.analyze_job_text(
+            title=title_clean, summary=parsed.get("summary", ""), raw_text=text,
+            company=parsed["company"][:200], skills=skill_list, role_category=role_cat,
+        ),
+        "tags": skill_list,
         "salary_range": parsed.get("salary_range", ""),
         "summary": parsed.get("summary", ""),
         "direct_email": parsed.get("direct_email", ""),
@@ -216,6 +223,10 @@ def _listed_fallback(base: dict, raw: dict) -> dict:
         "location": location[:200],
         "market": market,
         "skills": skills,
+        "work_profile": career.analyze_job_text(
+            title=title[:300], summary=summary, raw_text=raw.get("raw_text", ""),
+            company=raw.get("company", "")[:200], skills=skills, role_category=role,
+        ),
         "tags": skills[:6],
         "salary_range": (raw.get("salary_range") or "")[:100],
         "summary": summary,
@@ -370,10 +381,11 @@ def ai_fields(fields, text: str, poster_name: str, url: str, raw: dict, listed: 
     company = (raw.get("company") if listed else fields.company or poster_name)[:200]
     location = ", ".join(cities) or (raw.get("location", "") if listed else "") or ("Remote" if fields.remote else "")
     market = detect_market(location or raw.get("location", ""), cities, fields.remote) if (cities or location) else "india"
+    final_title = raw["title"][:300] if listed else clean_title(fields.title, company, fields.role_category)
+    skill_list = [s.lower() for s in fields.skills][:8]
     return {
-        "title": clean_title(fields.title, company, fields.role_category),
+        "title": final_title,
         "company": company,
-        **({"title": raw["title"][:300]} if listed else {}),
         "role_category": fields.role_category,
         "job_type": "" if fields.job_type == "unknown" else fields.job_type,
         "level": "" if fields.level == "unknown" else fields.level,
@@ -382,8 +394,12 @@ def ai_fields(fields, text: str, poster_name: str, url: str, raw: dict, listed: 
         "remote": fields.remote,
         "location": location[:200],
         "market": market,
-        "skills": [s.lower() for s in fields.skills][:8],
-        "tags": [s.lower() for s in fields.skills][:6],
+        "skills": skill_list,
+        "work_profile": career.merge_ai_job(
+            fields, title=final_title, summary=fields.summary, raw_text=text,
+            company=company, skills=skill_list, role_category=fields.role_category,
+        ),
+        "tags": skill_list[:6],
         "stipend_min": fields.stipend_min_inr_month,
         "stipend_max": fields.stipend_max_inr_month,
         "salary_range": fields.pay_text[:100],

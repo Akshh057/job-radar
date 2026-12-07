@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from sonar.channels.bot import read_link_token
 from sonar.db import get_db
-from sonar.models import ChannelLink, Job, User
+from sonar.models import ChannelLink, Job, Profile, User
 from sonar.services import gmail, invites
 from sonar.settings import get_settings
 from sonar.web.deps import current_user, flash, render, require_user
@@ -111,6 +111,13 @@ def google_callback(request: Request, code: str = "", state: str = "", error: st
     s.flush()
     if flow.get("gmail") or "gmail.send" in tok.get("scope", ""):
         gmail.store_tokens(s, user.id, tok, info["email"])
+        p = s.get(Profile, user.id)
+        if p and p.apply_mode == "auto":  # auto-apply was waiting on Gmail: send to the fresh strong matches now
+            from datetime import timedelta
+
+            from sonar.services import actions
+
+            actions.schedule_auto_apply(s, user.id, timedelta(0))
     chat_token = request.session.get("chat_link")
     _link_pending_chat(request, s, user, chat_token)
     request.session.clear()

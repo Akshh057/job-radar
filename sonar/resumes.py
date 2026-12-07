@@ -94,7 +94,14 @@ def read(s, ref: str) -> Optional[bytes]:
 
 
 def apply_parsed(s, user_id: int) -> None:
-    """Fill empty profile fields from the resume. Never overwrites what the student set."""
+    """Fill empty profile fields and always refresh the resume-derived career_profile.
+
+    User-picked preferences (roles, cities, etc.) are never overwritten when set,
+    except career_profile — which always reflects what the resume actually says.
+    """
+    from sonar import career
+    from sonar.tracks import TRACKS
+
     p = s.get(Profile, user_id)
     u = s.get(User, user_id)
     if not p or not p.resume_text:
@@ -103,20 +110,24 @@ def apply_parsed(s, user_id: int) -> None:
     if p.experience_years is None and (parsed is None or parsed.years_experience is None):
         p.experience_years = estimate_years(p.resume_text)
     if parsed is None:
+        cp = career.analyze_resume(p.resume_text, p.resume_summary or "")
+        p.career_profile = cp
         if not p.skills:
-            words = {w.strip(".,()").lower() for w in p.resume_text.split()}
-            common = ["python", "sql", "excel", "java", "javascript", "react", "figma", "tableau",
-                      "power bi", "c++", "machine learning", "marketing", "seo", "canva", "node"]
-            p.skills = [c for c in common if c in words]
+            p.skills = (cp.get("core_skills", []) + cp.get("secondary_skills", []))[:20]
+        if not p.roles and cp.get("roles"):
+            p.roles = cp["roles"]
+        if (not p.tracks or p.tracks == ["web"]) and cp.get("tracks"):
+            p.tracks = [t for t in cp["tracks"] if t in TRACKS]
         return
     p.resume_summary = parsed.summary
+    cp = career.merge_ai_resume(p.resume_text, parsed, parsed.summary)
+    p.career_profile = cp
     if not p.skills:
-        p.skills = [s.lower() for s in parsed.skills][:20]
+        p.skills = (cp.get("core_skills", []) + cp.get("secondary_skills", []))[:20] or [sk.lower() for sk in parsed.skills][:20]
     if not p.roles:
         p.roles = [r for r in parsed.suggested_roles if r in ROLE_CATEGORIES]
-    if not p.tracks and parsed.tracks:
-        from sonar.tracks import TRACKS
-        p.tracks = [t for t in parsed.tracks if t in TRACKS]
+    if (not p.tracks or p.tracks == ["web"]) and cp.get("tracks"):
+        p.tracks = [t for t in cp["tracks"] if t in TRACKS]
     if not p.college:
         p.college = parsed.college[:200]
     if not p.degree:

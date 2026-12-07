@@ -23,14 +23,24 @@
 <div class="wrap split">
   <article>
     {% if job.summary and job.summary[:80] not in job.raw_text %}<p class="jd-summary">{{ job.summary }}</p>{% endif %}
-    {% if job.skills %}<div class="why" style="margin-bottom:32px">{% for s in job.skills %}<span class="tag">{{ s }}</span>{% endfor %}</div>{% endif %}
-    {% if job.is_hidden %}
-    <h2>The original post</h2>
-    <p class="muted small">By {{ job.poster_name or 'someone on the team' }}{% if job.poster_title %}, {{ job.poster_title[:120] }}{% endif %}.</p>
-    {% else %}
-    <h2>The listing</h2>
+    <h2>What they're asking for</h2>
+    {% if asks.experience or asks.degree or asks.skills %}
+    <dl class="jd-asks">
+      {% if asks.experience %}<div><dt>Experience</dt><dd>{{ asks.experience }}</dd></div>{% endif %}
+      {% if asks.degree %}<div><dt>Degree</dt><dd>{{ asks.degree }}</dd></div>{% endif %}
+      {% if asks.skills %}<div class="jd-asks-skills"><dt>Skills</dt><dd class="why">{% for s in asks.skills %}<span class="tag">{{ s }}</span>{% endfor %}</dd></div>{% endif %}
+    </dl>
     {% endif %}
-    <div class="post-text">{{ job.raw_text }}</div>
+    {% if asks.bullets %}
+    <ul class="jd-req">{% for b in asks.bullets %}<li>{{ b }}</li>{% endfor %}</ul>
+    {% else %}
+    <p class="muted">The post doesn't list its requirements. Open the full post below for details.</p>
+    {% endif %}
+    <details class="jd-full">
+      <summary>{% if job.is_hidden %}Read the original post by {{ job.poster_name or 'someone on the team' }}{% else %}Read the full listing{% endif %}</summary>
+      {% if job.is_hidden and job.poster_title %}<p class="muted small">{{ job.poster_name or 'The poster' }}, {{ job.poster_title[:120] }}.</p>{% endif %}
+      <div class="post-text">{{ job.raw_text }}</div>
+    </details>
     <h2 style="margin-top:48px">Interview advice</h2>
     <p class="muted">Going for this role{% if job.company %} at {{ job.company }}{% endif %}? A few things that help you walk in prepared.</p>
     <ul class="tip-list">{% for t in tips %}<li>{{ t }}</li>{% endfor %}</ul>

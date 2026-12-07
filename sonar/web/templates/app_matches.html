@@ -25,9 +25,10 @@
 {% block rail %}
 <section class="rail-box" aria-labelledby="rail-today">
   <h2 id="rail-today">Today</h2>
-  <dl class="rail-nums">
+  <dl class="rail-nums{% if auto_today is not none %} four{% endif %}">
     <div><dt>new matches</dt><dd>{{ new_today }}</dd></div>
     <div><dt>sent of {{ daily_limit }}</dt><dd>{{ sent_today }}</dd></div>
+    {% if auto_today is not none %}<div><dt><a href="/app/applications?show=auto">auto-applied</a></dt><dd>{{ auto_today }}</dd></div>{% endif %}
     <div><dt>{{ 'reply' if shell.replies == 1 else 'replies' }}</dt><dd>{{ shell.replies }}</dd></div>
   </dl>
   {% if plan == 'free' and not user.trial_used %}<div class="btn-row"><a class="btn" href="/app/settings">Try unlimited free</a></div>{% endif %}
@@ -40,7 +41,7 @@
     {% if p.experience_years is none %}<li><span class="todo" aria-hidden="true"></span><span>Years of experience</span><a class="btn" href="/app/profile#about">Add</a></li>
     {% else %}<li><svg class="ok" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg><span>{{ 'New to work' if p.experience_years == 0 else p.experience_years ~ '+ years of experience' }}</span></li>{% endif %}
     {% if gmail_ok %}<li><svg class="ok" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg><span>Gmail connected</span></li>
-    {% else %}<li><span class="todo" aria-hidden="true"></span><span>Gmail, to apply in one tap</span><a class="btn" href="/auth/gmail">Connect</a></li>{% endif %}
+    {% else %}<li><span class="todo" aria-hidden="true"></span><span>{% if p.apply_mode == 'auto' %}Gmail: auto-apply is paused{% else %}Gmail, to apply in one tap{% endif %}</span><a class="btn" href="/auth/gmail?next=/app">Connect</a></li>{% endif %}
     {% if has_chat %}<li><svg class="ok" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg><span>Alerts on your phone</span></li>
     {% elif settings().telegram_bot_username or settings().whatsapp_phone_number_id %}<li><span class="todo" aria-hidden="true"></span><span>Telegram alerts</span><a class="btn" href="/app/settings">Connect</a></li>{% endif %}
   </ul>
@@ -55,7 +56,7 @@
 <div class="wrap">
   <div class="app-head">
     <h1>Matches <small>{% if show == 'open' %}{{ '{:,}'.format(shell.open) }} open{% elif rows %}{{ rows|length }}{% endif %}</small></h1>
-    <p class="small muted allowance-pill rail-fallback" style="margin:0"><a href="/app/settings">{{ sent_today }}/{{ daily_limit }} Gmail applies today</a>{% if plan == 'free' and not user.trial_used %} · <a href="/app/settings">Try unlimited</a>{% endif %}</p>
+    <p class="small muted allowance-pill rail-fallback" style="margin:0"><a href="/app/settings">{{ sent_today }}/{{ daily_limit }} Gmail applies today</a>{% if auto_today %} · <a href="/app/applications?show=auto">{{ auto_today }} auto-applied</a>{% endif %}{% if plan == 'free' and not user.trial_used %} · <a href="/app/settings">Try unlimited</a>{% endif %}</p>
   </div>
   {% for inv in invites %}
     <div class="notice"><span><strong>{{ inv.opening.company.name }}</strong> picked you for an interview: {{ inv.opening.title }}. You never applied.</span><a class="btn btn-primary" href="/app/interviews/{{ inv.id }}">Pick a slot</a></div>
@@ -64,7 +65,9 @@
     <div class="notice"><span><strong>{{ sc.opening.company.name }}</strong> wants to interview you for {{ sc.opening.title }}{% if sc.stage == 'task_sent' %}: you passed, one task left{% elif sc.stage == 'interviewing' %}: you're part way through{% endif %}.</span><a class="btn btn-primary" href="/screen/{{ sc.token }}">{% if sc.stage == 'invited' %}Start{% else %}Continue{% endif %}</a></div>
   {% endfor %}
   {# One setup nudge at a time, most useful first, so the jobs stay near the top on a phone. #}
-  {% if p and p.resume_text and p.experience_years is none %}
+  {% if p.apply_mode == 'auto' and not gmail_ok %}
+  <div class="notice"><span><strong>Auto-apply is paused: connect Gmail.</strong> It sends from your own address, so nothing goes out until Gmail is connected.</span><a class="btn btn-primary" href="/auth/gmail?next=/app">Connect Gmail</a></div>
+  {% elif p and p.resume_text and p.experience_years is none %}
   <div class="notice"><span>How many years have you worked full time? We couldn't read it from your resume.</span><a class="btn btn-primary" href="/app/profile#about">Set experience</a></div>
   {% elif not gmail_ok %}<div class="notice rail-fallback"><span>Connect Gmail so Apply for me can send from your own address.</span><a class="btn" href="/auth/gmail">Connect Gmail</a></div>
   {% elif not has_chat and (settings().telegram_bot_username or settings().whatsapp_phone_number_id) %}<div class="notice rail-fallback"><span>Get matches on your phone the minute they're posted.</span><a class="btn" href="/app/settings">Connect WhatsApp or Telegram</a></div>
