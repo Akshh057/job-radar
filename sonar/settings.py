@@ -88,6 +88,14 @@ class Settings(BaseSettings):
     max_post_age_days: float = 2.0
     scraper_proxy: str = ""
 
+    # Search Console & instant indexing (optional).
+    # GOOGLE_SITE_VERIFICATION renders the <meta name="google-site-verification"> tag.
+    # GOOGLE_INDEXING_SA_FILE points to a Google Cloud service-account JSON for the Indexing API.
+    # INDEXNOW_KEY enables instant Bing/Yandex/DuckDuckGo/ChatGPT Search pings + /<key>.txt verification.
+    google_site_verification: str = ""
+    google_indexing_sa_file: str = ""
+    indexnow_key: str = ""
+
     # Public pages (about, contact, legal). Fill these in before launch.
     support_email: str = "help@example.com"
     legal_entity: str = "HiringSonar"

@@ -88,6 +88,8 @@ def main() -> None:
     sub.add_parser("dodo-products", help="create the Pro and boost products in Dodo; prints the .env lines")
     em = sub.add_parser("enrich-managers", help="find and cache verified hiring-manager emails for recent link-only jobs")
     em.add_argument("--limit", type=int, default=25)
+    ix = sub.add_parser("index-jobs", help="ping Google Indexing API and IndexNow with the freshest job URLs")
+    ix.add_argument("--limit", type=int, default=100)
     args = parser.parse_args()
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -153,6 +155,11 @@ def main() -> None:
         from sonar.services.manager_finder import enrich_recent_jobs
 
         print(f"verified {enrich_recent_jobs(args.limit)} hiring-manager emails")
+    elif args.cmd == "index-jobs":
+        from sonar.services.google_indexing import index_recent_jobs
+
+        res = index_recent_jobs(args.limit)
+        print(f"submitted {res['total']} jobs (google={res['google']}, indexnow={res['indexnow']})")
 
 
 if __name__ == "__main__":

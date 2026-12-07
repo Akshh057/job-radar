@@ -317,6 +317,9 @@ def save_job(job: dict) -> bool:
                 use_ai=False,
             )
         enqueue(s, "match_job", {"job_id": job["id"]}, dedupe_key=f"match_job:{job['id']}")
+        st = get_settings()
+        if st.google_indexing_sa_file or st.indexnow_key:
+            enqueue(s, "index_job", {"job_id": job["id"]}, dedupe_key=f"index_job:{job['id']}")
         return True
 
 

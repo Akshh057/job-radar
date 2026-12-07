@@ -161,16 +161,91 @@ def test_hidden_jobs_json_feed_and_github_readme_renderer(client):
     assert "Zepto" in md and "Linear" in md and "Direct Gmail" in md
 
 
-def test_seo_canonical_og_robots_and_sitemap_lastmod(client):
-    jid = make_job(url="https://linkedin.com/posts/seo-1", title="Backend Engineer", company="Stripe")
+def test_seo_canonical_og_robots_and_sitemap_lastmod(client, monkeypatch):
+    import json as _json
+    from sonar.services import google_indexing
+
+    jid = make_job(
+        url="https://linkedin.com/posts/seo-1",
+        title="Backend Engineer",
+        company="Stripe",
+        min_years=2,
+        direct_email="hiring@stripe.com",
+    )
+    monkeypatch.setattr(get_settings(), "google_site_verification", "gsc-verify-token-123")
+    monkeypatch.setattr(get_settings(), "indexnow_key", "hs-indexnow-key-999")
+
     home = client.get("/")
     assert home.status_code == 200
     assert '<link rel="canonical" href="http://localhost:8000/">' in home.text
     assert 'property="og:title"' in home.text
-    assert 'application/ld+json' in home.text
+    assert 'meta name="google-site-verification" content="gsc-verify-token-123"' in home.text
+    assert '"@type":"FAQPage"' in home.text
+
+    # Job page emits rich Google-for-Jobs JobPosting JSON-LD.
+    jp = client.get(f"/jobs/{jid}/backend-engineer-stripe")
+    assert jp.status_code == 200
+    assert '"@type": "JobPosting"' in jp.text
+    assert '"directApply": true' in jp.text
+    assert '"monthsOfExperience": 24' in jp.text
+    assert '"@type": "PropertyValue"' in jp.text
+
+    # Listing page title includes live count and freshness for higher Google CTR.
+    jl = client.get("/jobs")
+    assert jl.status_code == 200 and "Updated Today" in jl.text
+
+    # IndexNow key file served only for the configured key.
+    assert client.get("/hs-indexnow-key-999.txt").text == "hs-indexnow-key-999"
+    assert client.get("/wrong-key.txt").status_code == 404
+
+    # Comparison and guide posts render and appear in sitemap.xml.
+    assert client.get("/blog/hiringsonar-vs-hopin-jobs").status_code == 200
+    assert client.get("/blog/how-to-email-hiring-manager-directly").status_code == 200
 
     robots = client.get("/robots.txt").text
     assert "Disallow: /try" in robots and "Disallow: /admin" in robots
 
     sm = client.get("/sitemap.xml").text
     assert f"/jobs/{jid}/" in sm and "<lastmod>" in sm
+    assert "/blog/hiringsonar-vs-hopin-jobs" in sm
+
+    # Google Indexing API JWT signing + publish flow with a real ephemeral RSA key.
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+
+    priv = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    pem = priv.private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption(),
+    ).decode()
+    sa = {"client_email": "idx@test.iam.gserviceaccount.com", "private_key": pem}
+    tok = google_indexing._signed_jwt(sa, now=1700000000)
+    assert len(tok.split(".")) == 3
+
+    calls = []
+
+    class FakeResp:
+        def __init__(self, status_code=200, body=None):
+            self.status_code = status_code
+            self._body = body or {}
+            self.text = _json.dumps(self._body)
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return self._body
+
+    monkeypatch.setattr(google_indexing, "_load_sa", lambda: sa)
+    monkeypatch.setattr(google_indexing, "_cached_token", ("", 0.0))
+    monkeypatch.setattr(get_settings(), "base_url", "https://hiringsonar.com")
+    monkeypatch.setattr(
+        google_indexing.httpx,
+        "post",
+        lambda url, **kw: calls.append((url, kw)) or FakeResp(200, {"access_token": "ya29.fake", "expires_in": 3600}),
+    )
+    res = google_indexing.notify_job_url("https://hiringsonar.com/jobs/abc/test")
+    assert res == {"google": True, "indexnow": True}
+    assert any("indexing.googleapis.com" in u for u, _ in calls)
+    assert any("api.indexnow.org" in u for u, _ in calls)

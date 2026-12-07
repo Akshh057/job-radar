@@ -215,3 +215,16 @@ def _grade_task(payload: dict) -> None:
     from sonar.services import recruiting
 
     recruiting.grade_task(payload["screening_id"])
+
+
+@handler("index_job")
+def _index_job(payload: dict) -> None:
+    from sonar.services import google_indexing
+    from sonar.web.deps import slugify
+
+    with session_scope() as s:
+        job = s.get(Job, payload["job_id"])
+        if not job:
+            return
+        url = f"{get_settings().base_url.rstrip('/')}/jobs/{job.id}/{slugify((job.title or '') + ' ' + (job.company or ''))}"
+    google_indexing.notify_job_url(url)

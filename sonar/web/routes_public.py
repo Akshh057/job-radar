@@ -101,6 +101,9 @@ def _list(request: Request, s: Session, user, *, h1: str, title: str, descriptio
     page = max(1, int(request.query_params.get("page", 1) or 1))
     q = request.query_params.get("q", "")
     jobs, total = _query_jobs(s, q=q, page=page, **filters)
+    year = datetime.now(timezone.utc).year
+    seo_title = (f"{total:,} {title} (Updated Today, {year})"
+                 if total > 0 and page == 1 and not q else title)
     kept = [(k, v) for k, v in request.query_params.multi_items() if k != "page" and v]
     pager_prefix = (urlencode(kept) + "&") if kept else ""
     # Tech / everything-else tabs keep every other filter.
@@ -109,7 +112,7 @@ def _list(request: Request, s: Session, user, *, h1: str, title: str, descriptio
                   for f in ("", *job_fields.LABELS)}
     return render(request, "jobs_list.html", {
         "user": user, "jobs": jobs, "total": total, "page": page, "pages": max(1, -(-total // PAGE)),
-        "h1": h1, "title": title, "description": description, "canonical": canonical, "intro": intro,
+        "h1": h1, "title": seo_title, "description": description, "canonical": canonical, "intro": intro,
         "q": q, "filters": filters, "roles": ROLE_LABELS, "city_slugs": sorted(set(CITY_SLUGS.values())),
         "cities_by_market": CITIES_BY_MARKET, "markets": MARKETS, "market_labels": MARKET_LABELS,
         "pager_prefix": pager_prefix, "field_labels": job_fields.LABELS, "field_urls": field_urls,
@@ -409,21 +412,55 @@ def _job_location_ld(job, ld: dict) -> Optional[dict]:
     return ld if (places or "applicantLocationRequirements" in ld) else None
 
 
+def _job_description_html(job: Job, asks: dict) -> str:
+    """Rich HTML description for Google for Jobs JobPosting JSON-LD."""
+    import html as _html
+
+    parts: list[str] = []
+    if job.summary:
+        parts.append(f"<p>{_html.escape(job.summary)}</p>")
+    bullets = asks.get("bullets") or []
+    if bullets:
+        items = "".join(f"<li>{_html.escape(b)}</li>" for b in bullets[:8])
+        parts.append(f"<p><strong>Requirements</strong></p><ul>{items}</ul>")
+    skills = asks.get("skills") or job.skills or []
+    if skills:
+        parts.append(f"<p><strong>Skills:</strong> {_html.escape(', '.join(skills[:12]))}</p>")
+    raw = (job.raw_text or "").strip()
+    if raw and (not parts or len(" ".join(parts)) < 220):
+        parts.append(f"<p>{_html.escape(raw[:1800])}</p>")
+    return "".join(parts) or _html.escape(job.title or "Open role")
+
+
 @router.get("/jobs/{job_id}/{slug}")
 @router.get("/jobs/{job_id}")
 def job_page(request: Request, job_id: str, slug: str = "", s: Session = Depends(get_db), user=Depends(current_user)):
+    from sonar import jd
+    from sonar.channels.broadcast import channel_for
+    from sonar.models import SavedJob
+    from sonar.tips import tips_for
+
     job = s.get(Job, job_id) or _404()
     if _is_human_get(request):
         job.views_count += 1
+    asks = jd.asks(job)
+    posted_dt = job.posted_at or datetime.now(timezone.utc)
     ld = {
         "@context": "https://schema.org", "@type": "JobPosting",
-        "title": job.title, "description": job.summary or job.raw_text[:500],
-        "datePosted": job.posted_at.date().isoformat(),
-        "validThrough": (job.posted_at + timedelta(days=30)).isoformat(),
+        "identifier": {"@type": "PropertyValue", "name": get_settings().app_name, "value": job.id},
+        "title": job.title,
+        "description": _job_description_html(job, asks),
+        "datePosted": posted_dt.date().isoformat(),
+        "validThrough": (posted_dt + timedelta(days=30)).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "employmentType": {"internship": "INTERN", "full_time": "FULL_TIME", "contract": "CONTRACTOR"}.get(job.job_type, "OTHER"),
         "hiringOrganization": {"@type": "Organization", "name": job.company or "Undisclosed"},
-        "directApply": False,
+        "directApply": bool(job.direct_email),
     }
+    if job.min_years is not None:
+        ld["experienceRequirements"] = {
+            "@type": "OccupationalExperienceRequirements",
+            "monthsOfExperience": int(job.min_years) * 12,
+        }
     ld = _job_location_ld(job, ld)
     if ld and job.stipend_min:
         ld["baseSalary"] = {"@type": "MonetaryAmount", "currency": "INR", "value": {
@@ -434,15 +471,11 @@ def job_page(request: Request, job_id: str, slug: str = "", s: Session = Depends
     # Scraped text goes into a <script> block: escape HTML-significant characters so a
     # post can't close the tag or start a comment/escape sequence.
     ld_json = ld and json.dumps(ld).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
-    from sonar import jd
-    from sonar.channels.broadcast import channel_for
-    from sonar.models import SavedJob
-    from sonar.tips import tips_for
 
     saved = bool(user and s.get(SavedJob, (user.id, job.id)))
     return render(request, "job_detail.html", {"user": user, "job": job, "ld": ld_json, "similar": similar,
                                                 "tips": tips_for(job.role_category), "saved": saved,
-                                                "asks": jd.asks(job),
+                                                "asks": asks,
                                                 "tg_channel": channel_for(job),
                                                 "bot": get_settings().telegram_bot_username,
                                                 "canonical": f"/jobs/{job.id}/{slugify(job.title + ' ' + job.company)}"})
@@ -631,7 +664,7 @@ def sitemap(s: Session = Depends(get_db)):
     urls += [("/hiring", ""), ("/changelog", "")] + [(f"/reports/fresher-hiring/{slugify(c)}", "") for c in sorted(INDIAN_CITIES)]
     urls += [(f"/hiring/{slugify(c)}", "") for (c,) in s.execute(
         select(Job.company).where(_recent(60), Job.company != "").group_by(Job.company)
-        .having(func.count() >= 1).order_by(func.count().desc()).limit(2000))]
+        .having(func.count() >= 3).order_by(func.count().desc()).limit(500))]
     for jid, title, company, posted_at in s.execute(
         select(Job.id, Job.title, Job.company, Job.posted_at).where(_recent(30))
         .order_by(Job.posted_at.desc()).limit(5000)
@@ -644,6 +677,15 @@ def sitemap(s: Session = Depends(get_db)):
     )
     return Response(f'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{body}</urlset>',
                     media_type="application/xml")
+
+
+@router.get("/{key}.txt", response_class=PlainTextResponse)
+def indexnow_key_file(key: str):
+    """Serves /<INDEXNOW_KEY>.txt for IndexNow (Bing, DuckDuckGo, Yandex, ChatGPT Search) ownership check."""
+    want = (get_settings().indexnow_key or "").strip()
+    if not want or key != want:
+        _404()
+    return want
 
 
 @router.get("/api/hidden-jobs.json")
