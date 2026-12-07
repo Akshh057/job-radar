@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Free Telegram job channels · {{ settings().app_name }}{% endblock %}
+{% block description %}Join {{ settings().app_name }}’s free Telegram channels: new tech jobs in one, every other kind of job in the other, posted minutes after they go up.{% endblock %}
+{% block canonical %}<link rel="canonical" href="{{ settings().base_url }}/telegram">{% endblock %}
+{% block head %}
+<style>
+  .tg { max-width: 760px; padding-top: clamp(2rem, 5vw, 3.5rem); padding-bottom: clamp(2.5rem, 6vw, 4.5rem); }
+  .tg h1 { margin-bottom: .75rem; }
+  .tg-list { display: grid; gap: .75rem; grid-template-columns: minmax(0, 1fr); margin: 0 0 1.5rem; }
+  @media (min-width: 640px) { .tg-list { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+  .tg-list .card { margin: 0; display: flex; flex-direction: column; gap: .875rem; }
+  .tg-top { display: flex; align-items: center; gap: .875rem; }
+  .tg-top img { width: 56px; height: 56px; border-radius: 50%; flex: none; }
+  .tg-top h2 { margin: 0; font-size: 1.125rem; }
+  .tg-top span { display: block; color: var(--ink-soft); font-size: .875rem; overflow-wrap: anywhere; }
+  .tg-list p { margin: 0; flex: 1; }
+  .tg-list .btn { width: 100%; }
+  .tg-bot { text-align: center; }
+</style>
+{% endblock %}
+{% block main %}
+<div class="wrap tg">
+  <h1>Free Telegram job channels</h1>
+  <p class="lede">New openings land here minutes after a company posts them. Pick the one that fits, or join both.</p>
+  {% if channels %}
+  <div class="tg-list">
+    {% for c in channels %}
+    <div class="card">
+      <div class="tg-top">
+        <img src="/static/telegram/{{ c.icon }}.png" alt="" width="56" height="56">
+        <div><h2>{{ c.name }}</h2><span>@{{ c.handle }}</span></div>
+      </div>
+      <p>{{ c.about }}</p>
+      <a class="btn btn-primary" href="https://t.me/{{ c.handle }}" rel="noopener" target="_blank">Join on Telegram</a>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="muted">The channels aren’t live yet. <a href="/login?ref=telegram">Sign up free</a> to get jobs by email meanwhile.</p>
+  {% endif %}
+  {% if bot %}
+  <p class="tg-bot muted">Want only the jobs that match your resume? <a href="https://t.me/{{ bot }}?start=ref-telegram">Chat with our bot</a>.</p>
+  {% endif %}
+</div>
+{% endblock %}

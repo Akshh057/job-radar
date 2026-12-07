@@ -62,3 +62,15 @@ def test_signup_remembers_ref(client):
     login(client, "new@example.com")
     with session_scope() as s:
         assert s.scalars(select(User).where(User.email == "new@example.com")).one().ref_source == "fresher-jobs"
+
+
+def test_telegram_page_lists_both_channels(client, monkeypatch):
+    from sonar.settings import get_settings
+    st = get_settings()
+    monkeypatch.setattr(st, "telegram_channel", "@sonar_tech")
+    monkeypatch.setattr(st, "telegram_channel_general", "https://t.me/sonar_jobs")
+    page = client.get("/telegram").text
+    assert 'href="https://t.me/sonar_tech"' in page and 'href="https://t.me/sonar_jobs"' in page
+    monkeypatch.setattr(st, "telegram_channel_general", "-1001234567890")  # numeric id: no public link
+    page = client.get("/telegram").text
+    assert "sonar_tech" in page and "-100123" not in page

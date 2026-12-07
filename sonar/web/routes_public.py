@@ -467,7 +467,7 @@ def robots():
 def sitemap(s: Session = Depends(get_db)):
     base = get_settings().base_url
     urls = ["/", "/jobs", "/us-jobs", "/europe-jobs", "/remote-jobs", "/hidden-jobs", "/fresher-jobs",
-            "/remote-internships", "/off-campus-drives",
+            "/remote-internships", "/off-campus-drives", "/telegram",
             "/tools/stipend-calculator", "/reports/fresher-hiring", "/for-companies", "/browse", "/blog",
             "/cold-emails", "/about", "/help", "/pricing", "/contact", "/privacy", "/terms", "/docs"]
     from sonar import content

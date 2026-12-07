@@ -62,6 +62,28 @@ for _slug in INFO_PAGES:
     router.add_api_route(f"/{_slug}.md", _info_md(_slug), methods=["GET"], name=f"page_{_slug}_md")
 
 
+# ---------------------------------------------------------------- Telegram channels
+# One link to share where t.me links are blocked (Reddit removes them).
+
+def _tg_handle(chat: str) -> str:
+    """'@name' or 'https://t.me/name' -> 'name'; '' for a numeric chat id that has no public link."""
+    h = chat.strip().removeprefix("https://t.me/").removeprefix("t.me/").lstrip("@").strip("/")
+    return "" if not h or h.lstrip("-").isdigit() else h
+
+
+@router.get("/telegram")
+def telegram_channels(request: Request, user=Depends(current_user)):
+    st = get_settings()
+    channels = [c for c in (
+        {"handle": _tg_handle(st.telegram_channel), "name": "Tech jobs", "icon": "tech",
+         "about": "Software, data, product and design roles and internships."},
+        {"handle": _tg_handle(st.telegram_channel_general), "name": "All other jobs", "icon": "jobs",
+         "about": "Sales, marketing, operations, finance, HR and more."},
+    ) if c["handle"]]
+    return render(request, "telegram.html", {"user": user, "channels": channels,
+                                             "bot": _tg_handle(st.telegram_bot_username)})
+
+
 # ---------------------------------------------------------------- blog
 
 @router.get("/blog")
