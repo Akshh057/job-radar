@@ -218,12 +218,32 @@ _MASTERS = re.compile(r"\bmaster'?s?(?: degree)\b", re.I)
 _CS = re.compile(r"\b(?:computer science|CSE|information technology|computer engineering)\b", re.I)
 
 
+# Short forms (BCA, MBA, BE...) are also team names and acronyms ("employees (BCA, M&SS)"), so
+# they only count on lines about qualifications. Spelled-out degrees count anywhere.
+_SHORT = {"B.Tech/B.E.", "M.Tech/M.E.", "MCA", "BCA", "MBA/PGDM", "BBA", "CA"}
+_EDU_LINE = re.compile(r"qualification|education|degree|eligib|graduat|bachelor|master|pass(?:ed)?[- ]?out|batch|"
+                       r"pursuing|background in|or equivalent|freshers?|candidates? with|institute|university|college|"
+                       r"\b(?:B\.?\s?Tech|BE|MCA|BCA|MBA|BBA|PGDM)\s*/|"
+                       r"\b(?:B\.?\s?Tech|BE|MCA|BCA|MBA|BBA|PGDM)\s+(?:from|in|degree|graduates?|holders?|with|students?)\b",
+                       re.I)
+
+
+def _education_text(text: str) -> str:
+    lines = text.splitlines()
+    keep = []
+    for i, line in enumerate(lines):
+        if _EDU_LINE.search(line):
+            keep += lines[i:i + 3]  # a "Qualification:" heading is often followed by the list
+    return "\n".join(keep)
+
+
 def degree(job: Job) -> str:
     """The degree the post asks for, e.g. 'B.Tech/B.E., MCA' or 'Any graduate'. '' when it doesn't say."""
     text = (job.raw_text or "")[:6000]
     if not text:
         return ""
-    found = [label for label, rx in _DEGREES if rx.search(text)]
+    edu = _education_text(text)
+    found = [label for label, rx in _DEGREES if rx.search(edu if label in _SHORT else text)]
     if found:
         return ", ".join(found[:4])
     if _ANY_DEGREE.search(text):
@@ -233,6 +253,14 @@ def degree(job: Job) -> str:
     if _MASTERS.search(text):
         return "Master's degree"
     return ""
+
+
+def _short(text: str, n: int = 60) -> str:
+    """Cut at a word boundary, not mid-word."""
+    text = text.strip()
+    if len(text) <= n:
+        return text
+    return text[:n].rsplit(" ", 1)[0].rstrip(" ,(-") + "…"
 
 
 def message(job: Job) -> str:
@@ -246,7 +274,7 @@ def message(job: Job) -> str:
     if job.stipend_min:
         lines.append(f"💰 ₹{job.stipend_min:,}/month")
     elif job.salary_range:
-        lines.append(f"💰 {e(job.salary_range[:40])}")
+        lines.append(f"💰 {e(_short(job.salary_range))}")
     exp = experience(job)
     if exp == "Internship":
         lines.append("🎓 Internship")
@@ -260,7 +288,10 @@ def message(job: Job) -> str:
     lines.append(f"⏱ Posted {_age(job.posted_at)} ago")
     if job.is_hidden:
         lines += ["", "🕵️ <i>Found in a hiring post. Not on job portals, so few people will see it.</i>"]
-    tags = [ROLE_TAGS.get(job.role_category or "", "")]
+    # The role tag must agree with the channel: no #SoftwareJobs on a plant manager's post.
+    role = job.role_category or ""
+    tech_role = role in ("software", "data", "product", "design")
+    tags = [ROLE_TAGS.get(role, "") if tech_role == (fields.of_job(job) == fields.TECH) else ""]
     tags += [_tag(c) + "Jobs" for c in (job.cities or [])[:2]]
     tags += ["Remote"] if job.remote else []
     tags += ["Freshers"] if exp in ("Freshers", "Internship") else []

@@ -113,6 +113,8 @@ def test_experience_line():
     ("Bachelor's degree in Computer Science or a related field", "Bachelor's in CS/IT"),
     ("WE WILL BE HIRING 20 PEOPLE. YOU WILL BE TRAINED.", ""),
     ("Great culture, free lunch.", ""),
+    ("Engage with employees (BCA, M&SS, T&T) to build a positive work environment.", ""),
+    ("Qualification:\nBCA / MCA with good Java skills", "MCA, BCA"),
 ])
 def test_degree_line(text, want):
     from sonar.models import Job as J
@@ -150,3 +152,14 @@ def test_two_channels_by_field_and_location(monkeypatch):
         assert broadcast.channel_for(s.get(Job, tech)) == "@hs_tech"
         assert broadcast.channel_for(s.get(Job, sales)) == "@hs_jobs"
     get_settings.cache_clear()
+
+
+def test_tag_and_salary_agree_with_the_post():
+    from sonar.models import Job as J
+    j = J(id="z", title="Senior Manager Operations", company="Bosch", location="Nashik, India", remote=False,
+          cities=[], role_category="software", level="experienced", min_years=6, is_hidden=False, raw_text="",
+          salary_range="Take-Home Salary: ₹20,000 (After Deductions) plus overtime and travel allowance",
+          posted_at=datetime.now(timezone.utc))
+    m = broadcast.message(j)
+    assert "#SoftwareJobs" not in m
+    assert "💰 Take-Home Salary: ₹20,000 (After Deductions) plus overtime…" in m
