@@ -34,7 +34,7 @@ STALE = 6 * 3600
 DIR = os.environ.get("PAGE_CACHE_DIR", "/tmp/hiringsonar-pages")
 
 _PATHS = re.compile(
-    r"^/(?:|jobs|us-jobs|europe-jobs|remote-jobs|remote-internships|hidden-jobs|off-campus-drives|blog"
+    r"^/(?:|jobs|us-jobs|europe-jobs|remote-jobs|remote-internships|hidden-jobs|off-campus-drives|blog|browse"
     r"|fresher-jobs(?:/[\w-]+)?|internships/[\w-]+|hiring(?:/[^/]+)?|roles/[\w-]+"
     r"|reports/fresher-hiring(?:/[\w-]+)?|tools/stipend-calculator)$"
 )

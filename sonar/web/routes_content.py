@@ -223,8 +223,8 @@ TOP_ROLES = ["software", "data", "product", "design", "marketing", "sales", "ope
 
 @router.get("/browse")
 def browse(request: Request, s: Session = Depends(get_db), user=Depends(current_user)):
-    drives = s.execute(select(Job.company, func.count()).where(_recent(30), Job.company != "", _drive_filter())
-                       .group_by(Job.company).order_by(func.count().desc()).limit(12)).all()
+    # Same rows as /off-campus-drives (a slow text search, kept for 10 minutes): the 12 busiest companies.
+    drives = sorted(((r[0], r[3]) for r in _drive_rows()), key=lambda t: -t[1])[:12]
     return render(request, "browse.html", {
         "user": user, "cities": TOP_CITIES, "roles": TOP_ROLES, "labels": ROLE_LABELS, "drives": drives,
         "posts": content.posts()[:6]})
@@ -283,19 +283,23 @@ def _refresh_drives() -> None:
         _DRIVES_CACHE["busy"] = False
 
 
-@router.get("/off-campus-drives")
-def off_campus(request: Request, s: Session = Depends(get_db), user=Depends(current_user)):
+def _drive_rows():
     import threading
     import time
 
     if _DRIVES_CACHE["rows"] is None:  # first visit since the server started: build it now
         _refresh_drives()
     elif time.monotonic() - _DRIVES_CACHE["at"] > 600 and not _DRIVES_CACHE.get("busy"):
-        # Older than 10 minutes: show what we have and rebuild in the background (the query takes ~2 s).
+        # Older than 10 minutes: show what we have and rebuild in the background.
         _DRIVES_CACHE["busy"] = True
         threading.Thread(target=_refresh_drives, daemon=True).start()
+    return _DRIVES_CACHE["rows"] or []
+
+
+@router.get("/off-campus-drives")
+def off_campus(request: Request, s: Session = Depends(get_db), user=Depends(current_user)):
     table = []
-    for company, titles, locs, n, latest, ids, batch in _DRIVES_CACHE["rows"]:
+    for company, titles, locs, n, latest, ids, batch in _drive_rows():
         uniq = list(dict.fromkeys(t for t in titles if t))
         table.append({"company": company, "roles": uniq[:2], "more": max(0, len(uniq) - 2),
                       "where": ", ".join(dict.fromkeys(l for l in locs if l))[:60] or "India",

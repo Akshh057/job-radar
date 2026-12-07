@@ -68,7 +68,7 @@ def test_public_pages_render(client):
     jid = make_job()
     for path in ["/", "/jobs", "/jobs?city=bengaluru&type=internship", "/internships/bengaluru", "/fresher-jobs",
                  "/hidden-jobs", "/off-campus-drives", "/remote-internships", "/tools/stipend-calculator",
-                 "/reports/fresher-hiring", "/for-companies", "/login", "/board", "/robots.txt", "/healthz"]:
+                 "/reports/fresher-hiring", "/for-companies", "/browse", "/login", "/board", "/robots.txt", "/healthz"]:
         r = client.get(path)
         assert r.status_code == 200, path
     page = client.get(f"/jobs/{jid}/product-analyst-intern-swiggy")
