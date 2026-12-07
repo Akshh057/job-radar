@@ -1,5 +1,68 @@
 # HiringSonar: what's left, and what I'd do next
 
+## Launch: the two things to finish first (written 7 Dec 2026)
+
+### A. Auto-apply by Gmail: how it works today, and what to fix
+
+**How it works now** (code: `sonar/matching.py` `_after_match`, `sonar/tasks.py` `auto_apply`, `sonar/services/actions.py` `send_application`):
+
+1. The person turns it on in Profile → Preferences → "When a job matches: Apply automatically to strong matches (80+)". Default is off ("show me the email first").
+2. It is **not** "the first 10 matching jobs". Every new post is matched the moment it arrives. A post is auto-applied only if **all** of these hold:
+   - the match score is 80 or more,
+   - the post has a **direct email address** (it sends an email; it cannot fill a career-site form),
+   - the post is less than 2 days old,
+   - the person has connected Gmail.
+3. The AI writes the email for that job, and it goes out from the person's own Gmail with their resume attached.
+4. Daily cap: free plan 10 a day (+5 per invited friend), trial or Pro up to 40 a day. Anything over the cap waits and goes out the next morning (09:00 IST).
+5. No reply in 5 days: a short follow-up is offered or sent, at most twice.
+
+**What the live numbers say** (server, 7 Dec):
+- Only **3%** of last week's jobs have a direct email (485 of 16,170). **94%** are "apply on the company's site" links (15,257). So auto-apply can only ever reach a small slice of jobs. Part B is the big one.
+- 8 people have auto-apply on, but only **1** has Gmail connected. For the other 7 nothing is sent; drafts pile up (217 drafts in 30 days, only 9 sent).
+- **54 auto-applies failed** in the last 30 days. The AI ran out of free quota (Gemini down, Groq "429 Too Many Requests"), and the background task retried and then gave up instead of using the plain template.
+
+**Fixes before launch** (in order):
+1. On the last retry, write the email from the template instead of failing (`ai.write_application`), so a quota-out day still sends.
+2. When someone turns on auto-apply without Gmail, stop and ask them to connect Gmail right there; show "Auto-apply is paused: connect Gmail" on Matches until they do.
+3. When more strong matches arrive than the daily cap allows, send the **best-fit** ones first, not just the earliest. Drop anything that waited past 2 days instead of sending it late.
+4. Show what happened: "Auto-applied today: 3" in the Today panel, a list under Applications → "Sent automatically", and a Telegram message per send with a link to the email.
+5. Add a test for each of the above.
+
+### B. New feature: apply for people on company career-site links
+
+**Why:** 94% of jobs are links, not emails. Applying there is the main thing people want done for them.
+
+**Research (Dec 2026):**
+- **Official APIs need the company's key.** Greenhouse's application POST needs the company's Job Board key, and Lever's apply endpoint needs a key set up by a Lever admin. We cannot use them for jobs we did not post. They only help with companies that partner with us. ([Greenhouse Job Board API](https://developers.greenhouse.io/job-board.html), [Lever API overview](https://hire.sandbox.lever.co/developer/documentation))
+- **What others do.** Simplify has two products: Copilot fills the form in your own browser and you click Submit, and Autopilot submits for you on Workday, Greenhouse, Ashby and others. Many Chrome extensions (Job Copilot, JobCopy and others) fill Greenhouse, Lever and Ashby forms and leave the Submit click to you. ([Simplify roundup](https://simplify.jobs/blog/best-ai-auto-apply-tools-2026), [Jobscan on auto-apply](https://www.jobscan.co/blog/auto-apply-job-tools/))
+- **What goes wrong.** Filling gets much less accurate on complex sites like Workday. Fully automatic mass-applying gets about 1–6% callbacks, per one review. Some forms have CAPTCHAs, and those must never be bypassed. LinkedIn Easy Apply and Naukri forbid automation in their terms, so we leave them out.
+
+**Recommended plan: three steps, each useful on its own**
+
+1. **Apply kit on every link job (1–2 days).** Next to "Apply & track", show "Answers for this form": a tailored cover note, short answers to the usual questions (why this company, notice period, expected pay, years with X), and copy buttons. Then open the company link, and the person pastes and submits. "I've applied" marks it in the tracker (that part exists).
+2. **HiringSonar Chrome extension: fill the form, you click Submit (2–3 weeks).** This is the safe, honest version of "apply for me", and it works with logins and CAPTCHAs because the person is there.
+   - It detects the site: Greenhouse, Lever and Ashby first, then Workable, SmartRecruiters, Recruitee and BambooHR, and Workday last.
+   - It fills name, email, phone, LinkedIn, location, resume upload, and work-authorisation and notice-period answers from the profile. The AI writes answers to the custom questions from the resume and the job post.
+   - The person checks and clicks Submit. The extension tells HiringSonar, and the tracker marks it "Applied".
+   - Sign in with the HiringSonar account (a token, never a password). Publish it on the Chrome Web Store.
+3. **"Apply for me" on our server, for simple sites only (Pro, after step 2 proves the form-filling).** A browser on our server opens the link, fills the form the same way, and saves a **screenshot of the filled form**. The person approves it from the app or Telegram ("Submit" / "Change"). Only then is it submitted.
+   - Only on Greenhouse, Lever and Ashby forms that have no CAPTCHA and need no account. Anything else falls back to step 2 or step 1.
+   - Daily cap and best-fit-first, as for Gmail auto-apply.
+   - Needs a bigger server (the Ampere move in the next section); a headless browser won't fit in 1 GB.
+
+**Profile additions all three steps need:** an "Application answers" section with phone, current city, LinkedIn/GitHub/portfolio links, notice period, current and expected pay, work authorisation and visa, willing to relocate, and optional diversity answers (default "prefer not to say"). Answers are saved per person and reused.
+
+**Rules:**
+- Nothing is submitted without the person's consent: a click in the extension, or an approval of the screenshot in step 3.
+- Never solve or bypass CAPTCHAs.
+- Never automate LinkedIn, Naukri or other sites whose terms forbid it.
+- Never invent experience or answers that aren't backed by the resume. If an answer is unknown, ask the person.
+- Log every submission (what, where, when) in the tracker. Let people delete their data.
+
+**Build order:** step 1 now → "Application answers" on the profile → extension for Greenhouse/Lever/Ashby → measure fill accuracy on 50 real forms → more sites → step 3 for Pro.
+
+---
+
 Status on 19 November 2026, `main` at `fd95c89`. Live at hiringsonar.com on the Oracle server. 75 tests pass.
 
 ## Server: squeezed for now, move to Oracle Ampere when there's room
