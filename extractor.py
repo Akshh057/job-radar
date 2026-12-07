@@ -301,7 +301,9 @@ def extract_role_title(text: str, url: str = "") -> str:
         r'we\s+are\s+hiring\s+[–\-]\s*([^\n\r|!]+)',
         r'new\s+role\s+[–\-]\s*([^\n\r|!]+)',
         r'we\'re\s+hiring\s+a\s+([A-Za-z0-9\s\/\+\-]+?)\s+(?:at|in|to)\b',
-        r'looking\s+for\s+(?:an?|our)?\s*([A-Za-z0-9\s\/\+\-]+?(?:Engineer|Developer|Designer|Architect|Lead))'
+        r'looking\s+for\s+(?:an?|our)?\s*([A-Za-z0-9\s\/\+\-]+?(?:Engineer|Developer|Designer|Architect|Lead))',
+        # Short posts on X: "IOCOD is hiring a Growth Marketing Intern!", "We're hiring a Backend Developer (Python) in Pune"
+        r'(?:is|are|we\'re|we\s+are)\s+hiring\s+(?:an?\s+)?([A-Za-z0-9\s\/\+\-]+?)(?=\s*(?:\(|!|\.|,|\bat\b|\bin\b|\bto\b|\bfor\b|$))',
     ]
     
     for p in patterns:

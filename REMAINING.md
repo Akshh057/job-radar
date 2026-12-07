@@ -69,7 +69,7 @@ The job page used to paste the whole post, company story included. It now shows 
 
 ---
 
-Status on 7 December 2026. Live at hiringsonar.com on the Oracle server. 402 tests pass. Below: the older notes from 19–21 Nov, with what's done since marked ✅.
+Status on 7 December 2026. Live at hiringsonar.com on the Oracle server. 403 tests pass. Below: the older notes from 19–21 Nov, with what's done since marked ✅.
 
 ## Server: squeezed for now, move to Oracle Ampere when there's room
 

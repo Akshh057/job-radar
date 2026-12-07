@@ -79,3 +79,21 @@ def test_queries_are_short_enough_for_the_time_window():
         assert "when:" in q
         assert q.count('" OR "') == 0 or q.count('"') <= 8, q
     assert all(q.startswith("site:x.com") for q in queries.x_queries())
+
+
+def test_x_post_is_saved_without_the_ai(monkeypatch):
+    """The AI is often out of free quota: an X post still becomes a job (read again later)."""
+    from datetime import datetime, timezone
+
+    from sonar import ai
+    from sonar.ingest import build_job
+
+    monkeypatch.setattr(ai, "extract_job", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("429")))
+    job = build_job({
+        "raw_text": "We're hiring a Backend Developer Intern (Python, Django) in Pune. "
+                    "Freshers welcome. Send your CV to jobs@acmelabs.in",
+        "post_url": "https://x.com/acmelabs/status/2129654341833273706", "poster_name": "Acme Labs",
+        "poster_headline": "@acmelabs on X", "source": "x", "posted_at": datetime.now(timezone.utc),
+    }, max_age_days=2)
+    assert job is not None
+    assert job["source"] == "x" and job["direct_email"] == "jobs@acmelabs.in"

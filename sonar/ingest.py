@@ -91,11 +91,12 @@ def _build_job(raw: dict, max_age_days: float) -> Optional[dict]:
     if listed:
         return _listed_fallback(base, raw)
 
-    # Heuristic fallback (v1 extractor; tech roles only).
+    # Heuristic fallback (v1 extractor) for social posts while the AI is out of quota; the
+    # reextract task reads them again with the AI later. HN comments come pre-parsed.
     parsed = heuristics.parse_job_post(
         raw_text=text, post_url=url, poster_name=base["poster_name"],
         poster_headline=base["poster_title"], max_age_days=max_age_days,
-    ) if base["source"] == "linkedin" else raw.get("parsed")
+    ) if base["source"] in ("linkedin", "x") else raw.get("parsed")
     if not parsed:
         return None
     location = parsed.get("location", "")
