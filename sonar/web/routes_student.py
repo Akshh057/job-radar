@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
@@ -44,9 +44,21 @@ def _profile(s: Session, user: User) -> Profile:
 
 
 def _ctx(s: Session, user: User, **kw) -> dict:
+    """What every signed-in page needs: the counts in the side menu and the person's plan line."""
     counts = dict(s.execute(select(Match.status, func.count()).where(Match.user_id == user.id)
                             .group_by(Match.status)).all())
-    return {"user": user, "nav_counts": counts, **kw}
+    apps = dict(s.execute(select(Application.status, func.count()).where(Application.user_id == user.id)
+                          .group_by(Application.status)).all())
+    name = (user.name or user.email or "").strip()
+    initials = "".join(w[0] for w in name.replace("@", " ").split()[:2]).upper() or "?"
+    shell = {
+        "initials": initials, "name": user.name or user.email.split("@")[0],
+        "open": counts.get("new", 0) + counts.get("notified", 0),
+        "apps": sum(apps.values()), "replies": sum(apps.get(k, 0) for k in ("replied", "interview", "offer")),
+        "sent_today": actions.sent_today(s, user.id), "daily_limit": plans.daily_limit(user),
+        "plan": plans.effective_plan(user),
+    }
+    return {"user": user, "nav_counts": counts, "shell": shell, **kw}
 
 
 @router.get("")
@@ -91,13 +103,16 @@ def matches(request: Request, show: str = "open", sort: str = "newest", email_on
     screenings = s.scalars(select(Screening).where(Screening.user_id == user.id,
                                                    Screening.stage.in_(["invited", "interviewing", "task_sent"]))).all()
     has_chat = s.scalar(select(func.count()).select_from(ChannelLink).where(ChannelLink.user_id == user.id))
+    new_today = s.scalar(select(func.count()).select_from(Match).where(
+        Match.user_id == user.id, Match.created_at >= datetime.now(timezone.utc) - timedelta(hours=24))) or 0
     # Never a blank or near-blank page: with few open matches, show what the filters removed and the closest posts.
     why = matching.explain(s, p, exclude={j.id for _, j in rows}) if show == "open" and not email_only and len(rows) < 5 else None
     return render(request, "app_matches.html", _ctx(
         s, user, rows=rows, show=show, sort=sort, email_only=email_only, limit=limit, invites=invites,
         screenings=screenings, has_chat=bool(has_chat), saved_ids=saved_ids,
         gmail_ok=gmail.gmail_connected(s, user.id), why=why, p=p, backfill_days=matching.BACKFILL_DAYS,
-        sent_today=actions.sent_today(s, user.id), daily_limit=plans.daily_limit(user), plan=plans.effective_plan(user)))
+        sent_today=actions.sent_today(s, user.id), daily_limit=plans.daily_limit(user), plan=plans.effective_plan(user),
+        new_today=new_today, field_label=job_fields.LABELS.get(p.job_field, ""), market_names=[MARKET_LABELS[m] for m in effective_markets(p)]))
 
 
 @router.get("/profile")

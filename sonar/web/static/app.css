@@ -1,0 +1,150 @@
+/* Signed-in app frame (app_base.html): side menu, compact titles, flat panels, bottom tabs on phones.
+   Loaded after site.css and site-c.css, and only on app pages. Colour sits on data and actions; the
+   chrome stays white and grey. */
+body.app { background: #f6f6f8; }
+body.app .skip { position: absolute; left: -999px; top: 8px; z-index: 50; background: #fff; padding: .5rem .75rem; border-radius: 8px; }
+body.app .skip:focus { left: 8px; }
+
+.app-shell { display: grid; grid-template-columns: 236px minmax(0, 1fr); min-height: 100vh; }
+.app-shell.has-rail { grid-template-columns: 236px minmax(0, 1fr) 300px; }
+
+/* Side menu */
+.app-side { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 1.25rem;
+  padding: 1rem .75rem; background: #fff; border-right: 1px solid #ebebef; overflow-y: auto; }
+.app-mark { display: flex; align-items: center; gap: .5rem; padding: .25rem .5rem; font-weight: 800; font-size: 1.0625rem;
+  letter-spacing: -.02em; color: var(--ink); text-decoration: none; }
+.app-mark img { border-radius: 50%; }
+.app-nav { display: flex; flex-direction: column; gap: 2px; }
+.app-nav a { display: flex; align-items: center; justify-content: space-between; gap: .5rem; min-height: 2.25rem; padding: 0 .625rem;
+  border-radius: 8px; color: #55555f; font-weight: 600; font-size: .9375rem; text-decoration: none; }
+.app-nav a:hover { background: #f4f4f6; color: var(--ink); }
+.app-nav a[aria-current="page"] { background: #efeff3; color: var(--ink); }
+.app-nav i { font-style: normal; font-size: .8125rem; color: #80808a; font-variant-numeric: tabular-nums; }
+.app-count { font-size: .75rem; font-weight: 700; line-height: 1.25rem; padding: 0 .4rem; border-radius: 999px; background: var(--violet); color: #fff;
+  font-variant-numeric: tabular-nums; }
+.app-nav-2 { padding-top: .75rem; border-top: 1px solid #f0f0f3; }
+.app-nav-2 a { font-weight: 500; font-size: .875rem; }
+.app-me { margin-top: auto; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .125rem .625rem; align-items: center;
+  padding: .75rem; border-radius: 12px; background: #f6f6f8; }
+.app-av { width: 2rem; height: 2rem; border-radius: 50%; display: grid; place-items: center; background: #ffe2d4; color: #93360f;
+  font-weight: 800; font-size: .8125rem; }
+.app-me-text { min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+.app-me-text strong { font-size: .875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-me-text a { font-size: .75rem; color: #6b6b75; text-decoration: none; }
+.app-me-text a:hover { color: var(--ink); text-decoration: underline; }
+.app-me form { grid-column: 1 / -1; margin: .375rem 0 0; }
+.app-out { background: none; border: 0; padding: 0; font: 600 .8125rem/1.4 var(--font); color: #6b6b75; cursor: pointer; }
+.app-out:hover { color: var(--ink); text-decoration: underline; }
+
+/* Phone and tablet bar, bottom tabs */
+.app-top { display: none; }
+.app-tabs { display: none; }
+
+/* Content */
+.app-content { min-width: 0; padding: 1.5rem 2rem 4rem; }
+.app-content > .flash { margin: 0 0 1rem; border-radius: 10px; }
+.app-content .wrap { max-width: 1040px; margin: 0; padding: 0; }
+.app-content h1 { font-size: 1.375rem; line-height: 1.25; letter-spacing: -.015em; margin: 0; }
+.app-content .lede { font-size: .9375rem; line-height: 1.5; font-weight: 500; color: #62626c; margin: .25rem 0 1.25rem; max-width: 64ch; }
+.app-content h2 { font-size: 1rem; letter-spacing: -.005em; }
+.app-content .card, .app-content .feed, .app-content .table, .app-content .tally { box-shadow: none; border: 1px solid #ebebef; border-radius: 12px; }
+.app-content .card { padding: 1.125rem 1.25rem; }
+.app-content .notice { border-radius: 12px; padding: .75rem 1rem; font-size: .9375rem; }
+.app-content .notice .btn { min-height: 2.25rem; }
+.app-content .btn { min-height: 2.25rem; padding: 0 .875rem; border-radius: 8px; font-size: .875rem; }
+.app-content .btn-lg { min-height: 2.75rem; }
+.app-content .btn-ghost { border-color: transparent; background: transparent; }
+
+/* Page title row: title and count left, page controls right */
+.app-head { display: flex; align-items: center; gap: .5rem 1rem; flex-wrap: wrap; margin-bottom: 1rem; }
+.app-head h1 { display: flex; align-items: baseline; gap: .625rem; }
+.app-head h1 small { font-size: .9375rem; font-weight: 600; color: #6b6b75; letter-spacing: 0; }
+.app-head > :last-child:not(:first-child) { margin-left: auto; }
+
+/* Filters as a segmented control instead of big pills */
+.app-content .tabs { display: inline-flex; gap: 2px; padding: 3px; border-radius: 10px; background: #ebebf0; margin: 0; overflow-x: auto; max-width: 100%; }
+.app-content .tabs a { border: 0; background: transparent; padding: .375rem .75rem; border-radius: 8px; font-size: .875rem; font-weight: 600; color: #5b5b66; white-space: nowrap; }
+.app-content .tabs a:hover { color: var(--ink); background: rgba(255, 255, 255, .6); }
+.app-content .tabs a[aria-current="page"] { background: #fff; color: var(--ink); border: 0; box-shadow: 0 1px 2px rgba(10, 10, 20, .1); }
+.app-content .chip { padding: .375rem .75rem; font-size: .875rem; border-radius: 8px; }
+.app-content .matches-bar { margin-bottom: .75rem; }
+
+/* Job list: denser rows */
+.app-content .feed { padding: 0; }
+.app-content .row { padding: .875rem 1rem; border-radius: 0; gap: .875rem; }
+.app-content .feed > li:first-child .row, .app-content .feed > li.row:first-child { border-radius: 12px 12px 0 0; }
+.app-content .row-title { font-size: 1rem; }
+.app-content .row-sub { font-size: .8125rem; }
+.app-content .why { margin-top: .375rem; }
+.app-content .row-actions .btn { min-height: 2.125rem; }
+
+/* Right panel */
+.app-rail { padding: 1.5rem 1.25rem 2rem 0; display: flex; flex-direction: column; gap: .75rem; position: sticky; top: 0; align-self: start; max-height: 100vh; overflow-y: auto; }
+.rail-box { background: #fff; border: 1px solid #ebebef; border-radius: 12px; padding: .875rem 1rem 1rem; }
+.rail-box h2 { font-size: .875rem; margin: 0 0 .625rem; }
+.rail-box p { margin: 0; font-size: .875rem; color: #55555f; }
+.rail-nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; margin: 0; }
+.rail-nums div { min-width: 0; }
+.rail-nums dt { font-size: .75rem; color: #6b6b75; font-weight: 600; }
+.rail-nums dd { margin: 0; font-size: 1.5rem; font-weight: 800; letter-spacing: -.02em; line-height: 1.2; font-variant-numeric: tabular-nums; order: -1; }
+.rail-nums div { display: flex; flex-direction: column; }
+.rail-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .5rem; }
+.rail-steps li { display: flex; align-items: center; gap: .5rem; font-size: .875rem; }
+.rail-steps li span { flex: 1; min-width: 0; }
+.rail-steps .ok { color: #0e7a52; font-weight: 700; }
+.rail-steps .todo { width: .5rem; height: .5rem; border-radius: 50%; background: #c8c8d0; flex: none; margin: 0 .2rem; }
+.rail-steps .btn { min-height: 1.875rem; padding: 0 .625rem; font-size: .8125rem; border-radius: 8px; }
+.rail-box .btn-row { margin-top: .75rem; }
+.rail-box .btn { min-height: 2rem; font-size: .8125rem; border-radius: 8px; padding: 0 .75rem; }
+
+/* Wide only / narrow only helpers for the matches nudges */
+.rail-fallback { display: none; }
+
+@media (max-width: 1200px) {
+  .app-shell.has-rail { grid-template-columns: 236px minmax(0, 1fr); }
+  .app-rail { display: none; }
+  .rail-fallback { display: flex; }
+}
+@media (max-width: 900px) {
+  .app-shell, .app-shell.has-rail { display: block; }
+  .app-side { display: none; }
+  .app-top { display: flex; align-items: center; gap: .75rem; position: sticky; top: 0; z-index: 30; height: 3.25rem; padding: 0 1rem;
+    background: #fff; border-bottom: 1px solid #ebebef; }
+  .app-top form { margin: 0; }
+  .app-top-plan { margin-left: auto; font-size: .8125rem; font-weight: 600; color: #6b6b75; text-decoration: none; }
+  .app-content { padding: 1rem 1rem calc(5rem + env(safe-area-inset-bottom)); }
+  .app-tabs { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; background: #fff; border-top: 1px solid #ebebef;
+    padding: .375rem .25rem calc(.375rem + env(safe-area-inset-bottom)); }
+  .app-tabs a { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: .25rem 0; font-size: .6875rem; font-weight: 600;
+    color: #6b6b75; text-decoration: none; }
+  .app-tabs a[aria-current="page"] { color: var(--ink); }
+  .app-tabs svg { width: 1.375rem; height: 1.375rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .app-tabs a[aria-current="page"] svg { stroke-width: 2.3; }
+  .app-content .allowance-pill { display: none; }
+  .flash-toast { bottom: calc(4.5rem + env(safe-area-inset-bottom)); }
+  .pf-save { bottom: calc(3.75rem + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 640px) {
+  .app-content h1 { font-size: 1.25rem; }
+  .app-content .row { flex-wrap: wrap; }
+  .app-content .row-actions { width: 100%; padding-left: 0; flex-wrap: wrap; }
+}
+.rail-steps svg.ok { width: 1rem; height: 1rem; flex: none; fill: none; stroke: #0e7a52; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* A list wide enough keeps each job on one line: details left, buttons right. */
+@container (min-width: 720px) {
+  .app-content .row { flex-wrap: nowrap; }
+  .app-content .row-actions { width: auto; padding-left: 0; flex-wrap: nowrap; }
+}
+/* Titles that stand alone (no intro sentence) still need room before the first panel. */
+.app-content .wrap > h1 + :not(p) { margin-top: 1rem; }
+/* Profile: the section jump bar sits on the grey page, under the phone bar when scrolled. */
+body.app .pf-jump { background: #f6f6f8; }
+body.app .pf-save { background: #f6f6f8; box-shadow: 0 -1px 0 #ebebef; }
+@media (max-width: 900px) { body.app .pf-jump { top: 3.25rem; } }
+.app-content .row-pay:empty { display: none; }
+@media (max-width: 640px) {
+  .app-content .row-actions { gap: .25rem; }
+  .app-content .row-actions .btn { padding: 0 .75rem; }
+  .app-content .row-actions .btn-ghost { padding: 0 .5rem; }
+}

@@ -21,6 +21,7 @@
 </head>
 <body id="top" class="{% block body_class %}{% endblock %}">
 {% if false %}{% block page_head %}{% endblock %}{% endif %}{% set head = self.page_head() %}
+{% block body %}
 {% block header %}
   {% if head|trim %}
   <div class="ph">
@@ -36,6 +37,7 @@
   {% block main %}{% endblock %}
 </main>
 {% block footer %}{% include "_footer.html" %}{% endblock %}
+{% endblock %}
 {% block scripts %}<script src="/static/site.js?v=17" defer></script>{% endblock %}
 {% include "_analytics.html" %}
 </body>

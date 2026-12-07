@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{#- The signed-in app: a side menu on desktop, a slim bar and bottom tabs on phones. Pages extend this
+    instead of base.html and fill `main`; a page with a side panel fills `rail`. -#}
+{% block body_class %}app{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/app.css?v=4">{% endblock %}
+{% block body %}
+{% set path = request.url.path %}
+<a class="skip" href="#app-main">Skip to content</a>
+<div class="app-shell{% if self.rail()|trim %} has-rail{% endif %}">
+  <aside class="app-side" aria-label="App menu">
+    <a class="app-mark" href="/app"><img src="/static/icons/favicon-32.png" alt="" width="24" height="24">{{ settings().app_name }}</a>
+    <nav class="app-nav" aria-label="Main">
+      <a href="/app"{% if path == '/app' %} aria-current="page"{% endif %}><span>Matches</span>{% if shell.open %}<b class="app-count">{{ '{:,}'.format(shell.open) }}</b>{% endif %}</a>
+      <a href="/app/applications"{% if path.startswith('/app/applications') %} aria-current="page"{% endif %}><span>Applications</span>{% if shell.apps %}<i>{{ shell.apps }}</i>{% endif %}</a>
+      <a href="/app/referrals"{% if path.startswith('/app/referrals') %} aria-current="page"{% endif %}><span>Referrals</span></a>
+      <a href="/app/profile"{% if path.startswith('/app/profile') or path.startswith('/app/onboarding') %} aria-current="page"{% endif %}><span>Profile</span></a>
+      <a href="/app/resume"{% if path.startswith('/app/resume') %} aria-current="page"{% endif %}><span>Resume score</span></a>
+      <a href="/app/settings"{% if path.startswith('/app/settings') %} aria-current="page"{% endif %}><span>Settings</span></a>
+    </nav>
+    <nav class="app-nav app-nav-2" aria-label="Browse">
+      <a href="/jobs?field=tech"><span>All tech jobs</span></a>
+      <a href="/jobs?field=other"><span>Sales, ops &amp; more</span></a>
+    </nav>
+    <div class="app-me">
+      <span class="app-av" aria-hidden="true">{{ shell.initials }}</span>
+      <div class="app-me-text">
+        <strong>{{ shell.name }}</strong>
+        <a href="/app/settings">{% if shell.plan == 'free' %}Free · {{ shell.sent_today }} of {{ shell.daily_limit }} sends today{% else %}{{ shell.plan|capitalize }} plan{% endif %}</a>
+      </div>
+      <form method="post" action="/logout"><button class="app-out" type="submit">Sign out</button></form>
+    </div>
+  </aside>
+  <header class="app-top">
+    <a class="app-mark" href="/app"><img src="/static/icons/favicon-32.png" alt="" width="24" height="24">{{ settings().app_name }}</a>
+    <a class="app-top-plan" href="/app/settings">{{ shell.sent_today }}/{{ shell.daily_limit }} today</a>
+    <form method="post" action="/logout"><button class="app-out" type="submit">Sign out</button></form>
+  </header>
+  <main id="app-main" class="app-content">
+    {% if flash %}<div class="flash" role="status">{{ flash }}</div>{% endif %}
+    {% block main %}{% endblock %}
+  </main>
+  {% if self.rail()|trim %}<aside class="app-rail" aria-label="Your day">{% block rail %}{% endblock %}</aside>{% endif %}
+</div>
+<nav class="app-tabs" aria-label="App">
+  <a href="/app"{% if path == '/app' %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.5"/></svg>Matches</a>
+  <a href="/app/applications"{% if path.startswith('/app/applications') %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h9"/></svg>Applied</a>
+  <a href="/app/referrals"{% if path.startswith('/app/referrals') %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="9" r="3"/><circle cx="17" cy="10.5" r="2.5"/><path d="M3.5 19c1-3 3-4.5 5.5-4.5s4.5 1.5 5.5 4.5M15 15.5c2.5-.5 4.5.8 5.5 3.5"/></svg>Referrals</a>
+  <a href="/app/profile"{% if path.startswith('/app/profile') or path.startswith('/app/onboarding') or path.startswith('/app/resume') %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 19.5c1.2-3.6 3.8-5.5 7-5.5s5.8 1.9 7 5.5"/></svg>Profile</a>
+  <a href="/app/settings"{% if path.startswith('/app/settings') %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.5M12 18v2.5M3.5 12H6M18 12h2.5M6 6l1.8 1.8M16.2 16.2 18 18M6 18l1.8-1.8M16.2 7.8 18 6"/></svg>Settings</a>
+</nav>
+{% endblock %}

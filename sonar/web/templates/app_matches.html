@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+{% extends "app_base.html" %}
 {% from "_macros.html" import job_row %}
 {% block title %}Your matches · {{ settings().app_name }}{% endblock %}
 {% macro row_actions(j, show) %}
@@ -22,14 +22,40 @@
         {% endif %}
       </div>
 {% endmacro %}
+{% block rail %}
+<section class="rail-box" aria-labelledby="rail-today">
+  <h2 id="rail-today">Today</h2>
+  <dl class="rail-nums">
+    <div><dt>new matches</dt><dd>{{ new_today }}</dd></div>
+    <div><dt>sent of {{ daily_limit }}</dt><dd>{{ sent_today }}</dd></div>
+    <div><dt>{{ 'reply' if shell.replies == 1 else 'replies' }}</dt><dd>{{ shell.replies }}</dd></div>
+  </dl>
+  {% if plan == 'free' and not user.trial_used %}<div class="btn-row"><a class="btn" href="/app/settings">Try unlimited free</a></div>{% endif %}
+</section>
+{% set steps_left = (0 if gmail_ok else 1) + (0 if has_chat else 1) + (1 if p.experience_years is none else 0) %}
+<section class="rail-box" aria-labelledby="rail-setup">
+  <h2 id="rail-setup">{% if steps_left %}Finish setup · {{ steps_left }} left{% else %}All set up{% endif %}</h2>
+  <ul class="rail-steps">
+    <li><svg class="ok" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg><span>Resume uploaded</span></li>
+    {% if p.experience_years is none %}<li><span class="todo" aria-hidden="true"></span><span>Years of experience</span><a class="btn" href="/app/profile#about">Add</a></li>
+    {% else %}<li><svg class="ok" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg><span>{{ 'New to work' if p.experience_years == 0 else p.experience_years ~ '+ years of experience' }}</span></li>{% endif %}
+    {% if gmail_ok %}<li><svg class="ok" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg><span>Gmail connected</span></li>
+    {% else %}<li><span class="todo" aria-hidden="true"></span><span>Gmail, to apply in one tap</span><a class="btn" href="/auth/gmail">Connect</a></li>{% endif %}
+    {% if has_chat %}<li><svg class="ok" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg><span>Alerts on your phone</span></li>
+    {% elif settings().telegram_bot_username or settings().whatsapp_phone_number_id %}<li><span class="todo" aria-hidden="true"></span><span>Telegram alerts</span><a class="btn" href="/app/settings">Connect</a></li>{% endif %}
+  </ul>
+</section>
+<section class="rail-box" aria-labelledby="rail-search">
+  <h2 id="rail-search">What we look for</h2>
+  <p>{{ field_label or 'All jobs' }} · {{ p.roles|join(', ') or 'any role' }} · {% if p.experience_years is not none %}{{ 'new to work' if p.experience_years == 0 else p.experience_years ~ '+ years' }} · {% endif %}{{ market_names|join(', ') }}{% if p.cities %} · {{ p.cities[:3]|join(', ') }}{% endif %}{% if p.remote_ok %} + remote{% endif %}</p>
+  <div class="btn-row"><a class="btn" href="/app/profile#wants">Change</a><a class="btn btn-ghost" href="/app/resume">Resume score</a></div>
+</section>
+{% endblock %}
 {% block main %}
 <div class="wrap">
-  <div class="matches-head">
-    <div>
-      <h1>Your matches</h1>
-      <p class="lede" style="margin-bottom:0">Hiring posts that fit your profile, {{ 'best fit first' if sort == 'fit' else 'newest first' }}.</p>
-    </div>
-    <p class="small muted allowance-pill"><a href="/app/settings">{{ sent_today }}/{{ daily_limit }} Gmail applies today</a>{% if plan == 'free' and not user.trial_used %} · <a href="/app/settings">Try unlimited</a>{% endif %}</p>
+  <div class="app-head">
+    <h1>Matches <small>{% if show == 'open' %}{{ '{:,}'.format(shell.open) }} open{% elif rows %}{{ rows|length }}{% endif %}</small></h1>
+    <p class="small muted allowance-pill rail-fallback" style="margin:0"><a href="/app/settings">{{ sent_today }}/{{ daily_limit }} Gmail applies today</a>{% if plan == 'free' and not user.trial_used %} · <a href="/app/settings">Try unlimited</a>{% endif %}</p>
   </div>
   {% for inv in invites %}
     <div class="notice"><span><strong>{{ inv.opening.company.name }}</strong> picked you for an interview: {{ inv.opening.title }}. You never applied.</span><a class="btn btn-primary" href="/app/interviews/{{ inv.id }}">Pick a slot</a></div>
@@ -40,8 +66,8 @@
   {# One setup nudge at a time, most useful first, so the jobs stay near the top on a phone. #}
   {% if p and p.resume_text and p.experience_years is none %}
   <div class="notice"><span>How many years have you worked full time? We couldn't read it from your resume.</span><a class="btn btn-primary" href="/app/profile#about">Set experience</a></div>
-  {% elif not gmail_ok %}<div class="notice"><span>Connect Gmail so Apply for me can send from your own address.</span><a class="btn" href="/auth/gmail">Connect Gmail</a></div>
-  {% elif not has_chat and (settings().telegram_bot_username or settings().whatsapp_phone_number_id) %}<div class="notice"><span>Get matches on your phone the minute they're posted.</span><a class="btn" href="/app/settings">Connect WhatsApp or Telegram</a></div>
+  {% elif not gmail_ok %}<div class="notice rail-fallback"><span>Connect Gmail so Apply for me can send from your own address.</span><a class="btn" href="/auth/gmail">Connect Gmail</a></div>
+  {% elif not has_chat and (settings().telegram_bot_username or settings().whatsapp_phone_number_id) %}<div class="notice rail-fallback"><span>Get matches on your phone the minute they're posted.</span><a class="btn" href="/app/settings">Connect WhatsApp or Telegram</a></div>
   {% endif %}
   {% set q_extra = ('&sort=' ~ sort if sort != 'newest' else '') ~ ('&email_only=true' if email_only else '') %}
   <div class="matches-bar">
