@@ -3,7 +3,7 @@
   <span class="sticker {{ job.posted_at|band }}" title="Posted {{ job.posted_at.strftime('%d %b, %H:%M UTC') }}">{{ job.posted_at|age }}</span>
   <div class="row-main">
     <a class="row-title" href="/jobs/{{ job.id }}/{{ (job.title ~ ' ' ~ job.company)|slug }}">{{ job.title }}</a>
-    <div class="row-sub">{{ job.company or 'Company not named' }} · {{ job.location or ('Remote' if job.remote else 'Location not stated') }}{% if not job.is_hidden %} · careers page{% endif %}</div>
+    <div class="row-sub">{% if job.is_featured %}<span class="tag">Featured</span> {% endif %}{{ job.company or 'Company not named' }} · {{ job.location or ('Remote' if job.remote else 'Location not stated') }}{% if not job.is_hidden %} · careers page{% endif %}</div>
     {% if extra or fit %}<div class="why">{% if fit %}<span class="fit">{{ fit }}% fit</span>{% endif %}{% for r in extra or [] %}<span class="tag">{{ r }}</span>{% endfor %}</div>{% endif %}
   </div>
   <span class="row-pay">{% if job.stipend_min %}{{ job.stipend_min|inr }}{% if job.stipend_max and job.stipend_max != job.stipend_min %}–{{ job.stipend_max|inr }}{% endif %}<small>/mo</small>{% elif job.salary_range %}<small>{{ job.salary_range[:24] }}</small>{% else %}<small>Pay not stated</small>{% endif %}</span>

@@ -4,6 +4,7 @@ from alembic import context
 from sqlalchemy import create_engine
 
 import sonar.models  # noqa: F401  registers tables on Base.metadata
+import sonar.payments  # noqa: F401
 from sonar.db import Base
 from sonar.settings import get_settings
 

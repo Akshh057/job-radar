@@ -166,7 +166,7 @@ def test_web_apply_creates_draft_and_edit(client):
     r = client.post(f"/app/jobs/{jid}/apply", follow_redirects=False)
     app_url = r.headers["location"]
     page = client.get(app_url)
-    assert "hr@swiggy.in" in page.text and "Connect Gmail" in page.text
+    assert "hr@swiggy.in" in page.text and "connect Gmail" in page.text and "Open in Gmail" in page.text
     with session_scope() as s:
         app_id = s.scalars(select(Application)).one().id
     client.post(f"/app/applications/{app_id}/edit", data={"subject": "Hi", "body": "Edited body", "action": "save"})

@@ -85,6 +85,7 @@ def main() -> None:
     sub.add_parser("seed-demo")
     sub.add_parser("telegram-webhook")
     sub.add_parser("check", help="list settings a production deploy still needs")
+    sub.add_parser("dodo-products", help="create the Pro and boost products in Dodo; prints the .env lines")
     args = parser.parse_args()
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -143,6 +144,10 @@ def main() -> None:
 
         st = get_settings()
         print(set_webhook(f"{st.base_url}/webhooks/telegram", st.telegram_webhook_secret))
+    elif args.cmd == "dodo-products":
+        from sonar.payments import create_products
+
+        print("\n".join(create_products()))
 
 
 if __name__ == "__main__":

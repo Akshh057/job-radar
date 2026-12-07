@@ -67,6 +67,7 @@
       <ul class="mini">{% for s in similar %}<li><a href="/jobs/{{ s.id }}/{{ (s.title ~ ' ' ~ s.company)|slug }}">{{ s.title }}</a><span class="muted small">{{ s.company }} · {{ s.posted_at|age }} ago</span></li>{% endfor %}</ul>
     </div>
     {% endif %}
+    <p class="small muted">{% if job.is_featured %}Featured job.{% else %}Hiring for this role? <a href="/boost/{{ job.id }}" rel="nofollow">Pin it at the top for 30 days</a>.{% endif %}</p>
   </aside>
 </div>
 {% endblock %}

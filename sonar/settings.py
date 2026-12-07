@@ -91,6 +91,16 @@ class Settings(BaseSettings):
     max_auto_applies_per_day: int = 40
     followup_after_days: int = 5
 
+    # Dodo Payments (merchant of record): Pro passes for job seekers and post boosts for
+    # hirers. Empty key = checkout buttons are hidden. Product ids come from
+    # `python -m sonar dodo-products`, which creates the products and prints these lines.
+    dodo_api_key: str = ""
+    dodo_webhook_key: str = ""  # the webhook endpoint's signing secret, "whsec_..."
+    dodo_environment: str = "test_mode"  # "live_mode" for real money
+    dodo_product_pro_week: str = ""
+    dodo_product_pro_month: str = ""
+    dodo_product_boost: str = ""
+
     @property
     def is_prod(self) -> bool:
         return self.env == "prod"

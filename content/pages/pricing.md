@@ -5,10 +5,10 @@ description: {app} is free to use. The only limit on the free plan is how many a
 
 {app} is **free to use**. Nothing is hidden behind a paywall except volume.
 
-| | Free | Trial | Unlimited |
+| | Free | Trial | Pro |
 | --- | --- | --- | --- |
-| Price | \$0 / ₹0, forever | \$0 / ₹0 for {trial_days} days | Coming soon |
-| Card needed | No | No | — |
+| Price | ₹0, forever | ₹0 for {trial_days} days | ₹99 for 7 days or ₹299 for 30 days |
+| Card needed | No | No | Yes, one payment |
 | Job alerts (hidden + listed) | Yes | Yes | Yes |
 | Match score with reasons | Yes | Yes | Yes |
 | Resume tailoring | Yes | Yes | Yes |
@@ -19,7 +19,11 @@ description: {app} is free to use. The only limit on the free plan is how many a
 
 \*Every plan keeps a daily safety limit so your Gmail never looks like spam.
 
-**The trial ends by itself.** No card, no auto-charge, nothing to cancel.
+**Nothing renews.** The trial and Pro both end by themselves: no auto-charge, nothing to cancel. Buy Pro from [Settings](/app/settings).
+
+## For hirers
+
+Pin your job at the top of {app} for 30 days for **₹2,499**, once. Open your job's page and tap **Boost this job**, or write to us. Not happy in the first 7 days? Full refund.
 
 ## What is never charged
 

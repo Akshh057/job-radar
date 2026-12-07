@@ -13,6 +13,14 @@
     {% elif plan == 'free' %}
       <p class="small muted">Everything else stays free: alerts, matches, referrals, tailoring and the tracker.</p>
     {% endif %}
+    {% if pay_enabled('pro_week') and pay_enabled('pro_month') %}
+      <p style="margin-top:16px"><strong>Pro:</strong> unlimited applications from your Gmail (up to {{ settings().max_auto_applies_per_day }} a day, so it never looks like spam).</p>
+      <div class="btn-row">
+        <form class="inline" method="post" action="/app/upgrade"><input type="hidden" name="plan" value="pro_week"><button class="btn" type="submit">{{ pay_price('pro_week') }} for 7 days</button></form>
+        <form class="inline" method="post" action="/app/upgrade"><input type="hidden" name="plan" value="pro_month"><button class="btn btn-primary" type="submit">{{ pay_price('pro_month') }} for 30 days</button></form>
+      </div>
+      <p class="small muted" style="margin-top:8px">One payment, never renews. Paid time adds on to any days you have left.</p>
+    {% endif %}
   </div>
   <div class="card" id="invite">
     <h2>Invite friends</h2>

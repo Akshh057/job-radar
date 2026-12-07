@@ -1,0 +1,112 @@
+"""Checkout pages and the Dodo Payments webhook (see sonar.payments)."""
+
+from __future__ import annotations
+
+import json
+import logging
+import re
+
+from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi.responses import RedirectResponse
+from sqlalchemy.orm import Session
+
+from sonar import payments
+from sonar.db import get_db
+from sonar.models import Job, User
+from sonar.settings import get_settings
+from sonar.web.deps import current_user, flash, render, require_user, templates
+from sonar.web.ratelimit import public_form_limit
+
+router = APIRouter()
+log = logging.getLogger("sonar.web.payments")
+EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+templates.env.globals.update(pay_enabled=payments.enabled, pay_price=payments.rupees)
+
+
+def _return_url() -> str:
+    return f"{get_settings().base_url}/payments/return"
+
+
+@router.post("/app/upgrade")
+def upgrade(request: Request, plan: str = Form(...), user: User = Depends(require_user), s: Session = Depends(get_db)):
+    if plan not in ("pro_week", "pro_month") or not payments.enabled(plan):
+        raise HTTPException(404)
+    try:
+        url = payments.start_checkout(s, plan, return_url=_return_url(), user=user)
+    except payments.DodoError:
+        log.exception("checkout failed")
+        flash(request, "Checkout couldn't start just now. Please try again in a minute.")
+        return RedirectResponse("/app/settings", 303)
+    return RedirectResponse(url, 303)
+
+
+@router.get("/boost/{job_id}")
+def boost_page(request: Request, job_id: str, s: Session = Depends(get_db), user=Depends(current_user)):
+    job = s.get(Job, job_id)
+    if not job:
+        raise HTTPException(404)
+    return render(request, "boost.html", {"user": user, "job": job, "price": payments.rupees("boost"),
+                                          "enabled": payments.enabled("boost")})
+
+
+@router.post("/boost/{job_id}", dependencies=[Depends(public_form_limit)])
+def boost_checkout(request: Request, job_id: str, email: str = Form(""), s: Session = Depends(get_db),
+                   user=Depends(current_user)):
+    job = s.get(Job, job_id)
+    if not job or not payments.enabled("boost"):
+        raise HTTPException(404)
+    email = email.strip()
+    if not EMAIL.match(email):
+        flash(request, "Enter the email address we should send the receipt to.")
+        return RedirectResponse(f"/boost/{job.id}", 303)
+    try:
+        url = payments.start_checkout(s, "boost", return_url=_return_url(), user=user, job=job, email=email)
+    except payments.DodoError:
+        log.exception("checkout failed")
+        flash(request, "Checkout couldn't start just now. Please try again in a minute.")
+        return RedirectResponse(f"/boost/{job.id}", 303)
+    return RedirectResponse(url, 303)
+
+
+@router.get("/payments/return")
+def payment_return(request: Request, payment_id: str = "", status: str = "", s: Session = Depends(get_db)):
+    """Dodo sends the buyer here with ?payment_id=...&status=... We never trust the query
+    string: the payment is fetched from Dodo and checked before anything is granted."""
+    pay, reason = None, "no payment id"
+    if payment_id:
+        try:
+            pay, reason = payments.confirm(s, payments.fetch_payment(payment_id))
+        except payments.DodoError as e:
+            reason = str(e)
+    if pay and not reason:
+        if pay.kind == "boost":
+            flash(request, "Payment received. Your job is pinned at the top of HiringSonar for 30 days. "
+                           "The receipt is on its way to your email.")
+            return RedirectResponse(f"/jobs/{pay.job_id}" if pay.job_id else "/jobs", 303)
+        flash(request, f"Payment received. Pro is on until {s.get(User, pay.user_id).plan_until:%d %b}." if pay.user_id
+              else "Payment received.")
+        return RedirectResponse("/app/settings", 303)
+    log.info("payment return %s not granted: %s", payment_id, reason)
+    flash(request, "The payment didn't go through, so nothing was charged. You can try again."
+          if status in ("failed", "cancelled") else
+          "We couldn't confirm the payment yet. If money left your account, it will show up here within a few "
+          f"minutes; otherwise write to {get_settings().support_email}.")
+    return RedirectResponse("/app/settings" if request.session.get("uid") else "/", 303)
+
+
+@router.post("/webhooks/dodo")
+async def dodo_webhook(request: Request, s: Session = Depends(get_db)):
+    body = await request.body()
+    h = request.headers
+    if not payments.verify_webhook(body, h.get("webhook-id", ""), h.get("webhook-timestamp", ""),
+                                   h.get("webhook-signature", "")):
+        raise HTTPException(401)
+    try:
+        event = json.loads(body)
+    except ValueError:
+        raise HTTPException(400)
+    if event.get("type") == "payment.succeeded":
+        pay, reason = payments.confirm(s, event.get("data") or {})
+        if reason:
+            log.warning("dodo webhook not granted: %s", reason)
+    return {"ok": True}

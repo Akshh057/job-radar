@@ -147,11 +147,13 @@ def create_app() -> FastAPI:
         return RedirectResponse(f"/login?next={quote(exc.next_url)}", status_code=303)
 
     from sonar.web import (
-        routes_admin, routes_auth, routes_company, routes_content, routes_public, routes_screen, routes_student,
-        routes_webhooks,
+        routes_admin, routes_apply, routes_auth, routes_company, routes_content, routes_payments, routes_public,
+        routes_screen, routes_student, routes_webhooks,
     )
 
     app.include_router(routes_webhooks.router)
+    app.include_router(routes_payments.router)
+    app.include_router(routes_apply.router)
     app.include_router(routes_auth.router)
     app.include_router(routes_admin.router)
     app.include_router(routes_student.router)

@@ -21,15 +21,41 @@
         </div>
       </div>
     {% elif app.status in ('draft', 'failed') %}
-      {% if not gmail_ok %}<div class="notice"><span>Connect Gmail to send this from your own address.</span><a class="btn btn-primary" href="/auth/gmail?next=/app/applications/{{ app.id }}">Connect Gmail</a></div>{% endif %}
-      <form method="post" action="/app/applications/{{ app.id }}/edit" class="card">
+      <form method="post" action="/app/applications/{{ app.id }}/edit" class="card" id="draft-form">
         <p class="small muted">To: <strong>{{ app.to_email }}</strong> · your resume is attached</p>
         <div class="field"><label for="subject">Subject</label><input id="subject" name="subject" type="text" value="{{ app.subject }}" required></div>
         <div class="field"><label for="body">Email</label><textarea id="body" name="body" required>{{ app.body }}</textarea></div>
-        <button class="btn btn-primary" name="action" value="send" type="submit" {% if not gmail_ok %}disabled{% endif %}>Send from my Gmail</button>
+        {% if gmail_ok %}<button class="btn btn-primary" name="action" value="send" type="submit">Send from my Gmail</button>{% endif %}
         <button class="btn" name="action" value="save" type="submit">Save draft</button>
         <a class="btn btn-ghost" href="/app/jobs/{{ app.job.id }}/tailor">Tailor my resume</a>
       </form>
+      {% if not gmail_ok %}
+      <div class="card" id="send-yourself">
+        <h2>Send it yourself, in a minute</h2>
+        <ol>
+          <li><a href="/app/resume/file">Download your resume</a> (PDF).</li>
+          <li><a class="btn btn-primary" id="open-gmail" href="https://mail.google.com/mail/?view=cm&amp;fs=1&amp;to={{ app.to_email|urlencode }}&amp;su={{ app.subject|urlencode }}&amp;body={{ app.body|urlencode }}" target="_blank" rel="noopener">Open in Gmail</a> <a class="small" id="open-mail" href="mailto:{{ app.to_email }}?subject={{ app.subject|urlencode }}&amp;body={{ app.body|urlencode }}">or another mail app</a>. The email is filled in for you.</li>
+          <li>Attach the resume and press Send.</li>
+          <li><form class="inline" method="post" action="/app/applications/{{ app.id }}/sent-myself" id="sent-form"><input type="hidden" name="subject"><input type="hidden" name="body"><button class="btn" type="submit">I sent it</button></form> so your tracker stays right.</li>
+        </ol>
+        <p class="small muted">Or <a href="/auth/gmail?next=/app/applications/{{ app.id }}">connect Gmail</a> and we send it for you with the resume attached.</p>
+      </div>
+      <script>
+      (function () {
+        var f = document.getElementById('draft-form'), sub = f.querySelector('[name=subject]'), body = f.querySelector('[name=body]');
+        var to = {{ app.to_email|tojson }}, g = document.getElementById('open-gmail'), m = document.getElementById('open-mail');
+        function sync() {
+          var su = encodeURIComponent(sub.value), b = encodeURIComponent(body.value);
+          g.href = 'https://mail.google.com/mail/?view=cm&fs=1&to=' + encodeURIComponent(to) + '&su=' + su + '&body=' + b;
+          m.href = 'mailto:' + to + '?subject=' + su + '&body=' + b;
+        }
+        sub.addEventListener('input', sync); body.addEventListener('input', sync);
+        document.getElementById('sent-form').addEventListener('submit', function () {
+          this.subject.value = sub.value; this.body.value = body.value;
+        });
+      })();
+      </script>
+      {% endif %}
     {% elif app.status == 'sent' and not app.to_email %}
       <div class="card">
         <h2>You applied on their site</h2>
