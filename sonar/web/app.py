@@ -72,6 +72,12 @@ def create_app() -> FastAPI:
         raise RuntimeError("Production settings are incomplete:\n  - " + "\n  - ".join(problems))
     app = FastAPI(title=s.app_name, docs_url=None if s.is_prod else "/docs", redoc_url=None)
 
+    # Registered first so it runs inside the middleware below (which records ?ref= on every visit).
+    if s.is_prod or os.environ.get("PAGE_CACHE") == "1":
+        from sonar.web import pagecache
+
+        app.middleware("http")(pagecache.middleware)
+
     @app.middleware("http")
     async def same_origin_posts(request: Request, call_next):
         # CSRF guard for cookie-authenticated form posts. Webhooks and the public
