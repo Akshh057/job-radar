@@ -125,7 +125,7 @@ def llms_txt():
 - Applies from the job seeker's own Gmail; they choose send-now or review-first.
 - Every listing passes a scam check (fees, earn-per-day pitches, impersonation) before it is shown.
 - Candidates who aren't selected after an exclusive interview are told why.
-- Free plan: {s.free_applies_per_day} applications a day; {s.trial_days}-day unlimited trial with no card.
+- Pricing: 100% free in India ({s.free_applies_per_day} Gmail applications a day, plus a {s.trial_days}-day unlimited trial with no card). Outside India: {s.global_free_applies} free Gmail applications total, then one-time Pro passes ($9 for 7 days or $19 for 30 days, never renews).
 
 ## Pages
 

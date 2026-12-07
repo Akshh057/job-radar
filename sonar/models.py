@@ -49,10 +49,15 @@ class User(Base):
     role: Mapped[str] = mapped_column(String(20), default="student")  # student | company | admin
     google_sub: Mapped[Optional[str]] = mapped_column(String(64), unique=True)
     alerts_paused: Mapped[bool] = mapped_column(Boolean, default=False)
-    # free: daily apply allowance. trial / unlimited: no allowance until plan_until.
+    # free: daily allowance in India, or lifetime free sends outside India. trial / unlimited: lifted until plan_until.
     plan: Mapped[str] = mapped_column(String(20), default="free")
     plan_until: Mapped[Optional[datetime]] = mapped_column(TS)
     trial_used: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Two-letter ISO country code from Cloudflare (CF-IPCountry); empty when unknown.
+    # India stays 100% free; users outside India get a lifetime free allowance, then USD Pro passes.
+    country: Mapped[str] = mapped_column(String(2), default="")
+    # Monotonic count of Gmail applications sent, so clearing tracker history never resets lifetime free sends.
+    sends_used: Mapped[int] = mapped_column(Integer, default=0)
     # Which page or campaign brought them in (?ref=...), for growth reporting.
     ref_source: Mapped[str] = mapped_column(String(100), default="")
     # Invite a friend: this student's share code (/i/<code>), who invited them, whether the

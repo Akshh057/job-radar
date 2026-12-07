@@ -148,7 +148,7 @@ def _handle_button(s, link, uid: int, data: str, key: str) -> None:
         app, msg = actions.apply_now(s, uid, arg, approved=True)
         _reply(s, link, key, msg)
     elif kind == "tr":
-        _reply(s, link, key, plans.start_trial(s.get(User, uid)))
+        _reply(s, link, key, plans.start_trial(s.get(User, uid), s.get(Profile, uid)))
     elif kind == "sv":
         s.execute(insert(SavedJob).values(user_id=uid, job_id=arg).on_conflict_do_nothing())
         _reply(s, link, key, "Saved. Find it under Saved on your dashboard.")
@@ -161,6 +161,12 @@ def _handle_button(s, link, uid: int, data: str, key: str) -> None:
     elif kind == "sa":
         app = s.get(Application, int(arg))
         if not app or app.user_id != uid:
+            return
+        owner, p = s.get(User, uid), s.get(Profile, uid)
+        if owner and actions.send_block_reason(s, owner, p, include_in_flight=True) == "lifetime":
+            cap = plans.lifetime_limit(owner, p) or get_settings().global_free_applies
+            _reply(s, link, key, actions.upgrade_message(cap),
+                   links=[{"label": "Upgrade to Pro", "url": f"{get_settings().base_url}/app/settings#plan"}])
             return
         actions.approve_application(s, app.id, uid)
         _reply(s, link, key, f"Sending to {app.to_email}…")
@@ -223,8 +229,9 @@ def _handle_text(s, link, uid: int, text: str, key: str) -> None:
         _reply(s, link, key, "Your applications\n" + "\n".join(lines),
                links=[{"label": "Open tracker", "url": f"{get_settings().base_url}/app/applications"}])
     elif text in ("plan", "/plan"):
-        _reply(s, link, key, plans.describe(user))
+        p = s.get(Profile, uid)
+        _reply(s, link, key, plans.describe(user, p, sent_total=actions.sent_lifetime(s, uid)))
     elif text in ("trial", "/trial", "unlimited"):
-        _reply(s, link, key, plans.start_trial(user))
+        _reply(s, link, key, plans.start_trial(user, s.get(Profile, uid)))
     else:
         _reply(s, link, key, HELP)

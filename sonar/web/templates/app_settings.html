@@ -9,27 +9,41 @@
     <p class="muted">{{ field_label }} · {{ p.roles|join(', ') or 'Any role' }} · {{ market_names|join(', ') }} · {% if p.experience_years is not none %}{{ 'new to work' if p.experience_years == 0 else p.experience_years ~ '+ years' }} · {% endif %}{{ p.cities|join(', ') or 'Any city' }}{% if p.remote_ok %} + remote{% endif %} · {{ 'auto-apply on' if p.apply_mode == 'auto' else 'you approve each send' }}</p>
     <div class="btn-row"><a class="btn btn-primary" href="/app/profile">Edit profile and resume</a><a class="btn" href="/app/resume">See your resume score</a></div>
   </div>
-  <div class="card">
+  <div class="card" id="plan">
     <h2>Plan</h2>
-    <p>{{ plan_text }}. {{ sent_today }} of {{ daily_limit }} sent today.</p>
-    {% if plan == 'free' and not user.trial_used %}
-      <form method="post" action="/app/settings/trial"><button class="btn btn-primary" type="submit">Try unlimited free for {{ settings().trial_days }} days</button></form>
-      <p class="small muted" style="margin-top:8px">No card. It just ends; nothing renews.</p>
-    {% elif plan == 'free' %}
-      <p class="small muted">Everything else stays free: alerts, matches, referrals, tailoring and the tracker.</p>
-    {% endif %}
-    {% if pay_enabled('pro_week') and pay_enabled('pro_month') %}
-      <p style="margin-top:16px"><strong>Pro:</strong> unlimited applications from your Gmail (up to {{ settings().max_auto_applies_per_day }} a day, so it never looks like spam).</p>
-      <div class="btn-row">
-        <form class="inline" method="post" action="/app/upgrade"><input type="hidden" name="plan" value="pro_week"><button class="btn" type="submit">{{ pay_price('pro_week') }} for 7 days</button></form>
-        <form class="inline" method="post" action="/app/upgrade"><input type="hidden" name="plan" value="pro_month"><button class="btn btn-primary" type="submit">{{ pay_price('pro_month') }} for 30 days</button></form>
-      </div>
-      <p class="small muted" style="margin-top:8px">One payment, never renews. Paid time adds on to any days you have left.</p>
+    {% if not paid_region %}
+      <p>{{ plan_text }}. {{ sent_today }} of {{ daily_limit }} sent today.</p>
+      <p class="small muted">HiringSonar is 100% free in India — alerts, matches, referrals, tailoring, tracker, and daily Gmail sends cost nothing.</p>
+      {% if plan == 'free' and not user.trial_used %}
+        <form method="post" action="/app/settings/trial" style="margin-top:12px"><button class="btn btn-primary" type="submit">Try unlimited free for {{ settings().trial_days }} days</button></form>
+        <p class="small muted" style="margin-top:8px">No card. It just ends; nothing renews.</p>
+      {% endif %}
+    {% else %}
+      {% if lifetime_limit is not none %}
+        <p>{{ plan_text }}.</p>
+        <p class="small muted">Alerts, matches, referrals, resume tailoring and the tracker stay free forever. Upgrade to send more applications from your Gmail.</p>
+      {% else %}
+        <p>{{ plan_text }}. {{ sent_today }} of {{ daily_limit }} sent today.</p>
+      {% endif %}
+      {% if pay_enabled('pro_week') and pay_enabled('pro_month') %}
+        <p style="margin-top:16px"><strong>Pro:</strong> unlimited applications from your Gmail (up to {{ settings().max_auto_applies_per_day }} a day, so it never looks like spam).</p>
+        <div class="btn-row">
+          <form class="inline" method="post" action="/app/upgrade"><input type="hidden" name="plan" value="pro_week"><button class="btn" type="submit">{{ pay_price('pro_week') }} for 7 days</button></form>
+          <form class="inline" method="post" action="/app/upgrade"><input type="hidden" name="plan" value="pro_month"><button class="btn btn-primary" type="submit">{{ pay_price('pro_month') }} for 30 days</button></form>
+        </div>
+        <p class="small muted" style="margin-top:8px">One payment, never renews. Paid time adds on to any days you have left.</p>
+      {% else %}
+        <p class="small muted" style="margin-top:12px">Pro checkout opens soon. Write to <a href="mailto:{{ settings().support_email }}">{{ settings().support_email }}</a> if you need more sends right now.</p>
+      {% endif %}
     {% endif %}
   </div>
   <div class="card" id="invite">
     <h2>Invite friends</h2>
-    <p>Each friend who joins and uploads a resume gives you <strong>+{{ settings().invite_bonus_applies }} free applications a day</strong>, up to {{ settings().max_auto_applies_per_day }} a day.</p>
+    {% if not paid_region %}
+      <p>Each friend who joins and uploads a resume gives you <strong>+{{ settings().invite_bonus_applies }} free applications a day</strong>, up to {{ settings().max_auto_applies_per_day }} a day.</p>
+    {% else %}
+      <p>Share {{ settings().app_name }} with friends who are job hunting. They get real-time hidden roles and {{ settings().global_free_applies }} free Gmail sends to try it out.</p>
+    {% endif %}
     {% if invite.joined %}<p class="small muted">{{ invite.joined }} {{ 'friend' if invite.joined == 1 else 'friends' }} joined{% if invite.bonus %} · +{{ invite.bonus }} a day earned{% endif %}{% if invite.joined > invite.counted %} · {{ invite.joined - invite.counted }} still to upload a resume{% endif %}.</p>{% endif %}
     <label for="invite-link">Your link</label>
     <input id="invite-link" type="text" value="{{ invite_url }}" readonly onfocus="this.select()">

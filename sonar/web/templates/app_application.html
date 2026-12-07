@@ -25,10 +25,24 @@
         <p class="small muted">To: <strong>{{ app.to_email }}</strong> · your resume is attached</p>
         <div class="field"><label for="subject">Subject</label><input id="subject" name="subject" type="text" value="{{ app.subject }}" required></div>
         <div class="field"><label for="body">Email</label><textarea id="body" name="body" required>{{ app.body }}</textarea></div>
-        {% if gmail_ok %}<button class="btn btn-primary" name="action" value="send" type="submit">Send from my Gmail</button>{% endif %}
+        {% if gmail_ok and not needs_pro %}<button class="btn btn-primary" name="action" value="send" type="submit">Send from my Gmail</button>{% endif %}
         <button class="btn" name="action" value="save" type="submit">Save draft</button>
         <a class="btn btn-ghost" href="/app/jobs/{{ app.job.id }}/tailor">Tailor my resume</a>
       </form>
+      {% if needs_pro %}
+      <div class="card" id="upgrade-to-send">
+        <h2>Upgrade to send from Gmail</h2>
+        <p class="muted">You've used all {{ settings().global_free_applies }} free Gmail sends. Get a one-time Pro pass for unlimited Gmail sends — never renews.</p>
+        {% if pay_enabled('pro_week') and pay_enabled('pro_month') %}
+        <div class="btn-row">
+          <form class="inline" method="post" action="/app/upgrade"><input type="hidden" name="plan" value="pro_week"><button class="btn" type="submit">{{ pay_price('pro_week') }} for 7 days</button></form>
+          <form class="inline" method="post" action="/app/upgrade"><input type="hidden" name="plan" value="pro_month"><button class="btn btn-primary" type="submit">{{ pay_price('pro_month') }} for 30 days</button></form>
+        </div>
+        {% else %}
+        <a class="btn btn-primary" href="/app/settings#plan">See Pro plans</a>
+        {% endif %}
+      </div>
+      {% endif %}
       {% if not gmail_ok %}
       <div class="card" id="send-yourself">
         <h2>Send it yourself, in a minute</h2>

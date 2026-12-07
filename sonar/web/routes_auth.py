@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from sonar.channels.bot import read_link_token
 from sonar.db import get_db
 from sonar.models import ChannelLink, Job, Profile, User
-from sonar.services import gmail, invites
+from sonar.services import gmail, invites, plans
 from sonar.settings import get_settings
 from sonar.web.deps import current_user, flash, render, require_user
 from sonar.web.ratelimit import signin_limit
@@ -120,12 +120,15 @@ def google_callback(request: Request, code: str = "", state: str = "", error: st
         raise HTTPException(400, "Google email not verified")
     user = s.scalars(select(User).where(User.google_sub == info["sub"])).first() \
         or s.scalars(select(User).where(User.email == info["email"].lower())).first()
+    req_country = plans.request_country(request)
     if not user:
         user = User(email=info["email"].lower(), name=info.get("name", ""), role=_safe_role(flow.get("role")),
-                    ref_source=request.session.get("ref", ""))
+                    ref_source=request.session.get("ref", ""), country=req_country)
         s.add(user)
         s.flush()
         invites.link_new_user(s, user, request.session.get("invite"))
+    elif req_country and not user.country:
+        user.country = req_country
     user.google_sub = info["sub"]
     s.flush()
     if flow.get("gmail") or "gmail.send" in tok.get("scope", ""):
@@ -161,13 +164,16 @@ def dev_login(request: Request, email: str = Form(...), name: str = Form(""), ro
         raise HTTPException(404)
     email = email.strip().lower()
     user = s.scalars(select(User).where(User.email == email)).first()
+    req_country = plans.request_country(request)
     if not user:
         user = User(email=email, name=name.strip() or email.split("@")[0].title(),
                     role=role if role in ("student", "company") else "student",
-                    ref_source=request.session.get("ref", ""))
+                    ref_source=request.session.get("ref", ""), country=req_country)
         s.add(user)
         s.flush()
         invites.link_new_user(s, user, request.session.get("invite"))
+    elif req_country and not user.country:
+        user.country = req_country
     _link_pending_chat(request, s, user, request.session.get("chat_link"))
     request.session.clear()
     request.session["uid"] = user.id

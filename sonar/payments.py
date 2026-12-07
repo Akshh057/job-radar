@@ -42,18 +42,23 @@ class Product:
     key: str
     name: str
     description: str
-    price_paise: int  # INR, tax inclusive
+    price_cents: int  # USD cents, tax inclusive
     days: int
+    currency: str = "USD"
+
+    @property
+    def price_paise(self) -> int:
+        return self.price_cents
 
 
 PRODUCTS: dict[str, Product] = {
     "pro_week": Product("pro_week", "HiringSonar Pro, 7 days",
-                        "Unlimited applications from your Gmail for 7 days. One payment, never renews.", 9900, 7),
+                        "Unlimited applications from your Gmail for 7 days. One payment, never renews.", 900, 7, "USD"),
     "pro_month": Product("pro_month", "HiringSonar Pro, 30 days",
-                         "Unlimited applications from your Gmail for 30 days. One payment, never renews.", 29900, 30),
+                         "Unlimited applications from your Gmail for 30 days. One payment, never renews.", 1900, 30, "USD"),
     "boost": Product("boost", "HiringSonar job boost, 30 days",
                      "Your job pinned at the top of HiringSonar and sent to matching job seekers for 30 days.",
-                     249900, 30),
+                     4900, 30, "USD"),
 }
 
 
@@ -67,8 +72,14 @@ def enabled(key: str) -> bool:
     return bool(get_settings().dodo_api_key and product_id(key))
 
 
-def rupees(key: str) -> str:
-    return f"₹{PRODUCTS[key].price_paise // 100:,}"
+def price_label(key: str) -> str:
+    prod = PRODUCTS[key]
+    sym = "$" if prod.currency == "USD" else "₹"
+    whole, cents = divmod(prod.price_cents, 100)
+    return f"{sym}{whole:,}.{cents:02d}" if cents else f"{sym}{whole:,}"
+
+
+rupees = price_label  # backwards-compatible alias
 
 
 class Payment(Base):
@@ -80,7 +91,7 @@ class Payment(Base):
     job_id: Mapped[Optional[str]] = mapped_column(String(32), ForeignKey("jobs.id", ondelete="SET NULL"))
     email: Mapped[str] = mapped_column(String(320), default="")
     amount: Mapped[int] = mapped_column(Integer)  # expected, smallest unit
-    currency: Mapped[str] = mapped_column(String(3), default="INR")
+    currency: Mapped[str] = mapped_column(String(3), default="USD")
     status: Mapped[str] = mapped_column(String(20), default="created")  # created | paid
     checkout_session_id: Mapped[str] = mapped_column(String(100), default="")
     dodo_payment_id: Mapped[Optional[str]] = mapped_column(String(100), unique=True)
@@ -118,15 +129,19 @@ def start_checkout(s: Session, kind: str, *, return_url: str, user: Optional[Use
     if not pid:
         raise DodoError(f"No Dodo product id for {kind}")
     pay = Payment(kind=kind, user_id=user.id if user else None, job_id=job.id if job else None,
-                  email=(email or (user.email if user else "") or "")[:320], amount=prod.price_paise)
+                  email=(email or (user.email if user else "") or "")[:320],
+                  amount=prod.price_cents, currency=prod.currency)
     s.add(pay)
     s.flush()
     customer = {"email": pay.email, "name": (user.name if user and user.name else pay.email)} if pay.email else None
+    country = (user.country or "").upper() if user else ""
+    if len(country) != 2 or not country.isalpha() or country == "IN":
+        country = "US"
     sess = _dodo("POST", "/checkouts", {
         "product_cart": [{"product_id": pid, "quantity": 1}],
         "customer": customer,
-        "billing_currency": "INR",
-        "billing_address": {"country": "IN"},
+        "billing_currency": prod.currency,
+        "billing_address": {"country": country},
         "feature_flags": {"allow_currency_selection": False, "allow_discount_code": True,
                           "allow_customer_editing_country": True},
         "metadata": {"payment_ref": str(pay.id), "kind": kind},
@@ -176,6 +191,12 @@ def confirm(s: Session, p: dict) -> tuple[Optional[Payment], str]:
         if user:
             start = user.plan_until if user.plan in ("trial", "unlimited") and user.plan_until and user.plan_until > _now() else _now()
             user.plan, user.plan_until = "unlimited", start + timedelta(days=prod.days)
+            from sonar.models import Profile
+            from sonar.services import actions, gmail
+
+            p_row = s.get(Profile, user.id)
+            if p_row and p_row.apply_mode == "auto" and gmail.gmail_connected(s, user.id):
+                actions.schedule_auto_apply(s, user.id, timedelta(0))
     elif pay.kind == "boost" and pay.job_id:
         job = s.get(Job, pay.job_id)
         if job:
@@ -233,12 +254,18 @@ def create_products() -> list[str]:
     existing = _dodo("GET", "/products?page_size=100").get("items", [])
     lines = []
     for key, prod in PRODUCTS.items():
-        found = next((p for p in existing if (p.get("metadata") or {}).get("hiringsonar") == key), None)
+        found = next(
+            (p for p in existing
+             if (p.get("metadata") or {}).get("hiringsonar") == key
+             and ((p.get("price") or {}).get("currency") == prod.currency)
+             and ((p.get("price") or {}).get("price") == prod.price_cents)),
+            None,
+        )
         if not found:
             found = _dodo("POST", "/products", {
                 "name": prod.name, "description": prod.description, "tax_category": "digital_products",
-                "metadata": {"hiringsonar": key},
-                "price": {"type": "one_time_price", "currency": "INR", "price": prod.price_paise, "discount": 0,
+                "metadata": {"hiringsonar": key, "currency": prod.currency},
+                "price": {"type": "one_time_price", "currency": prod.currency, "price": prod.price_cents, "discount": 0,
                           "purchasing_power_parity": False, "tax_inclusive": True},
             })
         lines.append(f"DODO_PRODUCT_{key.upper()}={found['product_id']}")

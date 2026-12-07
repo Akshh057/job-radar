@@ -5,7 +5,7 @@ description: How {app} finds jobs, applies from your Gmail, gets referrals and e
 
 ## Is it free?
 
-Yes. Alerts, matches, referrals, resume tailoring and the tracker are free. The free plan sends up to {free_applies} applications a day for you; a {trial_days}-day unlimited trial needs no card and simply ends.
+Yes — {app} is **100% free in India** (up to {free_applies} Gmail applications a day, plus a {trial_days}-day unlimited trial with no card). Outside India, alerts, matches, referrals, resume tailoring and the tracker are free forever, and you get {global_free_applies} free Gmail applications before upgrading to a one-time Pro pass ($9 for 7 days or $19 for 30 days). Nothing renews.
 
 ## Does it send anything without asking me?
 

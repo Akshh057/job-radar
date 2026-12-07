@@ -13,7 +13,7 @@
         <li>Pinned at the top of the HiringSonar jobs list and of the matching role and city pages, with a Featured label.</li>
         <li>Applications go straight to you, the same way as now. We never charge per applicant.</li>
       </ul>
-      <p class="small muted">One payment. It never renews and ends by itself after 30 days. Not happy in the first 7 days? Write to {{ settings().support_email }} for a full refund. Payments are handled by Dodo Payments, who send the GST invoice.</p>
+      <p class="small muted">One payment. It never renews and ends by itself after 30 days. Not happy in the first 7 days? Write to {{ settings().support_email }} for a full refund. Payments are handled by Dodo Payments, who send the tax invoice.</p>
       {% if enabled %}
       <form method="post" action="/boost/{{ job.id }}">
         <div class="field"><label for="email">Email for the receipt</label><input id="email" name="email" type="email" autocomplete="email" required value="{{ user.email if user else '' }}"></div>

@@ -12,7 +12,8 @@ from sqlalchemy.orm import Session
 
 from sonar import payments
 from sonar.db import get_db
-from sonar.models import Job, User
+from sonar.models import Job, Profile, User
+from sonar.services import plans
 from sonar.settings import get_settings
 from sonar.web.deps import current_user, flash, render, require_user, templates
 from sonar.web.ratelimit import public_form_limit
@@ -20,7 +21,7 @@ from sonar.web.ratelimit import public_form_limit
 router = APIRouter()
 log = logging.getLogger("sonar.web.payments")
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
-templates.env.globals.update(pay_enabled=payments.enabled, pay_price=payments.rupees)
+templates.env.globals.update(pay_enabled=payments.enabled, pay_price=payments.price_label)
 
 
 def _return_url() -> str:
@@ -31,6 +32,12 @@ def _return_url() -> str:
 def upgrade(request: Request, plan: str = Form(...), user: User = Depends(require_user), s: Session = Depends(get_db)):
     if plan not in ("pro_week", "pro_month") or not payments.enabled(plan):
         raise HTTPException(404)
+    req_country = plans.request_country(request)
+    if req_country and not user.country:
+        user.country = req_country
+    if plans.is_india(user, s.get(Profile, user.id)):
+        flash(request, "HiringSonar is 100% free in India — no payment needed.")
+        return RedirectResponse("/app/settings", 303)
     try:
         url = payments.start_checkout(s, plan, return_url=_return_url(), user=user)
     except payments.DodoError:
@@ -45,7 +52,7 @@ def boost_page(request: Request, job_id: str, s: Session = Depends(get_db), user
     job = s.get(Job, job_id)
     if not job:
         raise HTTPException(404)
-    return render(request, "boost.html", {"user": user, "job": job, "price": payments.rupees("boost"),
+    return render(request, "boost.html", {"user": user, "job": job, "price": payments.price_label("boost"),
                                           "enabled": payments.enabled("boost")})
 
 

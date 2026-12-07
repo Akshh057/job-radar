@@ -89,8 +89,10 @@ class Settings(BaseSettings):
     # Comma-separated emails that can open /admin (signups, sends, failures, job supply).
     admin_emails: str = ""
 
-    # Plans. Free students get this many applications a day; trial/unlimited lift it.
+    # Plans. India is 100% free (daily allowance + invite bonus). Outside India gets a
+    # lifetime allowance of free Gmail sends, then one-time USD Pro passes.
     free_applies_per_day: int = 10
+    global_free_applies: int = 3
     trial_days: int = 7
     # Invite a friend: extra free applications a day for each invited friend who uploads a resume.
     invite_bonus_applies: int = 5

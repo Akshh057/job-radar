@@ -20,7 +20,7 @@ Students looking for internships, recent graduates, and experienced professional
 
 ## Price
 
-The free plan includes {free_applies} applications a day sent through us; everything else has no limit. See [pricing](/pricing).
+{app} is 100% free in India. Outside India, you get {global_free_applies} free Gmail applications to try it, then one-time Pro passes ($9 for 7 days or $19 for 30 days, never renews). See [pricing](/pricing).
 
 ## Open data
 

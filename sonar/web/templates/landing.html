@@ -232,8 +232,8 @@
   <div class="hs-grid">
     <div class="price-copy rv">
       <p class="kicker">Price</p>
-      <h2 id="price-title" class="sec-h">Start free.</h2>
-      <p>Applying hard during placement season? Take the {{ settings().trial_days }}-day trial for unlimited applications. No card, and it simply ends.</p>
+      <h2 id="price-title" class="sec-h">Free in India. Simple passes abroad.</h2>
+      <p>Job seekers in India use {{ settings().app_name }} 100% free. Outside India, try {{ settings().global_free_applies }} Gmail sends free, then grab a one-time pass ($9 for 7 days or $19 for 30 days) — no subscription, nothing renews.</p>
       <a class="hs-btn hs-btn-google" href="/auth/google?next=/app&amp;ref=home-free">{{ i_google() }}Start free with Google</a>
     </div>
     <div class="price-fig rv">
@@ -248,7 +248,8 @@
         </div>
         <ul class="incl">
           <li>Alerts with the reason each role fits</li>
-          <li>Up to {{ settings().free_applies_per_day }} applications a day from your Gmail</li>
+          <li>100% free in India (up to {{ settings().free_applies_per_day }}/day from Gmail)</li>
+          <li>Outside India: {{ settings().global_free_applies }} free Gmail sends, then $9/wk or $19/mo</li>
           <li>Referral asks, tailored resumes and follow-ups</li>
           <li>A tracker for every application</li>
         </ul>
@@ -264,7 +265,7 @@
   ('Who gives the referrals?', 'People who said in public that they refer at their company. If they shared no email, you get a LinkedIn message to send.'),
   ('I’m a fresher — or I have experience. Is this for me?', 'Yes. We match roles to your experience level: freshers see internships and entry-level roles, and experienced hires only see roles at their level.'),
   ('Which countries do you cover?', 'India, the United States, UK & Europe, and worldwide remote roles. Pick your markets in your profile.'),
-  ('Is it really free?', 'Yes. Up to ' ~ settings().free_applies_per_day ~ ' applications a day are sent for free. The ' ~ settings().trial_days ~ '-day trial lifts the limit, no card.'),
+  ('Is it really free?', 'Yes — 100% free in India (up to ' ~ settings().free_applies_per_day ~ ' Gmail applications a day, plus a ' ~ settings().trial_days ~ '-day unlimited trial). Outside India, alerts, matching, referrals and tailoring are free, with ' ~ settings().global_free_applies ~ ' free Gmail sends before one-time $9 (7 days) or $19 (30 days) passes.'),
 ] %}
 <section class="hs-sec faq" aria-labelledby="faq-title">
   <div class="hs-grid" data-faq>

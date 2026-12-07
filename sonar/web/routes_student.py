@@ -44,20 +44,33 @@ def _profile(s: Session, user: User) -> Profile:
     return p
 
 
-def _ctx(s: Session, user: User, **kw) -> dict:
+def _record_country(request: Optional[Request], user: User) -> None:
+    if request is not None and not user.country:
+        code = plans.request_country(request)
+        if code:
+            user.country = code
+
+
+def _ctx(s: Session, user: User, request: Optional[Request] = None, **kw) -> dict:
     """What every signed-in page needs: the counts in the side menu and the person's plan line."""
+    _record_country(request, user)
+    p = kw.get("p") or s.get(Profile, user.id)
     counts = dict(s.execute(select(Match.status, func.count()).where(Match.user_id == user.id)
                             .group_by(Match.status)).all())
     apps = dict(s.execute(select(Application.status, func.count()).where(Application.user_id == user.id)
                           .group_by(Application.status)).all())
     name = (user.name or user.email or "").strip()
     initials = "".join(w[0] for w in name.replace("@", " ").split()[:2]).upper() or "?"
+    sent_total = actions.sent_lifetime(s, user.id)
+    cap = plans.lifetime_limit(user, p)
+    paid_region = plans.is_paid_region(user, p)
     shell = {
         "initials": initials, "name": user.name or user.email.split("@")[0],
         "open": counts.get("new", 0) + counts.get("notified", 0),
         "apps": sum(apps.values()), "replies": sum(apps.get(k, 0) for k in ("replied", "interview", "offer")),
-        "sent_today": actions.sent_today(s, user.id), "daily_limit": plans.daily_limit(user),
-        "plan": plans.effective_plan(user),
+        "sent_today": actions.sent_today(s, user.id), "daily_limit": plans.daily_limit(user, p),
+        "sent_total": sent_total, "lifetime_limit": cap, "paid_region": paid_region,
+        "plan": plans.effective_plan(user, p),
     }
     return {"user": user, "nav_counts": counts, "shell": shell, **kw}
 
@@ -109,11 +122,13 @@ def matches(request: Request, show: str = "open", sort: str = "newest", email_on
     # Never a blank or near-blank page: with few open matches, show what the filters removed and the closest posts.
     why = matching.explain(s, p, exclude={j.id for _, j in rows}) if show == "open" and not email_only and len(rows) < 5 else None
     return render(request, "app_matches.html", _ctx(
-        s, user, rows=rows, show=show, sort=sort, email_only=email_only, limit=limit, invites=invites,
+        s, user, request, rows=rows, show=show, sort=sort, email_only=email_only, limit=limit, invites=invites,
         screenings=screenings, has_chat=bool(has_chat), saved_ids=saved_ids,
         gmail_ok=gmail.gmail_connected(s, user.id), why=why, p=p, backfill_days=matching.BACKFILL_DAYS,
         auto_today=actions.auto_sent_today(s, user.id) if p.apply_mode == "auto" else None,
-        sent_today=actions.sent_today(s, user.id), daily_limit=plans.daily_limit(user), plan=plans.effective_plan(user),
+        sent_today=actions.sent_today(s, user.id), sent_total=actions.sent_lifetime(s, user.id),
+        daily_limit=plans.daily_limit(user, p), lifetime_limit=plans.lifetime_limit(user, p),
+        paid_region=plans.is_paid_region(user, p), plan=plans.effective_plan(user, p),
         new_today=new_today, field_label=job_fields.LABELS.get(p.job_field, ""), market_names=[MARKET_LABELS[m] for m in effective_markets(p)]))
 
 
@@ -226,11 +241,14 @@ def onboarding_save(
 def apply(request: Request, job_id: str, send: bool = Form(False), user: User = Depends(require_user), s: Session = Depends(get_db)):
     if not s.get(Job, job_id):
         _404()
+    _record_country(request, user)
     gmail_ok = gmail.gmail_connected(s, user.id)
     with ai.time_limit(WEB_AI_SECONDS):
         app, msg = actions.apply_now(s, user.id, job_id, approved=send and gmail_ok)
     if app.status == "manual":
         flash(request, "Added to your tracker. Submit on the company's page, then tap I've applied.")
+    elif send and gmail_ok and app.status == "draft" and actions.send_block_reason(s, user, s.get(Profile, user.id), include_in_flight=True) == "lifetime":
+        flash(request, msg)
     elif send and not gmail_ok and app.status == "draft":
         flash(request, "Your email is ready. Connect Gmail and we'll send it from your own address.")
     elif app.status == "queued":
@@ -328,8 +346,11 @@ def application_detail(request: Request, app_id: int, user: User = Depends(requi
     app = s.get(Application, app_id)
     if not app or app.user_id != user.id:
         _404()
+    _record_country(request, user)
+    p = s.get(Profile, user.id)
+    needs_pro = actions.send_block_reason(s, user, p, include_in_flight=True) == "lifetime"
     return render(request, "app_application.html", _ctx(
-        s, user, app=app, gmail_ok=gmail.gmail_connected(s, user.id), states=TRACKER_STATES))
+        s, user, request, app=app, gmail_ok=gmail.gmail_connected(s, user.id), needs_pro=needs_pro, states=TRACKER_STATES))
 
 
 @router.get("/applications/{app_id}/status")
@@ -353,8 +374,13 @@ def application_edit(request: Request, app_id: int, subject: str = Form(...), bo
             app.status = "draft"
             app.error = ""
         if action == "send":
+            _record_country(request, user)
+            p = s.get(Profile, user.id)
             if not gmail.gmail_connected(s, user.id):
                 flash(request, "Draft saved. Connect Gmail first to send from your address.")
+            elif actions.send_block_reason(s, user, p, include_in_flight=True) == "lifetime":
+                cap = plans.lifetime_limit(user, p) or get_settings().global_free_applies
+                flash(request, actions.upgrade_message(cap))
             else:
                 actions.approve_application(s, app.id, user.id)
                 flash(request, f"Sending to {app.to_email} from your Gmail. This page updates when it's out.")
@@ -486,15 +512,18 @@ def interview_decline(invite_id: int, user: User = Depends(require_user), s: Ses
 @router.get("/settings")
 def settings_page(request: Request, user: User = Depends(require_user), s: Session = Depends(get_db)):
     st = get_settings()
+    _record_country(request, user)
     chats = s.scalars(select(ChannelLink).where(ChannelLink.user_id == user.id)).all()
     tg_url = f"https://t.me/{st.telegram_bot_username}?start={connect_code(user.id)}" if st.telegram_bot_username else ""
     p = _profile(s, user)
+    sent_total = actions.sent_lifetime(s, user.id)
     return render(request, "app_settings.html", _ctx(
-        s, user, chats=chats, tg_url=tg_url, gmail_ok=gmail.gmail_connected(s, user.id),
+        s, user, request, chats=chats, tg_url=tg_url, gmail_ok=gmail.gmail_connected(s, user.id),
         p=p, market_names=[MARKET_LABELS[m] for m in effective_markets(p)],
         field_label=job_fields.LABELS.get(p.job_field, "All jobs"),
-        plan=plans.effective_plan(user), plan_text=plans.describe(user),
-        sent_today=actions.sent_today(s, user.id), daily_limit=plans.daily_limit(user),
+        plan=plans.effective_plan(user, p), plan_text=plans.describe(user, p, sent_total=sent_total),
+        paid_region=plans.is_paid_region(user, p), lifetime_limit=plans.lifetime_limit(user, p),
+        sent_total=sent_total, sent_today=actions.sent_today(s, user.id), daily_limit=plans.daily_limit(user, p),
         invite_url=f"{st.base_url.rstrip('/')}/i/{invites.code_for(s, user)}", invite=invites.stats(s, user)))
 
 
@@ -589,7 +618,9 @@ def clear_history(request: Request, user: User = Depends(require_user), s: Sessi
 
 @router.post("/settings/trial")
 def start_trial(request: Request, user: User = Depends(require_user), s: Session = Depends(get_db)):
-    flash(request, plans.start_trial(s.get(User, user.id)))
+    u = s.get(User, user.id)
+    _record_country(request, u)
+    flash(request, plans.start_trial(u, s.get(Profile, u.id)))
     return RedirectResponse("/app/settings", 303)
 
 

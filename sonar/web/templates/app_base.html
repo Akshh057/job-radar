@@ -25,14 +25,14 @@
       <span class="app-av" aria-hidden="true">{{ shell.initials }}</span>
       <div class="app-me-text">
         <strong>{{ shell.name }}</strong>
-        <a href="/app/settings">{% if shell.plan == 'free' %}Free · {{ shell.sent_today }} of {{ shell.daily_limit }} sends today{% else %}{{ shell.plan|capitalize }} plan{% endif %}</a>
+        <a href="/app/settings#plan">{% if shell.lifetime_limit is not none %}Free · {{ shell.sent_total }} of {{ shell.lifetime_limit }} free sends{% elif shell.plan == 'free' %}Free · {{ shell.sent_today }} of {{ shell.daily_limit }} sends today{% elif shell.plan == 'unlimited' %}Pro plan{% else %}{{ shell.plan|capitalize }} plan{% endif %}</a>
       </div>
       <form method="post" action="/logout"><button class="app-out" type="submit">Sign out</button></form>
     </div>
   </aside>
   <header class="app-top">
     <a class="app-mark" href="/app"><img src="/static/icons/favicon-32.png" alt="" width="24" height="24">{{ settings().app_name }}</a>
-    <a class="app-top-plan" href="/app/settings">{{ shell.sent_today }}/{{ shell.daily_limit }} today</a>
+    <a class="app-top-plan" href="/app/settings#plan">{% if shell.lifetime_limit is not none %}{{ shell.sent_total }}/{{ shell.lifetime_limit }} free{% else %}{{ shell.sent_today }}/{{ shell.daily_limit }} today{% endif %}</a>
     <form method="post" action="/logout"><button class="app-out" type="submit">Sign out</button></form>
   </header>
   <main id="app-main" class="app-content">

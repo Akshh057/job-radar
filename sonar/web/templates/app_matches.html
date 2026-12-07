@@ -27,11 +27,15 @@
   <h2 id="rail-today">Today</h2>
   <dl class="rail-nums{% if auto_today is not none %} four{% endif %}">
     <div><dt>new matches</dt><dd>{{ new_today }}</dd></div>
+    {% if lifetime_limit is not none %}
+    <div><dt>of {{ lifetime_limit }} free sends</dt><dd>{{ sent_total }}</dd></div>
+    {% else %}
     <div><dt>sent of {{ daily_limit }}</dt><dd>{{ sent_today }}</dd></div>
+    {% endif %}
     {% if auto_today is not none %}<div><dt><a href="/app/applications?show=auto">auto-applied</a></dt><dd>{{ auto_today }}</dd></div>{% endif %}
     <div><dt>{{ 'reply' if shell.replies == 1 else 'replies' }}</dt><dd>{{ shell.replies }}</dd></div>
   </dl>
-  {% if plan == 'free' and not user.trial_used %}<div class="btn-row"><a class="btn" href="/app/settings">Try unlimited free</a></div>{% endif %}
+  {% if lifetime_limit is not none and pay_enabled('pro_week') %}<div class="btn-row"><a class="btn btn-primary" href="/app/settings#plan">Upgrade to Pro ({{ pay_price('pro_week') }})</a></div>{% elif not paid_region and plan == 'free' and not user.trial_used %}<div class="btn-row"><a class="btn" href="/app/settings#plan">Try unlimited free</a></div>{% endif %}
 </section>
 {% set steps_left = (0 if gmail_ok else 1) + (0 if has_chat else 1) + (1 if p.experience_years is none else 0) %}
 <section class="rail-box" aria-labelledby="rail-setup">
@@ -56,7 +60,7 @@
 <div class="wrap">
   <div class="app-head">
     <h1>Matches <small>{% if show == 'open' %}{{ '{:,}'.format(shell.open) }} open{% elif rows %}{{ rows|length }}{% endif %}</small></h1>
-    <p class="small muted allowance-pill rail-fallback" style="margin:0"><a href="/app/settings">{{ sent_today }}/{{ daily_limit }} Gmail applies today</a>{% if auto_today %} · <a href="/app/applications?show=auto">{{ auto_today }} auto-applied</a>{% endif %}{% if plan == 'free' and not user.trial_used %} · <a href="/app/settings">Try unlimited</a>{% endif %}</p>
+    <p class="small muted allowance-pill rail-fallback" style="margin:0"><a href="/app/settings#plan">{% if lifetime_limit is not none %}{{ sent_total }}/{{ lifetime_limit }} free Gmail sends{% else %}{{ sent_today }}/{{ daily_limit }} Gmail applies today{% endif %}</a>{% if auto_today %} · <a href="/app/applications?show=auto">{{ auto_today }} auto-applied</a>{% endif %}{% if lifetime_limit is not none and pay_enabled('pro_week') %} · <a href="/app/settings#plan">Upgrade ({{ pay_price('pro_week') }})</a>{% elif not paid_region and plan == 'free' and not user.trial_used %} · <a href="/app/settings#plan">Try unlimited</a>{% endif %}</p>
   </div>
   {% for inv in invites %}
     <div class="notice"><span><strong>{{ inv.opening.company.name }}</strong> picked you for an interview: {{ inv.opening.title }}. You never applied.</span><a class="btn btn-primary" href="/app/interviews/{{ inv.id }}">Pick a slot</a></div>

@@ -154,6 +154,34 @@ def sent_today(s, user_id: int) -> int:
         Application.user_id == user_id, Application.sent_at >= since, Application.gmail_message_id != "")) or 0
 
 
+def sent_lifetime(s, user_id: int) -> int:
+    """Total Gmail applications ever sent by this user; survives history clears."""
+    user = s.get(User, user_id)
+    db_count = s.scalar(select(func.count()).select_from(Application).where(
+        Application.user_id == user_id, Application.gmail_message_id != "")) or 0
+    return max((user.sends_used if user and user.sends_used else 0), db_count)
+
+
+def send_block_reason(s, user: User, profile: Optional[Profile] = None, *, include_in_flight: bool = False) -> str:
+    """'' if the user may send another Gmail application now, else 'lifetime' or 'daily'."""
+    p = profile if profile is not None else s.get(Profile, user.id)
+    cap = plans.lifetime_limit(user, p)
+    flight = in_flight_today(s, user.id) if include_in_flight else 0
+    if cap is not None:
+        return "lifetime" if sent_lifetime(s, user.id) + flight >= cap else ""
+    return "daily" if sent_today(s, user.id) + flight >= plans.daily_limit(user, p) else ""
+
+
+def upgrade_message(limit: int) -> str:
+    from sonar import payments
+
+    return (
+        f"You've used all {limit} free Gmail sends. Get a Pro pass "
+        f"({payments.price_label('pro_week')} for 7 days or {payments.price_label('pro_month')} for 30 days) "
+        f"to send more — one payment, never renews."
+    )
+
+
 def auto_sent_today(s, user_id: int) -> int:
     since = now().replace(hour=0, minute=0, second=0, microsecond=0)
     return s.scalar(select(func.count()).select_from(Application).where(
@@ -192,15 +220,25 @@ def send_application(app_id: int) -> None:
                    links=[{"label": "Connect Gmail", "url": f"{get_settings().base_url}/auth/gmail"}])
             return
         owner = s.get(User, app.user_id)
-        if sent_today(s, app.user_id) >= plans.daily_limit(owner):
+        p = s.get(Profile, app.user_id)
+        blocked = send_block_reason(s, owner, p)
+        if blocked == "lifetime":
+            cap = plans.lifetime_limit(owner, p) or get_settings().global_free_applies
+            msg = upgrade_message(cap)
+            app.status = "draft"
+            app.error = msg
+            notify(s, app.user_id, f"paywall:{app.user_id}:{now():%Y%m%d}", msg,
+                   links=[{"label": "Upgrade to Pro", "url": f"{get_settings().base_url}/app/settings#plan"}])
+            return
+        if blocked == "daily":
             tomorrow = next_morning()
             app.status = "queued"
             enqueue(s, "send_application", {"application_id": app.id}, run_at=tomorrow,
                     dedupe_key=f"send_app_later:{app.id}")
-            if plans.effective_plan(owner) == "free":
+            if plans.effective_plan(owner, p) == "free":
                 buttons = None if owner.trial_used else [{"label": "Try unlimited free", "data": "tr:"}]
                 notify(s, app.user_id, f"allowance:{app.user_id}:{now():%Y%m%d}",
-                       f"That's today's {plans.daily_limit(owner)} free applications. The rest go out tomorrow morning."
+                       f"That's today's {plans.daily_limit(owner, p)} free applications. The rest go out tomorrow morning."
                        + ("" if owner.trial_used else
                           f" Want unlimited for {get_settings().trial_days} days? No card, it just ends.")
                        + f" Or invite a friend: +{get_settings().invite_bonus_applies} a day for each one who joins.",
@@ -208,8 +246,7 @@ def send_application(app_id: int) -> None:
             return
         app.status = "sending"
         user_id, to, subject, body = app.user_id, app.to_email, app.subject, app.body
-        p = s.get(Profile, user_id)
-        user = s.get(User, user_id)
+        user = owner
         resume, resume_name = (p.resume_path if p else ""), f"{(user.name or 'Resume').replace(' ', '_')}_Resume.pdf"
 
     try:
@@ -240,6 +277,9 @@ def send_application(app_id: int) -> None:
         app.rfc_message_id = sent.rfc_message_id
         app.error = ""
         app.next_followup_at = now() + timedelta(days=get_settings().followup_after_days)
+        owner = s.get(User, user_id)
+        if owner:
+            owner.sends_used = max((owner.sends_used or 0) + 1, sent_lifetime(s, user_id))
         gmail_link = gmail.sent_link(sent.message_id, gmail.account_email(s, user_id))
         if app.auto:
             m = s.scalars(select(Match).where(Match.user_id == user_id, Match.job_id == app.job_id)).first()
@@ -264,6 +304,11 @@ def apply_now(s, user_id: int, job_id: str, approved: bool) -> tuple[Application
     if app.status in ("sent", "sending", "queued"):
         return app, f"Already {app.status} for {job.title}."
     if approved:
+        owner = s.get(User, user_id)
+        p = s.get(Profile, user_id)
+        if owner and send_block_reason(s, owner, p, include_in_flight=True) == "lifetime":
+            cap = plans.lifetime_limit(owner, p) or get_settings().global_free_applies
+            return app, upgrade_message(cap)
         approve_application(s, app.id, user_id)
         return app, f"Sending your application for {job.title} to {app.to_email}…"
     return app, f"Here's what I'll send to {app.to_email}:\n\nSubject: {app.subject}\n\n{app.body}"
@@ -321,11 +366,17 @@ def run_auto_apply(user_id: int) -> int:
             user = s.get(User, user_id)
             if not p or not user or p.apply_mode != "auto" or not gmail.gmail_connected(s, user_id):
                 return sent
-            room = plans.daily_limit(user) - sent_today(s, user_id) - in_flight_today(s, user_id)
-            if room <= 0:
-                if auto_apply_candidates(s, p, 1):
-                    schedule_auto_apply(s, user_id, next_morning() - now(), morning=True)
-                return sent
+            cap = plans.lifetime_limit(user, p)
+            if cap is not None:
+                room = cap - sent_lifetime(s, user_id) - in_flight_today(s, user_id)
+                if room <= 0:
+                    return sent
+            else:
+                room = plans.daily_limit(user, p) - sent_today(s, user_id) - in_flight_today(s, user_id)
+                if room <= 0:
+                    if auto_apply_candidates(s, p, 1):
+                        schedule_auto_apply(s, user_id, next_morning() - now(), morning=True)
+                    return sent
             batch = auto_apply_candidates(s, p, 1)
             if not batch:
                 return sent
