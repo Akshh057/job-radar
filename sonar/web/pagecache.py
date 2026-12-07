@@ -1,77 +1,117 @@
 """Keeps a copy of the busy public pages for signed-out visitors.
 
 Job lists, company pages, role pages and the hiring reports run several database queries
-each and took 2 to 20 seconds on the server. Every signed-out visitor sees the same page,
-so one copy is kept and served from memory:
+each and took 2 to 20 seconds on the small server. Every signed-out visitor sees the same
+page, so one gzipped copy is kept on disk (not in memory: the server has little, and the
+copies must survive the API restarting):
 
 - for FRESH seconds the copy is served as is;
 - after that, until STALE, the old copy is still served at once while one background
   request builds a new one, so no visitor waits for the database;
 - when many visitors ask for the same page at once, only one of them builds it.
 
-Signed-in visitors, pages with a flash message and anything that isn't a 200 HTML page
-always go to the database.
+Signed-in visitors, pages with a flash message, searches and anything that isn't a 200
+HTML page always go to the database.
 """
 
 from __future__ import annotations
 
 import asyncio
+import gzip
+import hashlib
 import logging
+import os
 import re
 import secrets
 import time
-from collections import OrderedDict
 
 import httpx
 from fastapi import Request
 from starlette.responses import Response
 
 FRESH = 300
-STALE = 3600
-MAX_PAGES = 800
+STALE = 6 * 3600
+DIR = os.environ.get("PAGE_CACHE_DIR", "/tmp/hiringsonar-pages")
 
 _PATHS = re.compile(
     r"^/(?:|jobs|us-jobs|europe-jobs|remote-jobs|remote-internships|hidden-jobs|off-campus-drives|blog"
     r"|fresher-jobs(?:/[\w-]+)?|internships/[\w-]+|hiring(?:/[^/]+)?|roles/[\w-]+"
     r"|reports/fresher-hiring(?:/[\w-]+)?|tools/stipend-calculator)$"
 )
+# Filters with a small set of values; anything else (a search, junk) isn't kept.
+_PARAMS = {"page", "field", "city", "type", "role", "market", "remote", "ref"}
 # Marks the server's own background refresh, so it skips the stored copy. A random value per process.
 _REFRESH_HEADER = "x-hs-page-refresh"
 _TOKEN = secrets.token_urlsafe(24)
 
-_pages: OrderedDict[str, tuple[float, int, dict, bytes]] = OrderedDict()
 _locks: dict[str, asyncio.Lock] = {}
 _refreshing: set[str] = set()
 _tasks: set[asyncio.Task] = set()
+_writes = 0
 log = logging.getLogger("sonar.pagecache")
 
 
 def clear() -> None:
-    _pages.clear()
     _locks.clear()
     _refreshing.clear()
+    if os.path.isdir(DIR):
+        for name in os.listdir(DIR):
+            os.remove(os.path.join(DIR, name))
 
 
 def _cacheable(request: Request) -> bool:
     return (request.method == "GET" and bool(_PATHS.match(request.url.path))
+            and set(request.query_params) <= _PARAMS
             and not request.session.get("uid") and not request.session.get("flash"))
 
 
-def _replay(entry, state: str) -> Response:
-    _, status, headers, body = entry
-    resp = Response(body, status_code=status, headers=headers)
-    resp.headers["x-page-cache"] = state
-    return resp
+def _key(request: Request) -> str:
+    # ?ref= only tags where a visitor came from; the page is the same.
+    q = [(k, v) for k, v in request.query_params.multi_items() if k != "ref"]
+    return request.url.path + ("?" + "&".join(f"{k}={v}" for k, v in sorted(q)) if q else "")
 
 
-def _store(key: str, status: int, headers: dict, body: bytes) -> None:
-    _pages[key] = (time.monotonic(), status, headers, body)
-    _pages.move_to_end(key)
-    while len(_pages) > MAX_PAGES:
-        old, _ = _pages.popitem(last=False)
-        lock = _locks.get(old)
-        if lock and not lock.locked():
-            _locks.pop(old, None)
+def _file(key: str) -> str:
+    return os.path.join(DIR, hashlib.sha1(key.encode()).hexdigest() + ".html.gz")
+
+
+def _read(key: str):
+    try:
+        with open(_file(key), "rb") as f:
+            return time.time() - os.fstat(f.fileno()).st_mtime, f.read()
+    except FileNotFoundError:
+        return None
+
+
+def _write(key: str, html: bytes) -> bytes:
+    global _writes
+    gz = gzip.compress(html, 6)
+    os.makedirs(DIR, exist_ok=True)
+    tmp = _file(key) + f".{os.getpid()}.tmp"
+    with open(tmp, "wb") as f:
+        f.write(gz)
+    os.replace(tmp, _file(key))
+    _writes += 1
+    if _writes % 200 == 0:  # drop copies nobody has asked for in a while
+        cutoff = time.time() - STALE
+        for name in os.listdir(DIR):
+            path = os.path.join(DIR, name)
+            try:
+                if os.path.getmtime(path) < cutoff:
+                    os.remove(path)
+            except OSError:
+                pass
+    return gz
+
+
+def _serve(request: Request, gz: bytes, state: str) -> Response:
+    headers = {"x-page-cache": state, "vary": "Accept-Encoding, Cookie"}
+    if "gzip" in request.headers.get("accept-encoding", ""):
+        headers["content-encoding"] = "gzip"
+        body = gz
+    else:
+        body = gzip.decompress(gz)
+    return Response(body, headers=headers, media_type="text/html; charset=utf-8")
 
 
 def _refresh_later(request: Request, key: str) -> None:
@@ -86,7 +126,7 @@ def _refresh_later(request: Request, key: str) -> None:
 
     async def run():
         try:
-            async with httpx.AsyncClient(timeout=90) as c:
+            async with httpx.AsyncClient(timeout=120) as c:
                 await c.get(f"http://{host}:{port}{key}", headers=headers)
         except Exception:
             log.warning("page refresh failed for %s", key, exc_info=True)
@@ -101,24 +141,31 @@ def _refresh_later(request: Request, key: str) -> None:
 async def middleware(request: Request, call_next):
     if not _cacheable(request):
         return await call_next(request)
-    key = request.url.path + (f"?{request.url.query}" if request.url.query else "")
+    key = _key(request)
     refresh = request.headers.get(_REFRESH_HEADER) == _TOKEN
-    if not refresh and (hit := _pages.get(key)):
-        age = time.monotonic() - hit[0]
+    if not refresh and (hit := _read(key)):
+        age, gz = hit
         if age < FRESH:
-            return _replay(hit, "hit")
+            return _serve(request, gz, "hit")
         if age < STALE:
             _refresh_later(request, key)
-            return _replay(hit, "stale")
+            return _serve(request, gz, "stale")
     lock = _locks.setdefault(key, asyncio.Lock())
-    async with lock:
-        # Someone else may have built it while this request waited.
-        if not refresh and (hit := _pages.get(key)) and time.monotonic() - hit[0] < FRESH:
-            return _replay(hit, "hit")
-        resp = await call_next(request)
-        if resp.status_code != 200 or not resp.headers.get("content-type", "").startswith("text/html"):
-            return resp
-        body = b"".join([chunk async for chunk in resp.body_iterator])
-        headers = {k: v for k, v in resp.headers.items() if k.lower() not in ("content-length", "set-cookie")}
-        _store(key, resp.status_code, headers, body)
-        return _replay(_pages[key], "miss")
+    try:
+        async with lock:
+            # Someone else may have built it while this request waited.
+            if not refresh and (hit := _read(key)) and hit[0] < FRESH:
+                return _serve(request, hit[1], "hit")
+            resp = await call_next(request)
+            if resp.status_code != 200 or not resp.headers.get("content-type", "").startswith("text/html"):
+                return resp
+            html = b"".join([chunk async for chunk in resp.body_iterator])
+            try:
+                gz = _write(key, html)
+            except OSError:
+                log.warning("could not keep a copy of %s", key, exc_info=True)
+                gz = gzip.compress(html, 6)
+            return _serve(request, gz, "miss")
+    finally:
+        if not lock.locked():
+            _locks.pop(key, None)

@@ -90,12 +90,12 @@ def test_signed_in_users_skip_the_landing_page(client):
     assert r.status_code == 303 and r.headers["location"] == "/company"
 
 
-def test_public_pages_are_kept_for_signed_out_visitors(monkeypatch):
+def test_public_pages_are_kept_for_signed_out_visitors(monkeypatch, tmp_path):
     from sonar.web import pagecache
     from sonar.web.app import create_app
 
     monkeypatch.setenv("PAGE_CACHE", "1")
-    pagecache.clear()
+    monkeypatch.setattr(pagecache, "DIR", str(tmp_path))
     c = TestClient(create_app())
     make_job()
     first = c.get("/fresher-jobs/bengaluru")
@@ -107,13 +107,14 @@ def test_public_pages_are_kept_for_signed_out_visitors(monkeypatch):
     old = c.get("/fresher-jobs/bengaluru")
     assert old.headers["x-page-cache"] == "stale" and old.text == first.text
     monkeypatch.setattr(pagecache, "FRESH", 300)
-    # Query strings are separate pages; job pages and unknown cities are never kept.
+    assert c.get("/fresher-jobs/bengaluru?ref=reddit").headers["x-page-cache"] == "hit"
+    # Filters are separate pages; searches and unknown cities are never kept.
     assert c.get("/fresher-jobs/bengaluru?page=2").headers["x-page-cache"] == "miss"
+    assert "x-page-cache" not in c.get("/fresher-jobs/bengaluru?q=analyst").headers
     assert "x-page-cache" not in c.get("/internships/atlantis").headers
     # Signed-in visitors always get their own page.
     login(c, "student@example.com")
     assert "x-page-cache" not in c.get("/fresher-jobs/bengaluru").headers
-    pagecache.clear()
 
 
 def test_static_files_are_cacheable(client):
