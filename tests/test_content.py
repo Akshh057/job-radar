@@ -71,6 +71,6 @@ def test_telegram_page_lists_both_channels(client, monkeypatch):
     monkeypatch.setattr(st, "telegram_channel_general", "https://t.me/sonar_jobs")
     page = client.get("/telegram").text
     assert 'href="https://t.me/sonar_tech"' in page and 'href="https://t.me/sonar_jobs"' in page
-    monkeypatch.setattr(st, "telegram_channel_general", "-1001234567890")  # numeric id: no public link
+    monkeypatch.setattr(st, "telegram_channel_general", "-1001234567890")  # numeric id: falls back to the public name
     page = client.get("/telegram").text
-    assert "sonar_tech" in page and "-100123" not in page
+    assert "sonar_tech" in page and "-100123" not in page and 'href="https://t.me/hiringsonar_jobs"' in page

@@ -75,10 +75,10 @@ def _tg_handle(chat: str) -> str:
 def telegram_channels(request: Request, user=Depends(current_user)):
     st = get_settings()
     channels = [c for c in (
-        {"handle": _tg_handle(st.telegram_channel), "name": "Tech jobs", "icon": "tech",
+        {"handle": _tg_handle(st.telegram_channel) or "hiringsonar", "name": "Tech jobs", "icon": "tech",
          "about": "Software, data, product and design roles and internships."},
-        {"handle": _tg_handle(st.telegram_channel_general), "name": "All other jobs", "icon": "jobs",
-         "about": "Sales, marketing, operations, finance, HR and more."},
+        {"handle": _tg_handle(st.telegram_channel_general) or "hiringsonar_jobs", "name": "Business, sales & ops",
+         "icon": "jobs", "about": "Sales, marketing, operations, finance, HR and more."},
     ) if c["handle"]]
     return render(request, "telegram.html", {"user": user, "channels": channels,
                                              "bot": _tg_handle(st.telegram_bot_username)})
