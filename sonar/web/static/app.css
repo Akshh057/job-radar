@@ -69,7 +69,7 @@ body.app .skip:focus { left: 8px; }
 .app-content .chip { padding: .375rem .75rem; font-size: .875rem; border-radius: 8px; }
 .app-content .matches-bar { margin-bottom: .75rem; }
 
-/* Job list: denser rows */
+/* Job list: denser rows (legacy/shared .row) */
 .app-content .feed { padding: 0; }
 .app-content .row { padding: .875rem 1rem; border-radius: 0; gap: .875rem; }
 .app-content .feed > li:first-child .row, .app-content .feed > li.row:first-child { border-radius: 12px 12px 0 0; }
@@ -77,6 +77,53 @@ body.app .skip:focus { left: 8px; }
 .app-content .row-sub { font-size: .8125rem; }
 .app-content .why { margin-top: .375rem; }
 .app-content .row-actions .btn { min-height: 2.125rem; }
+
+/* Matches list: clean two-band rows with generous breathing room and zero horizontal crowding */
+.m-feed { background: #fff; overflow: hidden; }
+.m-row { padding: 1.125rem 1.25rem; border-bottom: 1px solid #ededf2; transition: background-color .15s ease; }
+.m-row:last-child { border-bottom: 0; }
+.m-row:hover { background: #fafafd; }
+.m-top { display: flex; align-items: flex-start; justify-content: space-between; gap: .75rem 1rem; }
+.m-head { min-width: 0; flex: 1; }
+.m-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  font-size: 1.0625rem; font-weight: 700; line-height: 1.35; letter-spacing: -.015em; color: var(--ink); text-decoration: none; }
+.m-title:hover { color: var(--violet); }
+.m-sub { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .45rem; margin-top: .3rem;
+  font-size: .84375rem; line-height: 1.4; color: #5c5c68; }
+.m-co { font-weight: 600; color: #26262b; }
+.m-sep { color: #b6b6c2; }
+.m-pay { font-weight: 600; color: #0a6638; font-variant-numeric: tabular-nums; }
+.m-badge-feat { font-size: .75rem; font-weight: 700; padding: .1rem .45rem; border-radius: 6px;
+  background: #f3f1ff; color: var(--violet); }
+.m-meta { display: flex; align-items: center; gap: .45rem; flex: none; }
+.m-meta .sticker { min-width: 2.5rem; height: 1.625rem; padding: 0 .5rem; font-size: .75rem; }
+.m-fit { display: inline-flex; align-items: center; height: 1.625rem; padding: 0 .55rem; border-radius: 999px;
+  font-size: .75rem; font-weight: 700; font-variant-numeric: tabular-nums;
+  background: #f0f0f5; color: #2d2d35; white-space: nowrap; }
+.m-fit.is-high { background: #e6f7ee; color: #0a6638; }
+.m-foot { display: flex; align-items: center; justify-content: space-between; gap: .75rem 1rem; flex-wrap: wrap;
+  margin-top: .875rem; padding-top: .75rem; border-top: 1px solid #f2f2f6; }
+.m-reasons { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; min-width: 0; flex: 1 1 12rem; }
+.m-chip { display: inline-flex; align-items: center; padding: .22rem .6rem; border-radius: 999px;
+  font-size: .78125rem; font-weight: 600; line-height: 1.25; background: #f3f3f7; color: #4a4a56; }
+.m-chip-gmail { background: #e6f7ee; color: #0a6638; }
+.m-actions { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; flex: none; }
+.m-actions form { margin: 0; }
+.m-actions .btn { min-height: 2.125rem; padding: 0 .875rem; font-size: .84375rem; font-weight: 600; border-radius: 8px; }
+.m-actions .btn-primary { font-weight: 700; padding: 0 1rem; }
+.m-arr { margin-left: .2rem; font-size: .85em; opacity: .85; }
+.m-subtle-actions { display: inline-flex; align-items: center; gap: .125rem; margin-left: .125rem; }
+.app-content .btn.btn-quiet { min-height: 2.125rem; padding: 0 .6rem; border: 0; background: transparent;
+  color: #6b6b76; font-weight: 600; font-size: .8125rem; text-decoration: none; border-radius: 8px; }
+.app-content .btn.btn-quiet:hover { background: #efeff4; color: var(--ink); }
+@media (max-width: 640px) {
+  .m-row { padding: 1rem; }
+  .m-top { flex-direction: column; gap: .5rem; }
+  .m-foot { flex-direction: column; align-items: stretch; gap: .625rem; }
+  .m-actions { width: 100%; }
+  .m-actions .btn-primary { flex: 1; justify-content: center; }
+  .m-subtle-actions { margin-left: auto; }
+}
 
 /* Right panel */
 .app-rail { padding: 1.5rem 1.25rem 2rem 0; display: flex; flex-direction: column; gap: .75rem; position: sticky; top: 0; align-self: start; max-height: 100vh; overflow-y: auto; }

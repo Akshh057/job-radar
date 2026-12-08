@@ -83,8 +83,48 @@ def ist(dt: Optional[datetime], fmt: str = "%d %b, %I:%M %p") -> str:
     return dt.astimezone(IST).strftime(fmt)
 
 
+def clean_loc(loc: Optional[str], remote: bool = False) -> str:
+    """Normalize messy scraped locations like 'Bengaluru, , India' -> 'Bengaluru, India'."""
+    parts = [p.strip() for p in (loc or "").split(",") if p.strip()]
+    seen: list[str] = []
+    for p in parts:
+        if p.lower() not in {x.lower() for x in seen}:
+            seen.append(p)
+    cleaned = ", ".join(seen)
+    if cleaned:
+        return cleaned
+    return "Remote" if remote else "Location not stated"
+
+
+def concise_reasons(reasons: Optional[list[str]], job=None, limit: int = 3) -> list[str]:
+    """Keep up to `limit` high-signal, non-redundant match reasons so rows stay uncluttered."""
+    loc_low = (getattr(job, "location", "") or "").lower() if job else ""
+    jt = (getattr(job, "job_type", "") or "").replace("_", " ").lower() if job else ""
+    cities_low = {c.lower() for c in (getattr(job, "cities", None) or [])} if job else set()
+    out: list[str] = []
+    for r in reasons or []:
+        t = (r or "").strip()
+        if not t:
+            continue
+        low = t.lower()
+        # Drop pills that merely repeat location, remote, or job type already shown in the subtitle.
+        if low in ("remote", "full time", "full-time", "internship", "contract", jt):
+            continue
+        if low in cities_low or (len(low) >= 3 and low in loc_low):
+            continue
+        if low.startswith("similar work: "):
+            t = t[len("similar work: "):].strip()
+        if len(t) > 34:
+            t = t[:33].rsplit(" ", 1)[0] + "…"
+        if t.lower() not in {x.lower() for x in out}:
+            out.append(t)
+        if len(out) >= limit:
+            break
+    return out
+
+
 templates.env.filters.update(indian=indian_digits, age=age_label, band=age_band, slug=slugify, inr=inr, clean=clean_text,
-                             status_word=status_word, ist=ist)
+                             status_word=status_word, ist=ist, clean_loc=clean_loc, concise_reasons=concise_reasons)
 templates.env.globals.update(settings=get_settings)
 
 

@@ -1,27 +1,94 @@
 {% extends "base.html" %}
+{% block body_class %}job-page{% endblock %}
 {% block title %}{{ job.title }}{% if job.company %} at {{ job.company }}{% endif %}{% if job.cities %} · {{ job.cities|join(', ') }}{% endif %}{% endblock %}
 {% block description %}{{ job.summary[:155] }}{% endblock %}
 {% block canonical %}<link rel="canonical" href="{{ settings().base_url }}{{ canonical }}">{% endblock %}
 {% block head %}{% if ld %}<script type="application/ld+json">{{ ld|safe }}</script>{% endif %}{% endblock %}
 {% set src = {'linkedin':'LinkedIn','x':'X','hn':'Hacker News','yc':'Y Combinator','remotive':'Remotive','remoteok':'RemoteOK','himalayas':'Himalayas','arbeitnow':'Arbeitnow','jobicy':'Jobicy','wwr':'We Work Remotely','greenhouse':'the company careers page','lever':'the company careers page','ashby':'the company careers page','smartrecruiters':'the company careers page'}.get(job.source, job.source) %}
-{% block page_head %}
-  <div class="jd-head">
-    <span class="sticker jd-sticker {{ job.posted_at|band }}"><span>{{ job.posted_at|age }}</span><small>old</small></span>
-    <div>
-      <h1>{{ job.title }}</h1>
-      <p class="lede">{% if job.company %}<a href="/hiring/{{ job.company|slug }}">{{ job.company }}</a>{% else %}Company not named{% endif %} · {{ job.location or ('Remote' if job.remote else 'Location not stated') }}</p>
-    </div>
-  </div>
-  <p class="jd-facts">
-    {% if job.job_type %}<span>{{ job.job_type.replace('_',' ')|capitalize }}</span>{% endif %}
-    {% if job.level %}<span>{{ job.level|capitalize }}</span>{% endif %}
-    {% if job.stipend_min %}<span>{{ job.stipend_min|inr }}{% if job.stipend_max and job.stipend_max != job.stipend_min %}–{{ job.stipend_max|inr }}{% endif %} a month</span>{% elif job.salary_range %}<span>{{ job.salary_range }}</span>{% endif %}
-    <span>{% if job.is_hidden %}Posted on {{ src }}, not on any job portal{% else %}From {{ src }}{% endif %}</span>
-  </p>
-{% endblock %}
 {% block main %}
-<div class="wrap split">
-  <article>
+<div class="wrap jd-grid">
+  <header class="jd-hero">
+    <div class="jd-eyebrow">
+      <a class="jd-back" href="{% if user and user.role == 'student' %}/app{% else %}/jobs{% endif %}">&larr; {% if user and user.role == 'student' %}Back to matches{% else %}All jobs{% endif %}</a>
+      <span class="sticker jd-age {{ job.posted_at|band }}" title="Posted {{ job.posted_at.strftime('%d %b, %H:%M UTC') }}">{{ job.posted_at|age }} old</span>
+      {% if job.is_hidden %}<span class="jd-source is-hidden">Hidden job · {{ src }}</span>{% else %}<span class="jd-source">From {{ src }}</span>{% endif %}
+    </div>
+    <h1 class="jd-title">{{ job.title }}</h1>
+    <p class="jd-company">
+      {% if job.company %}<a href="/hiring/{{ job.company|slug }}">{{ job.company }}</a>{% else %}Company not named{% endif %}
+      <span class="jd-dot" aria-hidden="true">·</span>
+      <span>{{ job.location|clean_loc(job.remote) }}</span>
+    </p>
+    <div class="jd-pills">
+      {% if job.job_type and job.job_type != 'unknown' %}<span>{{ job.job_type.replace('_',' ')|capitalize }}</span>{% endif %}
+      {% if job.level and job.level != 'unknown' %}<span>{{ job.level|capitalize }}</span>{% endif %}
+      {% if job.stipend_min %}<span class="is-pay">{{ job.stipend_min|inr }}{% if job.stipend_max and job.stipend_max != job.stipend_min %}–{{ job.stipend_max|inr }}{% endif %}/mo</span>{% elif job.salary_range %}<span class="is-pay">{{ job.salary_range }}</span>{% endif %}
+      {% if job.is_hidden %}<span>Posted on {{ src }}, not on any job portal</span>{% endif %}
+    </div>
+  </header>
+
+  <aside class="jd-side">
+    <div class="card jd-apply">
+      <div class="jd-apply-head">
+        <h2>Apply for this role</h2>
+        {% if job.direct_email %}
+        <p class="small muted">Direct email to <strong>{{ job.direct_email }}</strong></p>
+        {% elif user and user.role == 'student' %}
+        <p class="small muted">Opens the listing and logs it in your tracker.</p>
+        {% else %}
+        <p class="small muted">Go straight to {% if job.is_hidden %}the original post{% else %}the company listing{% endif %}.</p>
+        {% endif %}
+      </div>
+      {% if user and user.role == 'student' %}
+        {% if job.direct_email %}
+        <form method="post" action="/app/jobs/{{ job.id }}/apply"><input type="hidden" name="send" value="true"><button class="btn btn-apply-hero btn-lg" style="width:100%" type="submit">Apply for me <span aria-hidden="true">&rarr;</span></button></form>
+        <form method="post" action="/app/jobs/{{ job.id }}/apply" style="margin-top:8px"><button class="btn" style="width:100%" type="submit">Apply with me (review first)</button></form>
+        {% else %}
+        {% set ext_url = job.apply_contact if job.apply_contact and job.apply_contact.startswith(('http://', 'https://')) else job.post_url %}
+        <form method="post" action="/app/jobs/{{ job.id }}/apply" data-open-apply="{{ ext_url }}"><button class="btn btn-apply-hero btn-lg" style="width:100%" type="submit">Apply &amp; track <span aria-hidden="true">&#8599;</span></button></form>
+        {% endif %}
+        <div class="jd-apply-secondary">
+          <form method="post" action="/app/jobs/{{ job.id }}/referral"><button class="btn" style="width:100%" type="submit">Get a referral</button></form>
+          <a class="btn" style="width:100%" href="/app/jobs/{{ job.id }}/tailor">Tailor my resume</a>
+          <div class="jd-apply-links">
+            <form method="post" action="/app/jobs/{{ job.id }}/save"><input type="hidden" name="back" value="/jobs/{{ job.id }}"><button class="btn btn-quiet-jd" type="submit">{% if saved %}Saved for later{% else %}Save for later{% endif %}</button></form>
+            <a class="btn btn-quiet-jd" href="{{ job.post_url }}" rel="nofollow noopener" target="_blank">{% if job.is_hidden %}Original post &#8599;{% else %}Open listing &#8599;{% endif %}</a>
+          </div>
+        </div>
+      {% else %}
+        {% set login_url = "/login?next=/jobs/" ~ job.id ~ "&ref=job:" ~ (job.role_category or 'other') %}
+        {% if job.direct_email %}
+        <a class="btn btn-apply-hero btn-lg" style="width:100%" target="_blank" rel="noopener" href="https://mail.google.com/mail/?view=cm&amp;fs=1&amp;to={{ job.direct_email|urlencode }}&amp;su={{ ('Application for ' ~ job.title)|urlencode }}">Open in Gmail <span aria-hidden="true">&#8599;</span></a>
+        <a class="btn" style="width:100%;margin-top:8px" href="{{ login_url }}">Let us write the email for you</a>
+        <p class="muted small" style="margin:8px 0 0">Sign in free: we draft it from your resume, attach the resume, and track the reply.</p>
+        <div class="jd-apply-links" style="margin-top:8px">
+          <a class="btn btn-quiet-jd" href="{{ job.post_url }}" rel="nofollow noopener" target="_blank">{% if job.is_hidden %}Original post &#8599;{% else %}Open listing &#8599;{% endif %}</a>
+        </div>
+        {% else %}
+        {% set ext_url = job.apply_contact if job.apply_contact and job.apply_contact.startswith(('http://', 'https://')) else job.post_url %}
+        <a class="btn btn-apply-hero btn-lg" style="width:100%" href="{{ ext_url }}" target="_blank" rel="nofollow noopener">Apply on {% if job.is_hidden %}the post{% else %}their site{% endif %} <span aria-hidden="true">&#8599;</span></a>
+        <a class="btn" style="width:100%;margin-top:8px" href="{{ login_url }}">Track it and find a referral</a>
+        <p class="muted small" style="margin:8px 0 0">Sign in free to track this application and get someone at {{ job.company or 'the company' }} to refer you.</p>
+        {% endif %}
+      {% endif %}
+    </div>
+    {% if not user %}
+    <div class="card card-dark"><h2>Get jobs like this</h2>
+      <p>New openings like this land in your chat the minute they're posted. Reply stop any time.</p>
+      {% if bot %}<a class="btn btn-primary" style="width:100%" href="https://t.me/{{ bot }}?start=ref-job">Chat on Telegram</a>{% endif %}
+      {% if tg_channel %}<a class="btn" style="width:100%;margin-top:8px" href="https://t.me/{{ tg_channel|replace('@', '') }}" rel="noopener" target="_blank">Join the free {{ 'tech ' if tg_channel == settings().telegram_channel else '' }}jobs channel</a>{% endif %}
+      <a class="btn" style="width:100%;margin-top:8px" rel="nofollow" href="/login?ref=job-alerts">Sign up free</a>
+    </div>
+    {% endif %}
+    {% if similar %}
+    <div class="card"><h2>Similar, this fortnight</h2>
+      <ul class="mini">{% for s in similar %}<li><a href="/jobs/{{ s.id }}/{{ (s.title ~ ' ' ~ s.company)|slug }}">{{ s.title }}</a><span class="muted small">{{ s.company }} · {{ s.posted_at|age }} ago</span></li>{% endfor %}</ul>
+    </div>
+    {% endif %}
+    <p class="small muted">{% if job.is_featured %}Featured job.{% else %}Hiring for this role? <a href="/boost/{{ job.id }}" rel="nofollow">Pin it at the top for 30 days</a>.{% endif %}</p>
+  </aside>
+
+  <article class="jd-body">
     {% if job.summary and job.summary[:80] not in job.raw_text %}<p class="jd-summary">{{ job.summary }}</p>{% endif %}
     <h2>What they're asking for</h2>
     {% if asks.experience or asks.degree or asks.skills %}
@@ -41,54 +108,9 @@
       {% if job.is_hidden and job.poster_title %}<p class="muted small">{{ job.poster_name or 'The poster' }}, {{ job.poster_title[:120] }}.</p>{% endif %}
       <div class="post-text">{{ job.raw_text }}</div>
     </details>
-    <h2 style="margin-top:48px">Interview advice</h2>
+    <h2 style="margin-top:40px">Interview advice</h2>
     <p class="muted">Going for this role{% if job.company %} at {{ job.company }}{% endif %}? A few things that help you walk in prepared.</p>
     <ul class="tip-list">{% for t in tips %}<li>{{ t }}</li>{% endfor %}</ul>
   </article>
-  <aside class="jd-side">
-    <div class="card jd-apply">
-      <h2>Apply</h2>
-      {% if user and user.role == 'student' %}
-        {% if job.direct_email %}
-        <form method="post" action="/app/jobs/{{ job.id }}/apply"><input type="hidden" name="send" value="true"><button class="btn btn-primary btn-lg" style="width:100%" type="submit">Apply for me</button></form>
-        <form method="post" action="/app/jobs/{{ job.id }}/apply" style="margin-top:8px"><button class="btn" style="width:100%" type="submit">Apply with me (review first)</button></form>
-        {% else %}
-        {% set ext_url = job.apply_contact if job.apply_contact and job.apply_contact.startswith(('http://', 'https://')) else job.post_url %}
-        <form method="post" action="/app/jobs/{{ job.id }}/apply" data-open-apply="{{ ext_url }}"><button class="btn btn-primary btn-lg" style="width:100%" type="submit">Apply &amp; track</button></form>
-        {% endif %}
-        <form method="post" action="/app/jobs/{{ job.id }}/referral" style="margin-top:8px"><button class="btn" style="width:100%" type="submit">Get a referral</button></form>
-        <a class="btn" style="width:100%;margin-top:8px" href="/app/jobs/{{ job.id }}/tailor">Tailor my resume</a>
-        <form method="post" action="/app/jobs/{{ job.id }}/save" style="margin-top:8px"><input type="hidden" name="back" value="/jobs/{{ job.id }}"><button class="btn btn-ghost" style="width:100%" type="submit">{% if saved %}Saved for later{% else %}Save for later{% endif %}</button></form>
-      {% else %}
-        {% set login_url = "/login?next=/jobs/" ~ job.id ~ "&ref=job:" ~ (job.role_category or 'other') %}
-        {% if job.direct_email %}
-        <p class="small" style="margin-top:0">Apply by email to <strong>{{ job.direct_email }}</strong></p>
-        <a class="btn btn-primary btn-lg" style="width:100%" target="_blank" rel="noopener" href="https://mail.google.com/mail/?view=cm&amp;fs=1&amp;to={{ job.direct_email|urlencode }}&amp;su={{ ('Application for ' ~ job.title)|urlencode }}">Open in Gmail</a>
-        <a class="btn" style="width:100%;margin-top:8px" href="{{ login_url }}">Let us write the email for you</a>
-        <p class="muted small" style="margin-top:8px">Sign in free: we draft it from your resume, attach the resume, and track the reply.</p>
-        {% else %}
-        {% set ext_url = job.apply_contact if job.apply_contact and job.apply_contact.startswith(('http://', 'https://')) else job.post_url %}
-        <a class="btn btn-primary btn-lg" style="width:100%" href="{{ ext_url }}" target="_blank" rel="nofollow noopener">Apply on {% if job.is_hidden %}the post{% else %}their site{% endif %}</a>
-        <a class="btn" style="width:100%;margin-top:8px" href="{{ login_url }}">Track it and find a referral</a>
-        <p class="muted small" style="margin-top:8px">Sign in free to track this application and get someone at {{ job.company or 'the company' }} to refer you.</p>
-        {% endif %}
-      {% endif %}
-      {% if user or job.direct_email %}<a class="btn btn-ghost" style="width:100%;margin-top:8px" href="{{ job.post_url }}" rel="nofollow noopener" target="_blank">{% if job.is_hidden %}Open the original post{% else %}Open the listing{% endif %}</a>{% endif %}
-    </div>
-    {% if not user %}
-    <div class="card card-dark"><h2>Get jobs like this</h2>
-      <p>New openings like this land in your chat the minute they're posted. Reply stop any time.</p>
-      {% if bot %}<a class="btn btn-primary" style="width:100%" href="https://t.me/{{ bot }}?start=ref-job">Chat on Telegram</a>{% endif %}
-      {% if tg_channel %}<a class="btn" style="width:100%;margin-top:8px" href="https://t.me/{{ tg_channel|replace('@', '') }}" rel="noopener" target="_blank">Join the free {{ 'tech ' if tg_channel == settings().telegram_channel else '' }}jobs channel</a>{% endif %}
-      <a class="btn" style="width:100%;margin-top:8px" rel="nofollow" href="/login?ref=job-alerts">Sign up free</a>
-    </div>
-    {% endif %}
-    {% if similar %}
-    <div class="card"><h2>Similar, this fortnight</h2>
-      <ul class="mini">{% for s in similar %}<li><a href="/jobs/{{ s.id }}/{{ (s.title ~ ' ' ~ s.company)|slug }}">{{ s.title }}</a><span class="muted small">{{ s.company }} · {{ s.posted_at|age }} ago</span></li>{% endfor %}</ul>
-    </div>
-    {% endif %}
-    <p class="small muted">{% if job.is_featured %}Featured job.{% else %}Hiring for this role? <a href="/boost/{{ job.id }}" rel="nofollow">Pin it at the top for 30 days</a>.{% endif %}</p>
-  </aside>
 </div>
 {% endblock %}

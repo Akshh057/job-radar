@@ -2,18 +2,20 @@
 {% from "_macros.html" import job_row %}
 {% block title %}Your matches · {{ settings().app_name }}{% endblock %}
 {% macro row_actions(j, show) %}
-<div class="row-actions" data-keep-scroll>
+<div class="m-actions" data-keep-scroll>
         {% if show in ('open', 'saved') %}
         {% if j.direct_email %}
         <form class="inline" method="post" action="/app/jobs/{{ j.id }}/apply"><input type="hidden" name="send" value="true"><button class="btn btn-primary" type="submit">Apply for me</button></form>
         <form class="inline" method="post" action="/app/jobs/{{ j.id }}/apply"><button class="btn" type="submit">Apply with me</button></form>
         {% else %}
         {% set ext_url = j.apply_contact if j.apply_contact and j.apply_contact.startswith(('http://', 'https://')) else j.post_url %}
-        <form class="inline" method="post" action="/app/jobs/{{ j.id }}/apply" data-open-apply="{{ ext_url }}"><button class="btn btn-primary" type="submit">Apply &amp; track</button></form>
+        <form class="inline" method="post" action="/app/jobs/{{ j.id }}/apply" data-open-apply="{{ ext_url }}"><button class="btn btn-primary" type="submit">Apply &amp; track <span class="m-arr" aria-hidden="true">↗</span></button></form>
         {% endif %}
         <form class="inline" method="post" action="/app/jobs/{{ j.id }}/referral"><button class="btn" type="submit">Referral</button></form>
-        <form class="inline" method="post" action="/app/jobs/{{ j.id }}/save"><input type="hidden" name="back" value="/app?show={{ show }}"><button class="btn btn-ghost" type="submit">{% if j.id in saved_ids %}Unsave{% else %}Save{% endif %}</button></form>
-        <form class="inline" method="post" action="/app/jobs/{{ j.id }}/skip"><input type="hidden" name="back" value="/app?show={{ show }}"><button class="btn btn-ghost" type="submit" aria-label="Skip {{ j.title }}">Skip</button></form>
+        <div class="m-subtle-actions">
+          <form class="inline" method="post" action="/app/jobs/{{ j.id }}/save"><input type="hidden" name="back" value="/app?show={{ show }}"><button class="btn btn-quiet" type="submit">{% if j.id in saved_ids %}Unsave{% else %}Save{% endif %}</button></form>
+          <form class="inline" method="post" action="/app/jobs/{{ j.id }}/skip"><input type="hidden" name="back" value="/app?show={{ show }}"><button class="btn btn-quiet" type="submit" aria-label="Skip {{ j.title }}">Skip</button></form>
+        </div>
         {% elif show == 'skipped' %}
         <form class="inline" method="post" action="/app/jobs/{{ j.id }}/unskip"><button class="btn btn-primary" type="submit">Move back to matches</button></form>
         <a class="btn" href="{{ j.post_url }}" target="_blank" rel="noopener">Open post</a>
@@ -21,6 +23,37 @@
         <a class="btn" href="{{ j.post_url }}" target="_blank" rel="noopener">Open post</a>
         {% endif %}
       </div>
+{% endmacro %}
+{% macro match_row(j, reasons, fit, show) %}
+{% set clean_tags = reasons|concise_reasons(j, 3) %}
+<li class="m-row" id="job-{{ j.id }}">
+  <div class="m-top">
+    <div class="m-head">
+      <a class="m-title" href="/jobs/{{ j.id }}/{{ (j.title ~ ' ' ~ j.company)|slug }}">{{ j.title }}</a>
+      <div class="m-sub">
+        {% if j.is_featured %}<span class="m-badge-feat">Featured</span>{% endif %}
+        <strong class="m-co">{{ j.company or 'Company not named' }}</strong>
+        <span class="m-sep" aria-hidden="true">·</span>
+        <span>{{ j.location|clean_loc(j.remote) }}</span>
+        {% if j.job_type and j.job_type != 'unknown' %}<span class="m-sep" aria-hidden="true">·</span><span>{{ j.job_type.replace('_', ' ')|capitalize }}</span>{% endif %}
+        {% if j.stipend_min %}<span class="m-sep" aria-hidden="true">·</span><span class="m-pay">{{ j.stipend_min|inr }}{% if j.stipend_max and j.stipend_max != j.stipend_min %}–{{ j.stipend_max|inr }}{% endif %}/mo</span>{% elif j.salary_range %}<span class="m-sep" aria-hidden="true">·</span><span class="m-pay">{{ j.salary_range[:24] }}</span>{% endif %}
+        <span class="m-sep" aria-hidden="true">·</span>
+        <span>{% if j.is_hidden %}{{ {'linkedin':'LinkedIn','x':'X','hn':'HN'}.get(j.source, j.source) }}{% else %}Careers page{% endif %}</span>
+      </div>
+    </div>
+    <div class="m-meta">
+      {% if fit %}<span class="m-fit{% if fit >= 70 %} is-high{% endif %}">{{ fit }}% fit</span>{% endif %}
+      <span class="sticker {{ j.posted_at|band }}" title="Posted {{ j.posted_at.strftime('%d %b, %H:%M UTC') }}">{{ j.posted_at|age }}</span>
+    </div>
+  </div>
+  <div class="m-foot">
+    <div class="m-reasons">
+      {% if j.direct_email %}<span class="m-chip m-chip-gmail">Direct Gmail</span>{% endif %}
+      {% for r in clean_tags %}<span class="m-chip">{{ r }}</span>{% endfor %}
+    </div>
+    {{ row_actions(j, show) }}
+  </div>
+</li>
 {% endmacro %}
 {% block rail %}
 <section class="rail-box" aria-labelledby="rail-today">
@@ -88,12 +121,9 @@
     </div>
   </div>
   {% if rows %}
-  <ul class="feed">
+  <ul class="feed m-feed">
     {% for m, j in rows %}
-      {% set tags = (m.reasons if m else []) + (['direct Gmail'] if j.direct_email else []) %}
-      {% call job_row(j, tags, m.score if m else None) %}
-      {{ row_actions(j, show) }}
-      {% endcall %}
+      {{ match_row(j, m.reasons if m else [], m.score if m else None, show) }}
     {% endfor %}
   </ul>
   {% if rows|length >= limit %}<p class="more-row"><a class="btn" href="/app?show={{ show }}{{ q_extra }}&n={{ limit + 50 }}#job-{{ rows[-1][1].id }}">Show more</a></p>{% endif %}
@@ -124,9 +154,9 @@
   {% if why.near %}
   <h2 class="near-h">Close to your profile</h2>
   <p class="muted near-p">These pass your filters but miss on role or skills. Worth a look.</p>
-  <ul class="feed">
+  <ul class="feed m-feed">
     {% for j, fit in why.near %}
-      {% call job_row(j, fit.reasons, fit.score) %}{{ row_actions(j, 'open') }}{% endcall %}
+      {{ match_row(j, fit.reasons, fit.score, 'open') }}
     {% endfor %}
   </ul>
   {% endif %}

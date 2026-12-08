@@ -13,7 +13,7 @@
       <a href="/app/profile"{% if request.url.path.startswith('/app/profile') or request.url.path.startswith('/app/onboarding') or request.url.path.startswith('/app/resume') %} aria-current="page"{% endif %}>Profile</a>
       <a href="/app/settings"{% if request.url.path.startswith('/app/settings') %} aria-current="page"{% endif %}>Settings</a>
       <a class="h-phone-only" href="/jobs"{% if request.url.path.startswith('/jobs') %} aria-current="page"{% endif %}>Jobs</a>
-      <a class="h-btn" href="/jobs">Browse jobs</a>
+      <a class="h-btn h-btn-soft" href="/jobs">Browse jobs</a>
     {% else %}
       <a class="h-keep" href="/jobs">Jobs</a>
       <a href="/for-companies">For companies</a>

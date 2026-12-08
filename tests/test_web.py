@@ -183,6 +183,36 @@ def test_crawlers_are_blocked_on_auth_login_and_boost_but_allowed_on_public_page
     assert client.get("/login", headers=browser).status_code == 200
 
 
+def test_clean_loc_and_concise_reasons_deduplicate_match_pills():
+    from types import SimpleNamespace
+    from sonar.web.deps import clean_loc, concise_reasons
+
+    assert clean_loc("Bengaluru, , India") == "Bengaluru, India"
+    assert clean_loc(" , , ", remote=True) == "Remote"
+    job = SimpleNamespace(location="Bengaluru, , India", job_type="full_time", cities=["Bengaluru"])
+    reasons = [
+        "software background",
+        "similar work: end-to-end product engineering",
+        "Bengaluru",
+        "full time",
+        "fits your 3+ years",
+        "extra tag that should be capped",
+    ]
+    out = concise_reasons(reasons, job, limit=3)
+    assert out == ["software background", "end-to-end product engineering", "fits your 3+ years"]
+
+
+def test_job_detail_renders_compact_grid_and_prominent_apply_cta(client):
+    jid = make_job(title="Senior AI Agent & Full-Stack Engineer", company="Brexy.ai", location="Remote, , India")
+    r = client.get(f"/jobs/{jid}")
+    assert r.status_code == 200
+    assert 'class="job-page"' in r.text
+    assert 'class="wrap jd-grid"' in r.text
+    assert "btn-apply-hero" in r.text
+    assert "Remote, India" in r.text
+    assert "Remote, , India" not in r.text
+
+
 def test_static_files_are_cacheable(client):
     css = client.get("/static/site.css?v=14")
     assert css.status_code == 200 and "immutable" in css.headers["cache-control"]
