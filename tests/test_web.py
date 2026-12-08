@@ -167,6 +167,22 @@ def test_pagecache_bounds_background_refreshes(monkeypatch):
     assert not pagecache._refreshing
 
 
+def test_crawlers_are_blocked_on_auth_login_and_boost_but_allowed_on_public_pages(client):
+    make_job()
+    bot_headers = {"User-Agent": "Mozilla/5.0 (compatible; meta-webindexer/1.1 (+https://developers.facebook.com/docs/sharing/webmasters/crawler))"}
+    for path in ("/auth/google?next=/jobs/abc", "/login?next=/jobs/abc", "/boost/abc123", "/app", "/admin"):
+        r = client.get(path, headers=bot_headers, follow_redirects=False)
+        assert r.status_code == 403, path
+        assert "noindex" in r.headers.get("x-robots-tag", "")
+    # Public pages & robots.txt remain accessible to crawlers.
+    assert client.get("/robots.txt", headers=bot_headers).status_code == 200
+    assert "User-agent: meta-webindexer" in client.get("/robots.txt").text
+    assert client.get("/jobs", headers=bot_headers).status_code == 200
+    # Real browsers still work on /login.
+    browser = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/145.0.0.0 Safari/537.36"}
+    assert client.get("/login", headers=browser).status_code == 200
+
+
 def test_static_files_are_cacheable(client):
     css = client.get("/static/site.css?v=14")
     assert css.status_code == 200 and "immutable" in css.headers["cache-control"]

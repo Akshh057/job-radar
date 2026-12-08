@@ -618,7 +618,7 @@ def for_companies_talk(request: Request, name: str = Form(...), email: str = For
 
 
 AI_BOTS = ["GPTBot", "OAI-SearchBot", "ChatGPT-User", "PerplexityBot", "ClaudeBot", "Claude-SearchBot",
-           "Google-Extended", "CCBot", "Applebot-Extended", "Meta-ExternalAgent"]
+           "Google-Extended", "CCBot", "Applebot-Extended", "Meta-ExternalAgent", "meta-webindexer"]
 
 
 # ---------------------------------------------------------------- installable app (PWA)

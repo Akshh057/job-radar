@@ -196,6 +196,56 @@ def test_busy_groq_model_rests_only_as_long_as_groq_asks(groq_on, monkeypatch):
     assert 25 < ai._resting["groq:openai/gpt-oss-120b"] - time.monotonic() <= 30
 
 
+def test_transient_504_rests_briefly_instead_of_ten_minutes(groq_on):
+    import time
+
+    class GatewayTimeout(Exception):
+        code = 504
+
+    ai.set_client(FakeClient(GatewayTimeout("504 Gateway Timeout")))
+    ai.set_groq_http(FakeGroq({"openai/gpt-oss-120b": fields().model_dump_json()}))
+    ai.extract_job(POST)
+    key = f"gemini:{get_settings().ai_model_fast}"
+    rest = ai._resting[key] - time.monotonic()
+    assert 30 < rest <= ai.TRANSIENT_COOLDOWN
+
+
+def test_job_fields_coerces_empty_and_unknown_enums_from_groq():
+    raw = (
+        '{"is_job_opening": false, "title": null, "company": "", "role_category": "", '
+        '"job_type": "full-time", "level": "", "tracks": ["backend", "made_up_track"], '
+        '"domains": ["fintech", "invalid_domain"], "work_themes": ["api_microservices", "bogus"], '
+        '"cities": null, "remote": false, "skills": null, "summary": null}'
+    )
+    f = ai.JobFields.model_validate_json(raw)
+    assert f.role_category == "other"
+    assert f.job_type == "full_time"
+    assert f.level == "unknown"
+    assert f.tracks == ["backend"]
+    assert f.domains == ["fintech"]
+    assert f.work_themes == ["api_microservices"]
+    assert f.title == "" and f.cities == [] and f.skills == []
+
+
+def test_groq_qwen_disables_reasoning_effort(groq_on, monkeypatch):
+    monkeypatch.setattr(get_settings(), "gemini_api_key", "")
+    monkeypatch.setattr(get_settings(), "groq_models", "qwen/qwen3.8-27b")
+    seen = {}
+
+    class CaptureGroq:
+        def post(self, path, json, headers):
+            seen.update(json)
+            return SimpleNamespace(
+                status_code=200,
+                raise_for_status=lambda: None,
+                json=lambda: {"choices": [{"message": {"content": fields().model_dump_json()}}]},
+            )
+
+    ai.set_groq_http(CaptureGroq())
+    assert ai.extract_job(POST).company == "Swiggy"
+    assert seen["reasoning_effort"] == "none"
+
+
 def test_slow_ai_in_a_web_request_falls_back_to_the_template(ai_on, monkeypatch):
     import time as _time
 

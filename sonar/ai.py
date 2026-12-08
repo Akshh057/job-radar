@@ -24,9 +24,9 @@ import time
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 from contextlib import contextmanager
-from typing import Literal, Optional
+from typing import Literal, Optional, get_args
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from sonar.settings import get_settings
 
@@ -52,7 +52,7 @@ def client():
 
         _client = genai.Client(
             api_key=get_settings().gemini_api_key,
-            http_options=types.HttpOptions(timeout=15_000),
+            http_options=types.HttpOptions(timeout=30_000),
         )
     return _client
 
@@ -89,8 +89,10 @@ class _RateLimiter:
 _limiter = _RateLimiter()
 
 
-BUSY_CODES = {429, 500, 502, 503, 504}
-QUOTA_COOLDOWN = 600  # seconds a model sits out after saying it's out of quota or overloaded
+TRANSIENT_CODES = {500, 502, 503, 504}
+BUSY_CODES = {429} | TRANSIENT_CODES
+TRANSIENT_COOLDOWN = 45  # brief pause after a gateway/5xx blip so one 504 doesn't bench Gemini for 10 min
+QUOTA_COOLDOWN = 600     # seconds a model sits out after saying it's out of quota
 
 _groq_limiter = _RateLimiter()
 _resting: dict[str, float] = {}  # "provider:model" -> monotonic time it may be tried again
@@ -131,7 +133,7 @@ def _groq(model: str, schema: type[BaseModel], system: str, user: str, temperatu
         _groq_http = httpx.Client(base_url="https://api.groq.com/openai/v1", timeout=60)
     _groq_limiter.wait(get_settings().groq_rpm)
     body = {
-        "model": model, "temperature": temperature, "max_completion_tokens": 2000,
+        "model": model, "temperature": temperature, "max_completion_tokens": 3000,
         "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
         # Best-effort mode: strict mode needs every field required, which our schemas don't do.
         "response_format": {"type": "json_schema", "json_schema": {
@@ -139,6 +141,8 @@ def _groq(model: str, schema: type[BaseModel], system: str, user: str, temperatu
     }
     if model.startswith("openai/gpt-oss"):
         body["reasoning_effort"] = "low"  # reading a post needs little thinking; saves tokens
+    elif model.startswith("qwen/"):
+        body["reasoning_effort"] = "none"  # avoid burning completion tokens on chain-of-thought -> 400 json_validate_failed
     r = _groq_http.post("/chat/completions", json=body,
                         headers={"Authorization": f"Bearer {get_settings().groq_api_key}"})
     r.raise_for_status()
@@ -147,12 +151,19 @@ def _groq(model: str, schema: type[BaseModel], system: str, user: str, temperatu
 
 def _rest_for(e: Exception) -> float:
     """How long a busy model sits out: the provider's own Retry-After when it sends one
-    (Groq's per-minute token limit resets in under a minute), else QUOTA_COOLDOWN."""
+    (Groq's per-minute token limit resets in under a minute), a short pause on 5xx/504
+    blips, a 1-minute pause on per-minute 429s, else QUOTA_COOLDOWN."""
     headers = getattr(getattr(e, "response", None), "headers", None) or {}
     try:
         return min(max(float(headers.get("retry-after", "")), 1.0), 3600.0)
     except (TypeError, ValueError):
-        return QUOTA_COOLDOWN
+        pass
+    if _code(e) in TRANSIENT_CODES:
+        return TRANSIENT_COOLDOWN
+    msg = str(e).lower()
+    if any(k in msg for k in ("per minute", "rpm", "tpm", "rate_limit_exceeded")):
+        return 60.0
+    return QUOTA_COOLDOWN
 
 
 def _chain(writer: bool) -> list[tuple[str, str]]:
@@ -220,7 +231,14 @@ def _parse(schema: type[BaseModel], system: str, user: str, writer: bool = False
             last = e
             if _code(e) in BUSY_CODES:
                 _resting[key] = time.monotonic() + _rest_for(e)
-            log.warning("%s failed (%s), trying the next model", key, _code(e) or e)
+            detail = _code(e) or e
+            resp = getattr(e, "response", None)
+            if _code(e) == 400 and resp is not None:
+                try:
+                    detail = f"400: {resp.text[:160]}"
+                except Exception:
+                    pass
+            log.warning("%s failed (%s), trying the next model", key, detail)
     raise last or RuntimeError("no AI model available")
 
 
@@ -245,11 +263,42 @@ WorkThemeKey = Literal[
 ]
 
 
+_ROLE_SET = set(ROLE_CATEGORIES)
+_TRACK_SET = set(get_args(TrackKey))
+_DOMAIN_SET = set(get_args(DomainKey))
+_THEME_SET = set(get_args(WorkThemeKey))
+_JOB_TYPE_MAP = {
+    "internship": "internship", "intern": "internship",
+    "full_time": "full_time", "full-time": "full_time", "full time": "full_time", "fulltime": "full_time", "permanent": "full_time",
+    "contract": "contract", "contractor": "contract", "freelance": "contract", "part_time": "contract", "part-time": "contract",
+    "unknown": "unknown",
+}
+_LEVEL_MAP = {
+    "intern": "intern", "internship": "intern", "student": "intern",
+    "fresher": "fresher", "entry": "fresher", "entry_level": "fresher", "entry-level": "fresher",
+    "junior": "fresher", "graduate": "fresher", "new_grad": "fresher", "new grad": "fresher",
+    "experienced": "experienced", "mid": "experienced", "senior": "experienced", "lead": "experienced", "staff": "experienced",
+    "unknown": "unknown",
+}
+
+
+def _filter_allowed(v, allowed: set[str]) -> list[str]:
+    if not isinstance(v, list):
+        return []
+    out: list[str] = []
+    for x in v:
+        if isinstance(x, str):
+            k = x.strip().lower().replace("-", "_").replace(" ", "_")
+            if k in allowed and k not in out:
+                out.append(k)
+    return out
+
+
 class JobFields(BaseModel):
     is_job_opening: bool = Field(description="False for rants, advice posts, job-seeker posts, or 'open to work' posts")
-    title: str
-    company: str = Field(description="Hiring company. Empty if unknown; never the poster's own name")
-    role_category: RoleCategory
+    title: str = ""
+    company: str = Field(default="", description="Hiring company. Empty if unknown; never the poster's own name")
+    role_category: RoleCategory = "other"
     tracks: list[TrackKey] = Field(
         default_factory=list,
         description="For tech roles: the actual engineering discipline(s) required (1-2). Distinguish frontend "
@@ -264,31 +313,75 @@ class JobFields(BaseModel):
         default_factory=list,
         description="0-5 concrete kinds of work the person will actually do in this role.",
     )
-    job_type: Literal["internship", "full_time", "contract", "unknown"]
-    level: Literal["intern", "fresher", "experienced", "unknown"]
+    job_type: Literal["internship", "full_time", "contract", "unknown"] = "unknown"
+    level: Literal["intern", "fresher", "experienced", "unknown"] = "unknown"
     min_years: Optional[int] = Field(default=None, description="Minimum years of experience asked for")
-    cities: list[str] = Field(description="Indian or global city names, canonical spelling e.g. Bengaluru, Gurugram")
-    remote: bool
-    skills: list[str] = Field(description="Up to 8 concrete skills/tools, lowercase")
+    cities: list[str] = Field(default_factory=list, description="Indian or global city names, canonical spelling e.g. Bengaluru, Gurugram")
+    remote: bool = False
+    skills: list[str] = Field(default_factory=list, description="Up to 8 concrete skills/tools, lowercase")
     stipend_min_inr_month: Optional[int] = None
     stipend_max_inr_month: Optional[int] = None
     pay_text: str = Field(default="", description="Pay as written in the post, if any")
     apply_email: str = ""
     apply_link: str = ""
-    summary: str = Field(description="Two plain sentences: what the role is and who should apply")
+    summary: str = Field(default="", description="Two plain sentences: what the role is and who should apply")
     scam_signals: list[str] = Field(
         default_factory=list,
         description="Signs this is a scam or fake listing: fees asked of candidates, earn-per-day pitches, "
                     "task schemes, guaranteed jobs, impersonated companies. Empty if none.",
     )
 
+    @field_validator("role_category", mode="before")
+    @classmethod
+    def _norm_role(cls, v):
+        k = (v or "").strip().lower() if isinstance(v, str) else ""
+        return k if k in _ROLE_SET else "other"
+
+    @field_validator("job_type", mode="before")
+    @classmethod
+    def _norm_job_type(cls, v):
+        k = (v or "").strip().lower() if isinstance(v, str) else ""
+        return _JOB_TYPE_MAP.get(k, "unknown")
+
+    @field_validator("level", mode="before")
+    @classmethod
+    def _norm_level(cls, v):
+        k = (v or "").strip().lower() if isinstance(v, str) else ""
+        return _LEVEL_MAP.get(k, "unknown")
+
+    @field_validator("tracks", mode="before")
+    @classmethod
+    def _norm_tracks(cls, v):
+        return _filter_allowed(v, _TRACK_SET)
+
+    @field_validator("domains", mode="before")
+    @classmethod
+    def _norm_domains(cls, v):
+        return _filter_allowed(v, _DOMAIN_SET)
+
+    @field_validator("work_themes", mode="before")
+    @classmethod
+    def _norm_themes(cls, v):
+        return _filter_allowed(v, _THEME_SET)
+
+    @field_validator("title", "company", "pay_text", "apply_email", "apply_link", "summary", mode="before")
+    @classmethod
+    def _norm_str(cls, v):
+        return "" if v is None else str(v)
+
+    @field_validator("cities", "skills", "scam_signals", mode="before")
+    @classmethod
+    def _norm_list(cls, v):
+        return [] if v is None else v
+
 
 _JOB_SYSTEM = (
     "You read social media posts (LinkedIn, X, Hacker News) and pull out a structured job "
     "opening. Posts are noisy: hashtags, emoji, the poster's name repeated. Only report what "
-    "the post says; leave fields empty rather than guessing. Convert any stipend to INR per "
-    "month (LPA salaries: divide by 12). A post asking for referrals or announcing a new job is "
-    "not an opening."
+    "the post says; leave text fields empty rather than guessing, and use 'other' or 'unknown' "
+    "for enum fields (role_category, job_type, level) when not a job opening or unspecified. "
+    "Convert any stipend to INR per month (LPA salaries: divide by 12). A post asking for "
+    "referrals or announcing a new job is not an opening."
 )
 
 
@@ -341,7 +434,35 @@ class ResumeProfile(BaseModel):
         default_factory=list,
         description="1-6 concrete kinds of work they have actually done across their career/projects.",
     )
-    summary: str = Field(description="Three sentences in third person: background, strongest work, what they want")
+    summary: str = Field(default="", description="Three sentences in third person: background, strongest work, what they want")
+
+    @field_validator("suggested_roles", mode="before")
+    @classmethod
+    def _norm_suggested_roles(cls, v):
+        return _filter_allowed(v, _ROLE_SET)
+
+    @field_validator("primary_track", mode="before")
+    @classmethod
+    def _norm_primary_track(cls, v):
+        if not isinstance(v, str):
+            return None
+        k = v.strip().lower().replace("-", "_").replace(" ", "_")
+        return k if k in _TRACK_SET else None
+
+    @field_validator("tracks", mode="before")
+    @classmethod
+    def _norm_r_tracks(cls, v):
+        return _filter_allowed(v, _TRACK_SET)
+
+    @field_validator("domains", mode="before")
+    @classmethod
+    def _norm_r_domains(cls, v):
+        return _filter_allowed(v, _DOMAIN_SET)
+
+    @field_validator("work_themes", mode="before")
+    @classmethod
+    def _norm_r_themes(cls, v):
+        return _filter_allowed(v, _THEME_SET)
 
 
 _RESUME_SYSTEM = (

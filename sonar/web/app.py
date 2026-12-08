@@ -41,6 +41,46 @@ class CachedStatic(StaticFiles):
         return resp
 
 
+_BOT_UA_RE = re.compile(
+    r"meta-webindexer|meta-externalagent|gptbot|oai-searchbot|chatgpt-user|perplexitybot|"
+    r"claudebot|claude-searchbot|google-extended|ccbot|applebot|googlebot|bingbot|yandexbot|"
+    r"bytespider|ahrefsbot|semrushbot|mj12bot|dotbot|petalbot|amazonbot|duckduckbot|baiduspider|scrapy",
+    re.I,
+)
+_BOT_BLOCKED_PREFIXES = ("/auth", "/login", "/boost", "/app", "/company", "/admin", "/screen", "/try")
+
+
+class BlockBotsOnPrivatePaths:
+    """Reject automated crawlers hitting disallowed auth/action/private routes before
+    SessionMiddleware, rate_limits writes, or DB queries run."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http":
+            path = scope.get("path") or ""
+            if any(path == p or path.startswith(p + "/") for p in _BOT_BLOCKED_PREFIXES):
+                ua = ""
+                for k, v in scope.get("headers") or ():
+                    if k == b"user-agent":
+                        ua = v.decode("latin-1", "ignore")
+                        break
+                if ua and _BOT_UA_RE.search(ua):
+                    await send({
+                        "type": "http.response.start",
+                        "status": 403,
+                        "headers": [
+                            (b"content-type", b"text/plain; charset=utf-8"),
+                            (b"x-robots-tag", b"noindex, nofollow"),
+                            (b"cache-control", b"no-store"),
+                        ],
+                    })
+                    await send({"type": "http.response.body", "body": b"Disallowed for automated crawlers."})
+                    return
+        await self.app(scope, receive, send)
+
+
 class HeadAsGet:
     """Answer HEAD like GET without the body. Routes are GET-only, so uptime monitors and link
     previews that send HEAD got 405."""
@@ -97,6 +137,7 @@ def create_app() -> FastAPI:
     app.add_middleware(HeadAsGet)
     app.add_middleware(SessionMiddleware, secret_key=s.secret_key, session_cookie="hs_session",
                        max_age=60 * 60 * 24 * 30, same_site="lax", https_only=s.is_prod)
+    app.add_middleware(BlockBotsOnPrivatePaths)
 
     @app.exception_handler(RateLimited)
     async def _limited(request: Request, exc: RateLimited):
