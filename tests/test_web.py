@@ -117,6 +117,56 @@ def test_public_pages_are_kept_for_signed_out_visitors(monkeypatch, tmp_path):
     assert "x-page-cache" not in c.get("/fresher-jobs/bengaluru").headers
 
 
+def test_db_pool_defaults_fit_small_postgres():
+    from sonar.settings import Settings
+
+    st = Settings(_env_file=None)
+    assert st.db_pool_size + st.db_max_overflow <= 10
+    assert st.db_pool_timeout > 0 and st.db_pool_recycle > 0
+
+
+def test_pagecache_bounds_background_refreshes(monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+    from sonar.web import pagecache
+
+    pagecache.clear()
+    active = 0
+    peak = 0
+
+    class FakeClient:
+        def __init__(self, *a, **kw):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        async def get(self, url, headers=None):
+            nonlocal active, peak
+            active += 1
+            peak = max(peak, active)
+            await asyncio.sleep(0.02)
+            active -= 1
+
+    monkeypatch.setattr(pagecache.httpx, "AsyncClient", FakeClient)
+    monkeypatch.setattr(pagecache, "MAX_CONCURRENT_REFRESHES", 2)
+    monkeypatch.setattr(pagecache, "MAX_PENDING_REFRESHES", 5)
+
+    async def run_burst():
+        req = SimpleNamespace(scope={"server": ("127.0.0.1", 8000)}, headers={})
+        for i in range(10):
+            pagecache._refresh_later(req, f"/hiring/co-{i}")
+        assert len(pagecache._refreshing) == 5
+        await asyncio.gather(*list(pagecache._tasks))
+
+    asyncio.run(run_burst())
+    assert peak <= 2
+    assert not pagecache._refreshing
+
+
 def test_static_files_are_cacheable(client):
     css = client.get("/static/site.css?v=14")
     assert css.status_code == 200 and "immutable" in css.headers["cache-control"]

@@ -18,6 +18,12 @@ class Settings(BaseSettings):
     env: str = "dev"  # dev | prod
 
     database_url: str = "postgresql+psycopg://localhost/hiringsonar"
+    # Connection pool per process. Kept modest so API + worker stay well below
+    # Postgres max_connections (25 on the small VPS, 22 non-superuser slots).
+    db_pool_size: int = 5
+    db_max_overflow: int = 5
+    db_pool_timeout: int = 30
+    db_pool_recycle: int = 1800
 
     # Signs session cookies and link tokens. MUST be overridden in prod.
     secret_key: str = "dev-secret-change-me"

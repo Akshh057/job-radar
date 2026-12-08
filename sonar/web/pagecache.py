@@ -31,6 +31,8 @@ from starlette.responses import Response
 
 FRESH = 300
 STALE = 6 * 3600
+MAX_CONCURRENT_REFRESHES = 2
+MAX_PENDING_REFRESHES = 20
 DIR = os.environ.get("PAGE_CACHE_DIR", "/tmp/hiringsonar-pages")
 
 _PATHS = re.compile(
@@ -47,13 +49,24 @@ _TOKEN = secrets.token_urlsafe(24)
 _locks: dict[str, asyncio.Lock] = {}
 _refreshing: set[str] = set()
 _tasks: set[asyncio.Task] = set()
+_refresh_sem: tuple[asyncio.AbstractEventLoop, asyncio.Semaphore] | None = None
 _writes = 0
 log = logging.getLogger("sonar.pagecache")
 
 
+def _get_refresh_sem() -> asyncio.Semaphore:
+    global _refresh_sem
+    loop = asyncio.get_running_loop()
+    if _refresh_sem is None or _refresh_sem[0] is not loop:
+        _refresh_sem = (loop, asyncio.Semaphore(MAX_CONCURRENT_REFRESHES))
+    return _refresh_sem[1]
+
+
 def clear() -> None:
+    global _refresh_sem
     _locks.clear()
     _refreshing.clear()
+    _refresh_sem = None
     if os.path.isdir(DIR):
         for name in os.listdir(DIR):
             os.remove(os.path.join(DIR, name))
@@ -115,7 +128,7 @@ def _serve(request: Request, gz: bytes, state: str) -> Response:
 
 
 def _refresh_later(request: Request, key: str) -> None:
-    if key in _refreshing:
+    if key in _refreshing or len(_refreshing) >= MAX_PENDING_REFRESHES:
         return
     _refreshing.add(key)
     host, port = request.scope.get("server") or ("127.0.0.1", 8000)
@@ -126,8 +139,9 @@ def _refresh_later(request: Request, key: str) -> None:
 
     async def run():
         try:
-            async with httpx.AsyncClient(timeout=120) as c:
-                await c.get(f"http://{host}:{port}{key}", headers=headers)
+            async with _get_refresh_sem():
+                async with httpx.AsyncClient(timeout=120) as c:
+                    await c.get(f"http://{host}:{port}{key}", headers=headers)
         except Exception:
             log.warning("page refresh failed for %s", key, exc_info=True)
         finally:

@@ -117,6 +117,10 @@ def main() -> None:
                 print(f"  - {o}")
         raise SystemExit(1 if problems else 0)
     elif args.cmd == "worker":
+        # Worker runs at most 3 threads (interactive lane, background lane, scheduler);
+        # keep its DB pool small so API + worker never exhaust Postgres connections.
+        os.environ.setdefault("DB_POOL_SIZE", "3")
+        os.environ.setdefault("DB_MAX_OVERFLOW", "3")
         from sonar.queue import work
 
         if args.with_scheduler:

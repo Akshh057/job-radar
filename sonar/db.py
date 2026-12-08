@@ -18,10 +18,13 @@ _SessionLocal: sessionmaker | None = None
 def engine():
     global _engine, _SessionLocal
     if _engine is None:
+        st = get_settings()
         _engine = create_engine(
-            get_settings().database_url,
-            pool_size=10,
-            max_overflow=20,
+            st.database_url,
+            pool_size=st.db_pool_size,
+            max_overflow=st.db_max_overflow,
+            pool_timeout=st.db_pool_timeout,
+            pool_recycle=st.db_pool_recycle,
             pool_pre_ping=True,
         )
         _SessionLocal = sessionmaker(bind=_engine, expire_on_commit=False)
