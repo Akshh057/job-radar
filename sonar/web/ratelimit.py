@@ -58,3 +58,14 @@ signin_limit = limit("signin", per_ip=120, window_seconds=600)
 # Public write forms (company contact, cold-email wall, featured job, alerts).
 public_form_limit = limit("public_form", per_ip=15, window_seconds=600)
 api_write_limit = limit("api_write", per_ip=30, window_seconds=600)
+
+
+def check_try_limit(request: Request) -> int:
+    """Strict per-IP guard for the unauthenticated /try preview:
+    at most 3 fresh previews per 10 minutes and 5 per 24 hours per IP.
+    Returns seconds to wait if over either limit, else 0."""
+    ip = client_ip(request)
+    wait_short = hit(f"try_10m:{ip}", limit=3, window_seconds=600)
+    if wait_short:
+        return wait_short
+    return hit(f"try_day:{ip}", limit=5, window_seconds=86400)

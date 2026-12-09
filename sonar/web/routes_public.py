@@ -1,9 +1,13 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
 import statistics
+import threading
+import time
+from collections import OrderedDict
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 from urllib.parse import urlencode
@@ -12,7 +16,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Uplo
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, defer
 
 import extractor as heuristics
 from sonar import fields as job_fields
@@ -60,8 +64,19 @@ def _recent(days: int = 30):
     return Job.posted_at >= datetime.now(timezone.utc) - timedelta(days=days)
 
 
+def _norm_company_sql(col):
+    stripped = func.regexp_replace(
+        func.lower(col),
+        r"\m(pvt|private|ltd|limited|inc|llp|technologies|technology|labs|india)\M\.?",
+        "",
+        "gi",
+    )
+    return func.regexp_replace(stripped, r"[^a-z0-9]+", "", "g")
+
+
 def _query_jobs(s: Session, q: str = "", market: str = "", city: str = "", job_type: str = "", role: str = "",
-                level: str = "", remote: bool = False, page: int = 1, days: int = 30, extra=None, field: str = ""):
+                level: str = "", remote: bool = False, funded: bool = False, page: int = 1, days: int = 30,
+                extra=None, field: str = ""):
     conds = [_recent(days)]
     if field in job_fields.LABELS:
         conds.append(Job.field == field)
@@ -84,6 +99,14 @@ def _query_jobs(s: Session, q: str = "", market: str = "", city: str = "", job_t
             conds.append(or_(Job.min_years.is_(None), Job.min_years < 2))
     if remote:
         conds.append(Job.remote.is_(True))
+    if funded:
+        from sonar.services import company_intel
+
+        funded_keys = company_intel.funded_company_keys(s)
+        if funded_keys:
+            conds.append(or_(Job.source == "yc", _norm_company_sql(Job.company).in_(funded_keys)))
+        else:
+            conds.append(Job.source == "yc")
     if extra is not None:
         conds.append(extra)
     where = and_(*conds)
@@ -98,9 +121,21 @@ def _query_jobs(s: Session, q: str = "", market: str = "", city: str = "", job_t
 
 def _list(request: Request, s: Session, user, *, h1: str, title: str, description: str, canonical: str,
           intro: str = "", **filters):
+    from sonar import ai
+    from sonar.services import company_intel
+
     page = max(1, int(request.query_params.get("page", 1) or 1))
     q = request.query_params.get("q", "")
     jobs, total = _query_jobs(s, q=q, page=page, **filters)
+    briefs = company_intel.briefs_for_jobs(s, jobs)
+    brief_badges: dict[str, str] = {}
+    for j in jobs:
+        b = briefs.get(ai.normalise_company(j.company))
+        lbl = company_intel.badge_label(b)
+        if not lbl and j.source == "yc":
+            lbl = "YC"
+        if lbl:
+            brief_badges[j.id] = lbl
     year = datetime.now(timezone.utc).year
     seo_title = (f"{total:,} {title} (Updated Today, {year})"
                  if total > 0 and page == 1 and not q else title)
@@ -116,6 +151,7 @@ def _list(request: Request, s: Session, user, *, h1: str, title: str, descriptio
         "q": q, "filters": filters, "roles": ROLE_LABELS, "city_slugs": sorted(set(CITY_SLUGS.values())),
         "cities_by_market": CITIES_BY_MARKET, "markets": MARKETS, "market_labels": MARKET_LABELS,
         "pager_prefix": pager_prefix, "field_labels": job_fields.LABELS, "field_urls": field_urls,
+        "brief_badges": brief_badges,
     })
 
 
@@ -183,39 +219,116 @@ def _infer_name(text: str) -> str:
     return ""
 
 
-@router.post("/try", dependencies=[Depends(public_form_limit)])
+TRY_MAX_BYTES = 2 * 1024 * 1024  # 2 MB cap for unauthenticated preview uploads
+_TRY_CACHE_TTL = 900.0  # 15 minutes
+_TRY_CACHE_MAX = 64
+_TRY_CACHE: OrderedDict[tuple[str, str, str], tuple[float, dict]] = OrderedDict()
+_TRY_CACHE_LOCK = threading.Lock()
+
+
+def clear_try_cache() -> None:
+    with _TRY_CACHE_LOCK:
+        _TRY_CACHE.clear()
+
+
+def _try_cache_get(key: tuple[str, str, str]) -> Optional[dict]:
+    now_m = time.monotonic()
+    with _TRY_CACHE_LOCK:
+        entry = _TRY_CACHE.get(key)
+        if not entry:
+            return None
+        ts, payload = entry
+        if now_m - ts > _TRY_CACHE_TTL:
+            _TRY_CACHE.pop(key, None)
+            return None
+        _TRY_CACHE.move_to_end(key)
+        return payload
+
+
+def _try_cache_put(key: tuple[str, str, str], payload: dict) -> None:
+    now_m = time.monotonic()
+    with _TRY_CACHE_LOCK:
+        _TRY_CACHE[key] = (now_m, payload)
+        _TRY_CACHE.move_to_end(key)
+        while len(_TRY_CACHE) > _TRY_CACHE_MAX:
+            _TRY_CACHE.popitem(last=False)
+
+
+def _format_try_email(j: Job, draft) -> dict:
+    return {
+        "job_id": j.id,
+        "title": j.title,
+        "company": j.company or "Startup team",
+        "poster": j.poster_name or j.company or "Hiring team",
+        "to_masked": _mask_email(j.direct_email),
+        "has_email": bool(j.direct_email),
+        "subject": draft.subject,
+        "body": draft.body,
+        "login_url": f"/auth/google?next=/jobs/{j.id}&ref=home-try",
+    }
+
+
+@router.post("/try")
 def try_demo(
+    request: Request,
     resume: Optional[UploadFile] = File(None),
-    about: str = Form(""),
     name: str = Form(""),
     market: str = Form("india"),
     job_id: str = Form(""),
+    website: str = Form(""),  # hidden honeypot field — humans leave empty
     s: Session = Depends(get_db),
 ):
-    """Zero-signup homepage preview: match a resume or skills blurb against fresh live jobs
-    and draft one human cold email, without writing anything to the database."""
+    """Zero-signup homepage preview: match a resume PDF against fresh live jobs
+    and return precomputed previews for all 3 matched roles in one fast request,
+    cached server-side and strictly rate-limited against misuse."""
     from sonar import ai, career, matching
     from sonar.models import Profile
-    from sonar.resumes import MAX_BYTES, estimate_years, pdf_text
+    from sonar.resumes import estimate_years, pdf_text
+    from sonar.services import company_intel
+    from sonar.web.ratelimit import check_try_limit
 
-    text = ""
-    if resume is not None and resume.filename:
-        data = resume.file.read(MAX_BYTES + 1)
-        if len(data) > MAX_BYTES:
-            return JSONResponse({"error": "Resume must be under 5 MB."}, status_code=400)
-        if not data.startswith(b"%PDF"):
-            return JSONResponse({"error": "Upload a PDF file, or paste your skills below."}, status_code=400)
-        try:
-            text = pdf_text(data)
-        except Exception:
-            return JSONResponse({"error": "Could not read that PDF. Export it from Word/Docs or type your skills below."}, status_code=400)
-    extra = (about or "").strip()[:2000]
-    combined = "\n".join(x for x in (text, extra) if x).strip()
-    if len(combined) < 12:
-        return JSONResponse({"error": "Upload a resume PDF or write a line about your skills and what you built."}, status_code=400)
+    if (website or "").strip():
+        return JSONResponse({"error": "Invalid request."}, status_code=400)
+
+    if resume is None or not resume.filename:
+        return JSONResponse({"error": "Upload your resume PDF to see live matches."}, status_code=400)
+
+    data = resume.file.read(TRY_MAX_BYTES + 1)
+    if len(data) > TRY_MAX_BYTES:
+        return JSONResponse({"error": "Resume PDF must be under 2 MB."}, status_code=400)
+    if not data.startswith(b"%PDF"):
+        return JSONResponse({"error": "Please upload a valid PDF resume."}, status_code=400)
+
+    chosen_market = market if market in MARKETS else "any"
+    clean_name = (name or "").strip()[:80]
+    cache_key = (hashlib.sha256(data).hexdigest(), chosen_market, clean_name.lower())
+
+    cached = _try_cache_get(cache_key)
+    if cached is not None:
+        emails = cached["emails"]
+        chosen_email = emails.get(job_id) or cached["email"]
+        return {**cached, "email": chosen_email, "cached": True}
+
+    # Only count fresh (uncached) runs against the strict per-IP quota.
+    wait = check_try_limit(request)
+    if wait:
+        return JSONResponse(
+            {"error": "You have used your free previews for now. Sign in free with Google to get unlimited matches and apply from your Gmail."},
+            status_code=429,
+            headers={"Retry-After": str(wait)},
+        )
+
+    try:
+        text = pdf_text(data, max_pages=3)
+    except Exception:
+        return JSONResponse({"error": "Could not read that PDF. Export it cleanly from Word or Google Docs and try again."}, status_code=400)
+
+    combined = (text or "").strip()
+    if len(combined) < 40:
+        return JSONResponse({"error": "That PDF looks scanned or empty. Upload a text-based resume PDF."}, status_code=400)
 
     cp = career.analyze_resume(combined)
-    chosen_markets = [market] if market in MARKETS else list(MARKETS)
+    chosen_markets = [chosen_market] if chosen_market in MARKETS else list(MARKETS)
     skills = list(dict.fromkeys((cp.get("core_skills") or []) + (cp.get("secondary_skills") or [])))[:20]
     p = Profile(
         user_id=0,
@@ -235,42 +348,78 @@ def try_demo(
         career_profile=cp,
     )
 
-    recent = s.scalars(
+    # Fast indexed queries (uses ix_jobs_posted, defers heavy raw_text column, filters market in SQL).
+    market_conds = []
+    if chosen_market == "global":
+        market_conds.append(or_(Job.market == "global", Job.remote.is_(True)))
+    elif chosen_market in MARKETS:
+        market_conds.append(Job.market == chosen_market)
+
+    email_jobs = s.scalars(
         select(Job)
-        .where(_recent(14))
-        .order_by((Job.direct_email != "").desc(), Job.is_hidden.desc(), Job.posted_at.desc())
-        .limit(350)
+        .options(defer(Job.raw_text))
+        .where(_recent(14), *market_conds, Job.direct_email != "")
+        .order_by(Job.posted_at.desc())
+        .limit(45)
     ).all()
+    seen_ids = {j.id for j in email_jobs}
+    recent = list(email_jobs)
+    if len(recent) < 25:
+        extra = s.scalars(
+            select(Job)
+            .options(defer(Job.raw_text))
+            .where(_recent(14), *market_conds)
+            .order_by(Job.posted_at.desc())
+            .limit(45)
+        ).all()
+        recent.extend(j for j in extra if j.id not in seen_ids)
 
     scored: list[tuple[int, Job, list[str]]] = []
     for j in recent:
         fit = matching.score(j, p)
         if fit.blocked:
             continue
-        # Prefer jobs with a direct email so the preview email targets a real inbox.
         rank = fit.score + (15 if j.direct_email else 0) + (8 if j.is_hidden else 0)
         scored.append((rank, j, fit.reasons[:3]))
     scored.sort(key=lambda x: (x[0], x[1].posted_at or datetime.min.replace(tzinfo=timezone.utc)), reverse=True)
 
     picks = scored[:3]
     if not picks:
-        # Fallback: show the freshest real posts in the selected market (or anywhere) so the demo never feels dead.
         fallback_jobs = [j for j in recent if j.market in chosen_markets][:3] or recent[:3]
         picks = [(60, j, ["Fresh hiring post"]) for j in fallback_jobs]
 
     if not picks:
         return JSONResponse({"error": "No recent jobs loaded yet. Try again in a few minutes."}, status_code=404)
 
-    target = next((j for _, j, _ in picks if j.id == job_id), picks[0][1])
-    sender_name = (name or "").strip()[:80] or _infer_name(text) or "Alex"
-    student = {"name": sender_name, "email": "", "resume_text": combined, "resume_path": "", "skills": skills}
-    job_dict = {
-        "id": target.id, "title": target.title, "company": target.company, "raw_text": target.raw_text,
-        "poster_name": target.poster_name, "post_url": target.post_url, "direct_email": target.direct_email,
-        "apply_contact": target.apply_contact,
+    pick_jobs = [j for _, j, _ in picks]
+    briefs_map = company_intel.briefs_for_jobs(s, pick_jobs)
+    # Fetch raw_text in a single tiny query for just the 3 picked jobs (not 350 rows).
+    raw_texts = dict(s.execute(select(Job.id, Job.raw_text).where(Job.id.in_([j.id for j in pick_jobs]))).all())
+
+    sender_name = clean_name or _infer_name(combined) or "Alex"
+    student = {
+        "name": sender_name, "email": "", "resume_text": combined, "resume_path": "",
+        "skills": skills, "career_profile": cp,
     }
-    with ai.time_limit(8):
-        draft = ai.write_application(student, job_dict)
+
+    target_primary = next((j for j in pick_jobs if j.id == job_id), pick_jobs[0])
+    emails_by_id: dict[str, dict] = {}
+    for j in pick_jobs:
+        brief_dict = company_intel.brief_to_dict(briefs_map.get(ai.normalise_company(j.company)))
+        jdict = {
+            "id": j.id, "title": j.title, "company": j.company, "raw_text": (raw_texts.get(j.id) or "")[:2800],
+            "summary": j.summary, "skills": j.skills or [], "work_profile": j.work_profile or {},
+            "poster_name": j.poster_name, "post_url": j.post_url, "direct_email": j.direct_email,
+            "apply_contact": j.apply_contact,
+        }
+        if j.id == target_primary.id:
+            # At most 1 fast AI call per preview with a strict 3.0s cap; falls back instantly to proof-point template.
+            with ai.time_limit(3.0):
+                draft = ai.write_application(student, jdict, company_brief=brief_dict, fast=True)
+        else:
+            # Instant (<1ms) proof-point + verified-company-hook draft so switching roles is 0ms with 0 extra AI cost.
+            draft = ai._template_application(student, jdict, company_brief=brief_dict)
+        emails_by_id[j.id] = _format_try_email(j, draft)
 
     matches_out = [{
         "id": j.id,
@@ -284,39 +433,51 @@ def try_demo(
         "to_masked": _mask_email(j.direct_email),
         "poster": j.poster_name or j.company or "Hiring team",
         "reasons": reasons,
+        "badge": company_intel.badge_label(briefs_map.get(ai.normalise_company(j.company))),
         "url": f"/jobs/{j.id}/{slugify((j.title or '') + ' ' + (j.company or ''))}",
     } for _, j, reasons in picks]
 
-    return {
+    payload = {
         "matches": matches_out,
-        "email": {
-            "job_id": target.id,
-            "title": target.title,
-            "company": target.company or "Startup team",
-            "poster": target.poster_name or target.company or "Hiring team",
-            "to_masked": _mask_email(target.direct_email),
-            "has_email": bool(target.direct_email),
-            "subject": draft.subject,
-            "body": draft.body,
-            "login_url": f"/auth/google?next=/jobs/{target.id}&ref=home-try",
-        },
+        "email": emails_by_id[target_primary.id],
+        "emails": emails_by_id,
     }
+    _try_cache_put(cache_key, payload)
+    return payload
 
 
 @router.get("/jobs")
 def jobs(request: Request, market: str = "", city: str = "", type: str = "", role: str = "", remote: bool = False,
-         field: str = "", s: Session = Depends(get_db), user=Depends(current_user)):
+         funded: bool = False, field: str = "", s: Session = Depends(get_db), user=Depends(current_user)):
     field = field if field in job_fields.LABELS else ""
     market = market if market in MARKETS else ""
     city = CITY_SLUGS.get(slugify(city), "") if city else ""
     where = f"in {city}" if city else (f"in {MARKET_LABELS[market]}" if market and market != "global" else ("(Remote)" if market == "global" else ""))
-    bits = [ROLE_LABELS.get(role, "") or ("Tech" if field == "tech" else ""),
+    bits = ["Funded startup" if funded else "", ROLE_LABELS.get(role, "") or ("Tech" if field == "tech" else ""),
             "internships" if type == "internship" else "jobs", where]
     h1 = " ".join(b for b in bits if b).strip().capitalize() or "All jobs"
     return _list(request, s, user, h1=h1, title=f"{h1} posted this month",
                  description="Fresh hiring posts from LinkedIn, X, Hacker News and company career pages across India, US, Europe and Remote.",
                  canonical="/jobs", market=market, city=city, job_type=type if type in ("internship", "full_time") else "",
-                 role=role if role in ROLE_LABELS else "", remote=remote, field=field)
+                 role=role if role in ROLE_LABELS else "", remote=remote, funded=funded, field=field)
+
+
+@router.get("/funded-startups")
+def funded_startups(request: Request, market: str = "", field: str = "", s: Session = Depends(get_db),
+                    user=Depends(current_user)):
+    field = field if field in job_fields.LABELS else ""
+    market = market if market in MARKETS else ""
+    return _list(
+        request, s, user,
+        h1="Funded startups hiring now",
+        title="Recently funded & YC startup jobs, updated today",
+        description="Open roles at Y Combinator and recently funded startups across India, US, Europe and Remote, backed by verified funding sources.",
+        canonical="/funded-startups",
+        intro="Startups that recently raised funding or are backed by Y Combinator — fresh headcount, smaller applicant pools, and verified funding context.",
+        market=market,
+        funded=True,
+        field=field,
+    )
 
 
 @router.get("/us-jobs")
@@ -492,10 +653,16 @@ def job_page(request: Request, job_id: str, slug: str = "", s: Session = Depends
     # post can't close the tag or start a comment/escape sequence.
     ld_json = ld and json.dumps(ld).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
 
+    from sonar.services import company_intel
+
+    brief = company_intel.brief_for_job(s, job)
+    brief_badge = company_intel.badge_label(brief) or ("YC" if job.source == "yc" else "")
     saved = bool(user and s.get(SavedJob, (user.id, job.id)))
     return render(request, "job_detail.html", {"user": user, "job": job, "ld": ld_json, "similar": similar,
                                                 "tips": tips_for(job.role_category), "saved": saved,
                                                 "asks": asks,
+                                                "brief": brief,
+                                                "brief_badge": brief_badge,
                                                 "tg_channel": channel_for(job),
                                                 "bot": get_settings().telegram_bot_username,
                                                 "canonical": f"/jobs/{job.id}/{slugify(job.title + ' ' + job.company)}"})
@@ -669,7 +836,7 @@ def sitemap(s: Session = Depends(get_db)):
     base = get_settings().base_url
     urls: list[tuple[str, str]] = [
         (u, "") for u in (
-            "/", "/jobs", "/us-jobs", "/europe-jobs", "/remote-jobs", "/hidden-jobs", "/fresher-jobs",
+            "/", "/jobs", "/funded-startups", "/us-jobs", "/europe-jobs", "/remote-jobs", "/hidden-jobs", "/fresher-jobs",
             "/remote-internships", "/off-campus-drives", "/telegram",
             "/tools/stipend-calculator", "/reports/fresher-hiring", "/for-companies", "/browse", "/blog",
             "/cold-emails", "/about", "/help", "/pricing", "/contact", "/privacy", "/terms", "/docs",

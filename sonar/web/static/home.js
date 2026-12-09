@@ -124,76 +124,183 @@
     const btn = $("[data-try-btn]", tryRoot);
     const err = $("[data-try-err]", tryRoot);
     const empty = $("[data-try-empty]", tryRoot);
+    const loadBox = $("[data-try-loading]", tryRoot);
+    const statusEl = $("[data-try-status]", tryRoot);
     const resBox = $("[data-try-res]", tryRoot);
     const jobsList = $("[data-try-jobs]", tryRoot);
     const toEl = $("[data-try-to]", tryRoot);
     const subjEl = $("[data-try-subject]", tryRoot);
     const bodyEl = $("[data-try-body]", tryRoot);
     const sendLink = $("[data-try-send]", tryRoot);
-    const copyBtn = $("[data-try-copy]", tryRoot);
     const fileIn = $("[data-try-file]", tryRoot);
     const fileLabel = $("[data-try-file-label]", tryRoot);
-    if (fileIn && fileLabel) {
+    const dropZone = $("[data-try-drop]", tryRoot);
+
+    const MAX_PDF_BYTES = 2 * 1024 * 1024;
+    const runCache = new Map(); // key -> { matches, email, emails }
+    let currentData = null;
+    let loadTimers = [];
+
+    const setFileUI = (file) => {
+      if (!fileLabel) return;
+      if (file) {
+        fileLabel.textContent = file.name;
+        if (dropZone) dropZone.classList.add("has-file");
+      } else {
+        fileLabel.textContent = "Upload your resume PDF";
+        if (dropZone) dropZone.classList.remove("has-file");
+      }
+    };
+
+    if (fileIn) {
       fileIn.addEventListener("change", () => {
-        fileLabel.textContent = fileIn.files && fileIn.files[0] ? fileIn.files[0].name : "Or attach resume PDF (optional)";
+        err.hidden = true;
+        setFileUI(fileIn.files && fileIn.files[0]);
       });
     }
-    const runTry = async (jobId = "") => {
+    if (dropZone && fileIn) {
+      ["dragenter", "dragover"].forEach((ev) => dropZone.addEventListener(ev, (e) => {
+        e.preventDefault();
+        dropZone.classList.add("is-drag");
+      }));
+      ["dragleave", "drop"].forEach((ev) => dropZone.addEventListener(ev, (e) => {
+        e.preventDefault();
+        dropZone.classList.remove("is-drag");
+      }));
+      dropZone.addEventListener("drop", (e) => {
+        const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (!f) return;
+        const dt = new DataTransfer();
+        dt.items.add(f);
+        fileIn.files = dt.files;
+        err.hidden = true;
+        setFileUI(f);
+      });
+    }
+
+    const clearLoadTimers = () => {
+      loadTimers.forEach((id) => clearTimeout(id));
+      loadTimers = [];
+    };
+
+    const setLoading = (on) => {
+      clearLoadTimers();
+      btn.disabled = on;
+      if (on) {
+        btn.textContent = "Matching your resume…";
+        empty.hidden = true;
+        resBox.hidden = true;
+        if (loadBox) loadBox.hidden = false;
+        if (statusEl) {
+          statusEl.textContent = "Reading your resume PDF…";
+          loadTimers.push(setTimeout(() => { statusEl.textContent = "Matching against live hiring posts…"; }, 800));
+          loadTimers.push(setTimeout(() => { statusEl.textContent = "Drafting your sample email…"; }, 1900));
+        }
+      } else {
+        btn.textContent = "Find matches & preview email";
+        if (loadBox) loadBox.hidden = true;
+      }
+    };
+
+    const renderEmail = (em) => {
+      if (!em) return;
+      toEl.textContent = em.to_masked ? `${em.poster} <${em.to_masked}>` : em.poster;
+      subjEl.textContent = em.subject;
+      bodyEl.textContent = em.body;
+      sendLink.href = em.login_url;
+      $$(".try-job", jobsList).forEach((b) => {
+        b.classList.toggle("on", b.dataset.jobId === em.job_id);
+        b.setAttribute("aria-pressed", String(b.dataset.jobId === em.job_id));
+      });
+    };
+
+    const renderResult = (data, selectedId = "") => {
+      currentData = data;
+      const emails = data.emails || { [data.email.job_id]: data.email };
+      const active = emails[selectedId] || data.email;
+      jobsList.textContent = "";
+      data.matches.forEach((m) => {
+        const li = document.createElement("li");
+        const b = document.createElement("button");
+        b.type = "button";
+        b.dataset.jobId = m.id;
+        b.className = "try-job" + (m.id === active.job_id ? " on" : "");
+        b.setAttribute("aria-pressed", String(m.id === active.job_id));
+        const left = document.createElement("div");
+        const st = document.createElement("strong"); st.textContent = m.title;
+        const sp = document.createElement("span");
+        const bits = [m.company, m.location, m.age];
+        if (m.badge) bits.push(m.badge);
+        sp.textContent = bits.join(" · ");
+        left.append(st, sp);
+        const tag = document.createElement("em");
+        tag.textContent = m.has_email ? "Direct email" : m.source;
+        b.append(left, tag);
+        // Instant 0ms client-side switch from cached emails — zero extra network or AI calls.
+        b.addEventListener("click", () => {
+          const cachedEm = emails[m.id];
+          if (cachedEm) renderEmail(cachedEm);
+        });
+        li.append(b);
+        jobsList.append(li);
+      });
+      renderEmail(active);
+      empty.hidden = true;
+      if (loadBox) loadBox.hidden = true;
+      resBox.hidden = false;
+    };
+
+    const runTry = async () => {
       err.hidden = true;
-      btn.disabled = true;
-      const oldLabel = btn.textContent;
-      btn.textContent = jobId ? "Rewriting email…" : "Finding matches…";
+      const file = fileIn && fileIn.files && fileIn.files[0];
+      if (!file) {
+        err.textContent = "Upload your resume PDF first.";
+        err.hidden = false;
+        return;
+      }
+      if (!file.name.toLowerCase().endsWith(".pdf") && file.type && file.type !== "application/pdf") {
+        err.textContent = "Please choose a PDF file.";
+        err.hidden = false;
+        return;
+      }
+      if (file.size > MAX_PDF_BYTES) {
+        err.textContent = "Resume PDF must be under 2 MB.";
+        err.hidden = false;
+        return;
+      }
+
+      const nameVal = (form.elements.name ? form.elements.name.value : "").trim().toLowerCase();
+      const marketVal = form.elements.market ? form.elements.market.value : "india";
+      const cacheKey = `${file.name}|${file.size}|${file.lastModified}|${marketVal}|${nameVal}`;
+      if (runCache.has(cacheKey)) {
+        renderResult(runCache.get(cacheKey));
+        return;
+      }
+
+      setLoading(true);
       try {
         const fd = new FormData(form);
-        if (jobId) fd.set("job_id", jobId);
         const r = await fetch("/try", { method: "POST", body: fd });
         const data = await r.json().catch(() => ({}));
         if (!r.ok) {
           err.textContent = data.error || "Something went wrong. Try again in a moment.";
           err.hidden = false;
+          if (currentData) resBox.hidden = false;
+          else empty.hidden = false;
           return;
         }
-        jobsList.textContent = "";
-        data.matches.forEach((m) => {
-          const li = document.createElement("li");
-          const b = document.createElement("button");
-          b.type = "button";
-          b.className = "try-job" + (m.id === data.email.job_id ? " on" : "");
-          const left = document.createElement("div");
-          const st = document.createElement("strong"); st.textContent = m.title;
-          const sp = document.createElement("span");
-          sp.textContent = `${m.company} · ${m.location} · ${m.age}`;
-          left.append(st, sp);
-          const tag = document.createElement("em");
-          tag.textContent = m.has_email ? "Direct email" : m.source;
-          b.append(left, tag);
-          b.addEventListener("click", () => runTry(m.id));
-          li.append(b);
-          jobsList.append(li);
-        });
-        toEl.textContent = data.email.to_masked ? `${data.email.poster} <${data.email.to_masked}>` : data.email.poster;
-        subjEl.textContent = data.email.subject;
-        bodyEl.textContent = data.email.body;
-        sendLink.href = data.email.login_url;
-        empty.hidden = true;
-        resBox.hidden = false;
+        runCache.set(cacheKey, data);
+        renderResult(data);
       } catch {
         err.textContent = "Could not reach the server. Check your connection and try again.";
         err.hidden = false;
+        if (currentData) resBox.hidden = false;
+        else empty.hidden = false;
       } finally {
-        btn.disabled = false;
-        btn.textContent = oldLabel;
+        setLoading(false);
       }
     };
     form.addEventListener("submit", (e) => { e.preventDefault(); runTry(); });
-    if (copyBtn) {
-      copyBtn.addEventListener("click", async () => {
-        const full = `Subject: ${subjEl.textContent}\n\n${bodyEl.textContent}`;
-        try { await navigator.clipboard.writeText(full); } catch {}
-        copyBtn.textContent = "Copied";
-        setTimeout(() => { copyBtn.textContent = "Copy email"; }, 1800);
-      });
-    }
   }
 
   /* ---------------------------------------------------------------- entrances: heading, then text, then fragment */

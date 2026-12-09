@@ -23,6 +23,7 @@
       {% if job.job_type and job.job_type != 'unknown' %}<span>{{ job.job_type.replace('_',' ')|capitalize }}</span>{% endif %}
       {% if job.level and job.level != 'unknown' %}<span>{{ job.level|capitalize }}</span>{% endif %}
       {% if job.stipend_min %}<span class="is-pay">{{ job.stipend_min|inr }}{% if job.stipend_max and job.stipend_max != job.stipend_min %}–{{ job.stipend_max|inr }}{% endif %}/mo</span>{% elif job.salary_range %}<span class="is-pay">{{ job.salary_range }}</span>{% endif %}
+      {% if brief_badge %}<span>{{ brief_badge }}</span>{% endif %}
       {% if job.is_hidden %}<span>Posted on {{ src }}, not on any job portal</span>{% endif %}
     </div>
   </header>
@@ -89,6 +90,22 @@
   </aside>
 
   <article class="jd-body">
+    {% if brief and (brief.product or (brief.source_url and (brief.funding_stage or brief.funding_amount or brief.yc_batch))) %}
+    <section class="card" style="margin-bottom:24px" aria-label="Verified company context">
+      <h2 style="margin-top:0">About {{ job.company or 'this company' }}{% if brief_badge %} <span class="tag">{{ brief_badge }}</span>{% endif %}</h2>
+      {% if brief.product %}<p style="margin:6px 0">{{ brief.product }}</p>{% endif %}
+      <p class="small muted" style="margin:6px 0 0">
+        {% if brief.yc_batch %}YC {{ brief.yc_batch }}{% endif %}
+        {% if brief.source_url and (brief.funding_stage or brief.funding_amount) %}
+          {% if brief.yc_batch %} · {% endif %}
+          {{ [brief.funding_stage, brief.funding_amount, brief.funding_date]|select|join(' · ') }}
+          {% if brief.investors %} · Backed by {{ brief.investors|join(', ') }}{% endif %}
+        {% endif %}
+        {% if brief.website %} · <a href="{{ brief.website }}" rel="nofollow noopener" target="_blank">Website &#8599;</a>{% endif %}
+        {% if brief.source_url %} · <a href="{{ brief.source_url }}" rel="nofollow noopener" target="_blank">Source &#8599;</a>{% endif %}
+      </p>
+    </section>
+    {% endif %}
     {% if job.summary and job.summary[:80] not in job.raw_text %}<p class="jd-summary">{{ job.summary }}</p>{% endif %}
     <h2>What they're asking for</h2>
     {% if asks.experience or asks.degree or asks.skills %}

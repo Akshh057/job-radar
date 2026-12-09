@@ -338,6 +338,65 @@ def manager_available(s: Session, email: str) -> bool:
     return manager_sends_this_week(s, email) < get_settings().max_sends_per_manager_week
 
 
+_NON_PERSON_WORDS = {
+    "team", "hiring", "careers", "career", "recruiting", "recruiter", "recruiters", "talent",
+    "hr", "admin", "official", "staffing", "agency", "demo", "poster", "jobs", "job", "board",
+    "support", "hello", "info", "contact", "company", "startup", "labs", "lab", "tech",
+    "technologies", "technology", "software", "solutions", "systems", "ventures", "capital",
+    "studio", "studios", "inc", "llc", "ltd", "pvt", "limited", "private", "india", "global",
+    "hq", "group", "media", "digital", "network", "networks", "platform", "services", "ai",
+}
+
+
+def _person_from_job(job: Job) -> Optional[dict]:
+    """Use the job's own poster/hiring-manager name (e.g. YC hiringManager or LinkedIn founder)
+    before spending a Hunter or Google News search."""
+    raw = (getattr(job, "poster_name", "") or "").strip()
+    if not raw or "@" in raw or "http" in raw.lower():
+        return None
+    ckey = ai.normalise_company(getattr(job, "company", "") or "")
+    if ckey and ai.normalise_company(raw) == ckey:
+        return None
+    cleaned = _NAME_CLEAN.sub(" ", raw)
+    words = [w for w in cleaned.split() if len(w) >= 2 and w.isalpha()]
+    if not (2 <= len(words) <= 3):
+        return None
+    if any(w.lower() in _NON_PERSON_WORDS for w in words):
+        return None
+    purl = (getattr(job, "poster_url", "") or "").strip()
+    linkedin_url = purl[:500] if "linkedin.com/in/" in purl.lower() else ""
+    return {
+        "name": " ".join(words)[:200],
+        "title": (getattr(job, "poster_title", "") or "").strip()[:300],
+        "linkedin_url": linkedin_url,
+        "email": "",
+        "verify_status": "",
+        "source": "job_poster",
+    }
+
+
+def _verify_person(person: Optional[dict], domain: str) -> tuple[str, str, str]:
+    """Verify a candidate person's email on `domain`. Returns (email, verify_status, source)."""
+    if not person:
+        return "", "none", "none"
+    if person.get("email"):
+        addr = person["email"]
+        if person.get("verify_status") == "valid":
+            return addr, "valid", person.get("source") or "hunter"
+        vstat, src = verify_email(addr)
+        return (addr if vstat == "valid" else ""), vstat, src
+    name = (person.get("name") or "").strip()
+    if name and domain:
+        for cand in candidate_emails(name, domain):
+            st_res, src = verify_email(cand)
+            if st_res == "valid":
+                return cand, st_res, src
+            if st_res == "catchall":
+                # Catch-all domain accepts every probe: don't pretend a guess is verified.
+                return "", "catchall", src
+    return "", "none", "none"
+
+
 def find_for_job(s: Session, job: Job, *, refresh_days: int = 30) -> Optional[HiringManager]:
     """Return a cached or freshly looked-up HiringManager for this job's (company, team)."""
     company = (job.company or "").strip()
@@ -345,38 +404,46 @@ def find_for_job(s: Session, job: Job, *, refresh_days: int = 30) -> Optional[Hi
     if not ckey:
         return None
     tkey = (job.role_category or "software")[:40]
+    poster_person = _person_from_job(job)
     cached = s.scalars(
         select(HiringManager).where(HiringManager.company_key == ckey, HiringManager.team_key == tkey)
     ).first()
-    if cached and cached.checked_at and cached.checked_at >= _now() - timedelta(days=refresh_days):
-        return cached
+    fresh = bool(cached and cached.checked_at and cached.checked_at >= _now() - timedelta(days=refresh_days))
+    if fresh:
+        # If cached already succeeded, or there is no new human poster name on this job to try, reuse cache.
+        new_poster = bool(
+            poster_person
+            and cached.verify_status not in ("valid", "catchall")
+            and poster_person["name"].lower() != (cached.name or "").strip().lower()
+        )
+        if not new_poster:
+            return cached
 
-    domain = resolve_company_domain(company, job.post_url or "", job.apply_contact or "")
-    person = _hunter_find_person(domain, tkey) if domain else None
-    if not person:
-        person = _public_find_person(company, tkey)
+    domain = (cached.domain if cached and cached.domain else "") or resolve_company_domain(
+        company, job.post_url or "", job.apply_contact or ""
+    )
 
+    person: Optional[dict] = None
     email, vstat, source = "", "none", "none"
+
+    # 1. Try the known hiring manager / founder from the job itself (e.g. YC hiringManager or founder post).
+    if poster_person and domain:
+        p_email, p_vstat, p_src = _verify_person(poster_person, domain)
+        if p_vstat in ("valid", "catchall"):
+            person, email, vstat, source = poster_person, p_email, p_vstat, f"job_poster:{p_src}" if p_src else "job_poster"
+
+    # 2. Otherwise fall back to Hunter Domain Search -> public LinkedIn search.
+    if vstat not in ("valid", "catchall"):
+        fallback = (_hunter_find_person(domain, tkey) if domain else None) or _public_find_person(company, tkey)
+        if fallback:
+            f_email, f_vstat, f_src = _verify_person(fallback, domain)
+            person, email, vstat, source = fallback, f_email, f_vstat, f_src
+        elif poster_person:
+            person = poster_person
+
     name = (person or {}).get("name", "")
     title = (person or {}).get("title", "")
     linkedin_url = (person or {}).get("linkedin_url", "")
-
-    if person and person.get("email"):
-        email = person["email"]
-        if person.get("verify_status") == "valid":
-            vstat, source = "valid", person.get("source") or "hunter"
-        else:
-            vstat, source = verify_email(email)
-    elif name and domain:
-        for cand in candidate_emails(name, domain):
-            st_res, src = verify_email(cand)
-            if st_res == "valid":
-                email, vstat, source = cand, st_res, src
-                break
-            if st_res == "catchall":
-                # Catch-all domain accepts every probe: don't pretend a guess is verified.
-                email, vstat, source = "", "catchall", src
-                break
 
     if cached:
         cached.company = company[:200]
@@ -386,7 +453,7 @@ def find_for_job(s: Session, job: Job, *, refresh_days: int = 30) -> Optional[Hi
         cached.linkedin_url = linkedin_url[:500]
         cached.email = email[:320] if vstat == "valid" else ""
         cached.verify_status = vstat
-        cached.source = source
+        cached.source = source[:40]
         cached.checked_at = _now()
         row = cached
     else:
@@ -394,7 +461,7 @@ def find_for_job(s: Session, job: Job, *, refresh_days: int = 30) -> Optional[Hi
             company_key=ckey, team_key=tkey, company=company[:200], domain=domain[:200],
             name=name[:200], title=title[:300], linkedin_url=linkedin_url[:500],
             email=email[:320] if vstat == "valid" else "",
-            verify_status=vstat, source=source, checked_at=_now(),
+            verify_status=vstat, source=source[:40], checked_at=_now(),
         )
         s.add(row)
     s.flush()

@@ -331,6 +331,18 @@ def ingest_raw(raw: dict, max_age_days: float) -> bool:
         return False
     saved = save_job(job)
     if saved:
+        if raw.get("source") == "yc" and job.get("company") and (raw.get("yc_batch") or raw.get("company_one_liner")):
+            from sonar.services import company_intel
+
+            with session_scope() as s:
+                company_intel.record_yc_brief(
+                    s,
+                    job["company"],
+                    raw.get("yc_batch", ""),
+                    raw.get("company_one_liner", ""),
+                    job["post_url"],
+                    skills=job.get("skills") or [],
+                )
         log.info("new job: %s at %s (%s)", job["title"], job["company"], job["source"])
     return saved
 

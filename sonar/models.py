@@ -292,6 +292,33 @@ class HiringManager(Base):
     created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
 
 
+class CompanyBrief(Base):
+    """Cached, source-grounded company context (funding, YC batch, product, ATS board) per company.
+
+    Built once per company (30-day TTL) so AI cost scales with companies, never jobs x students,
+    and outbound cold emails never guess or invent funding/product claims.
+    """
+
+    __tablename__ = "company_briefs"
+
+    company_key: Mapped[str] = mapped_column(String(120), primary_key=True)
+    company: Mapped[str] = mapped_column(String(200), default="")
+    website: Mapped[str] = mapped_column(String(500), default="")
+    product: Mapped[str] = mapped_column(String(500), default="")
+    yc_batch: Mapped[str] = mapped_column(String(30), default="")
+    funding_stage: Mapped[str] = mapped_column(String(60), default="")
+    funding_amount: Mapped[str] = mapped_column(String(60), default="")
+    funding_date: Mapped[str] = mapped_column(String(40), default="")
+    investors: Mapped[list[str]] = mapped_column(ARRAY(String), default=list)
+    tech_stack: Mapped[list[str]] = mapped_column(ARRAY(String), default=list)
+    source_url: Mapped[str] = mapped_column(String(1000), default="")
+    source_urls: Mapped[list[str]] = mapped_column(ARRAY(String), default=list)
+    ats_board: Mapped[str] = mapped_column(String(200), default="")  # e.g. greenhouse:acme, lever:acme, ashby:acme
+    is_recently_funded: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    checked_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
+
+
 class ReferralRequest(Base):
     __tablename__ = "referral_requests"
     __table_args__ = (UniqueConstraint("user_id", "job_id", "referrer_id"),)

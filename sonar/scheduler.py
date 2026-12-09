@@ -28,6 +28,8 @@ def schedule() -> list[tuple[str, int, bool]]:
         ("scrape_hn", 3600, True),
         ("scrape_feeds", 2 * 3600, True),   # Y Combinator, Remotive, RemoteOK, Himalayas, Arbeitnow, Jobicy, WWR
         ("scrape_boards", 3 * 3600, True),  # company career pages change slowly
+        ("discover_funded", 12 * 3600, True),  # recently funded startups + auto-discovered ATS boards
+        ("enrich_companies", 6 * 3600, True),  # cache source-grounded product/funding briefs once per company
         ("reextract", 1800, s.ai_enabled),  # posts saved while Gemini was down get read again
         ("followups_scan", 1800, True),
         ("cleanup", 86400, True),

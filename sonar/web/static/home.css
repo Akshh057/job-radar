@@ -158,13 +158,33 @@
   transition: border-color .15s var(--e), background-color .15s var(--e); }
 .try-field input:focus, .try-field select:focus, .try-field textarea:focus { border-color: var(--ink); background: #fff; outline: none; }
 .try-field textarea { resize: vertical; min-height: 84px; }
-.try-upload-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; justify-content: space-between; margin-top: 2px; }
-.try-file { display: inline-flex; align-items: center; gap: 8px; padding: 10px 14px; border: 1px dashed var(--line-2);
-  border-radius: var(--r); background: var(--soft); color: var(--ink-2); font-size: .875rem; font-weight: 600; cursor: pointer; }
-.try-file:hover { border-color: var(--ink); color: var(--ink); }
-.try-file input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.try-hp { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.try-drop { position: relative; display: flex; align-items: center; gap: 12px; padding: 14px 16px;
+  border: 1.5px dashed var(--line-2); border-radius: 14px; background: var(--soft); color: var(--ink-2);
+  cursor: pointer; transition: border-color .15s var(--e), background-color .15s var(--e); }
+.try-drop:hover, .try-drop.is-drag { border-color: var(--ink); background: #fff; color: var(--ink); }
+.try-drop.has-file { border-style: solid; border-color: var(--ink); background: #fff; }
+.try-drop input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.try-drop-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.try-drop-txt strong { font-size: .9rem; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.try-drop-txt small { font-size: .78rem; color: var(--muted); font-weight: 500; }
+.try-submit-row { display: flex; margin-top: 2px; }
+.try-submit-row .hs-btn { width: 100%; justify-content: center; gap: 10px; }
 .try-err { margin: 0; color: #b91c1c; font-size: .875rem; font-weight: 600; }
 .try-right { background: var(--soft); border-radius: 16px; padding: 22px; min-height: 320px; display: flex; flex-direction: column; justify-content: center; }
+.try-loading { display: flex; flex-direction: column; gap: 14px; }
+.try-loading[hidden] { display: none; }
+.try-load-head { display: flex; align-items: center; gap: 10px; font-size: .875rem; font-weight: 700; color: var(--ink); }
+.try-spin { width: 16px; height: 16px; border: 2px solid var(--line-2); border-top-color: var(--violet);
+  border-radius: 50%; animation: try-rot .75s linear infinite; flex: none; }
+@keyframes try-rot { to { transform: rotate(360deg); } }
+.try-skel-list { display: grid; gap: 8px; }
+.try-skel { border-radius: 12px; background: linear-gradient(90deg, #eceef5 25%, #f6f7fb 50%, #eceef5 75%);
+  background-size: 200% 100%; animation: try-shimmer 1.3s ease-in-out infinite; }
+.try-skel-job { height: 56px; }
+.try-skel-mail { height: 180px; border-radius: 14px; }
+@keyframes try-shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .try-spin, .try-skel { animation: none; } }
 .try-eyebrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
   margin: 0 0 14px; font-size: .8125rem; font-weight: 800; color: var(--violet); text-transform: uppercase; letter-spacing: .04em; }
 .try-hint { font-weight: 600; color: var(--muted); text-transform: none; letter-spacing: 0; }
@@ -187,7 +207,7 @@
 .try-mail-head div { display: grid; grid-template-columns: 64px 1fr; gap: 8px; }
 .try-mail-head span { color: var(--muted); font-weight: 600; }
 .try-mail-head strong { color: var(--ink); font-weight: 700; overflow-wrap: anywhere; }
-.try-mail-body { margin: 0 0 16px; white-space: pre-wrap; font: 500 .9375rem/1.6 var(--font); color: var(--ink-2); }
+.try-mail-body { margin: 0 0 16px; white-space: pre-wrap; font: 500 .9375rem/1.6 var(--font); color: var(--ink-2); user-select: none; -webkit-user-select: none; }
 .try-mail-acts { display: flex; flex-wrap: wrap; gap: 10px; }
 .try-mail-acts .hs-btn { min-height: 44px; font-size: .9rem; padding: 0 18px; }
 .try-mail-acts .hs-btn-google { padding-left: 8px; }

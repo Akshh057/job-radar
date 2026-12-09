@@ -44,12 +44,14 @@ def _student(s, user_id: int) -> dict:
         "resume_text": p.resume_text if p else "",
         "resume_path": p.resume_path if p else "",
         "skills": p.skills if p else [],
+        "career_profile": (p.career_profile or {}) if p else {},
     }
 
 
 def _job(job: Job) -> dict:
     return {c: getattr(job, c) for c in (
-        "id", "title", "company", "raw_text", "poster_name", "post_url", "direct_email", "apply_contact")}
+        "id", "title", "company", "raw_text", "summary", "skills", "work_profile",
+        "poster_name", "post_url", "direct_email", "apply_contact")}
 
 
 def _dash(path: str = "") -> str:
@@ -120,7 +122,10 @@ def prepare_application(s, user_id: int, job_id: str) -> Application:
     student = _student(s, user_id)
     app = Application(user_id=user_id, job_id=job_id)
     if job.direct_email:
-        email = ai.write_application(student, _job(job))
+        from sonar.services import company_intel
+
+        brief = company_intel.brief_for_job(s, job)
+        email = ai.write_application(student, _job(job), company_brief=brief)
         app.to_email = job.direct_email
         app.subject = email.subject[:300]
         app.body = email.body
@@ -509,6 +514,7 @@ def cold_referral_kit(student: dict, job: Job) -> dict:
     """Fallback when no public 'happy to refer' post was found: a LinkedIn People Search link
     targeting employees at the company + a crisp, personalized referral DM ready to copy."""
     from urllib.parse import quote_plus
+    from sonar import career
 
     role_kw = {
         "software": "Software Engineer", "data": "Data", "product": "Product Manager",
@@ -516,16 +522,26 @@ def cold_referral_kit(student: dict, job: Job) -> dict:
         "finance": "Finance", "hr": "Recruiter", "operations": "Operations",
     }.get(job.role_category or "", "Hiring")
     q = f"{job.company} {role_kw}".strip()
-    skills = [s for s in (student.get("skills") or []) if s][:3]
-    skill_line = f" with experience in {', '.join(skills)}" if skills else ""
-    me = (student.get("name") or "").split(" ")[0] or "Me"
-    dm = (
-        f"Hi,\n\n"
-        f"I saw {job.company} is hiring for {job.title} and noticed you're on the team. "
-        f"I'm interested in the role{skill_line} and would love to be considered.\n\n"
+    skills = [ai.clean_human_text(s) for s in (student.get("skills") or []) if s][:3]
+    me = ai.clean_human_text((student.get("name") or "").split(" ")[0] or "Me")
+    company = ai.clean_human_text(job.company or "your team")
+    title = ai.clean_human_text(job.title or "the open role")
+    cp = student.get("career_profile") or {}
+    proofs = career.select_proof_points(
+        cp.get("proof_points") or [], student.get("resume_text") or "", _job(job), limit=1
+    )
+    if proofs:
+        proof_line = ai.clean_human_text(proofs[0].get("summary") or "").rstrip(".")[:125] + "."
+    elif skills:
+        proof_line = f"I work hands on with {' '.join(skills)}."
+    else:
+        proof_line = "I build and ship in this exact area."
+    dm = ai.clean_human_text(
+        f"Hey\n\n"
+        f"Saw {company} is hiring for {title} and noticed you are on the team. {proof_line}\n\n"
         f"Would you be open to referring me or pointing me to the right person? "
-        f"Happy to share my resume and the job link ({job.post_url}).\n\n"
-        f"Thanks so much,\n{me}"
+        f"Happy to share my resume and the role link ({job.post_url}).\n\n"
+        f"{me}"
     )
     return {
         "linkedin_url": f"https://www.linkedin.com/search/results/people/?keywords={quote_plus(q)}",
@@ -566,9 +582,12 @@ def request_referral(s, user_id: int, job_id: str) -> str:
                 dedupe_key=f"find_referrers:{co_key}:{user_id}:{job_id}")
         return SEARCHING_MSG.format(company=job.company)
     ref = refs[0]
+    from sonar.services import company_intel
+
+    brief = company_intel.brief_for_job(s, job)
     email = ai.write_referral_ask(_student(s, user_id), _job(job),
                                   {"name": ref.name, "headline": ref.headline, "evidence": ref.evidence,
-                                   "post_url": ref.post_url}, by_email=bool(ref.email))
+                                   "post_url": ref.post_url}, by_email=bool(ref.email), company_brief=brief)
     req = ReferralRequest(user_id=user_id, job_id=job_id, referrer_id=ref.id, subject=email.subject[:300],
                           message=email.body, status="draft" if ref.email else "manual")
     s.add(req)

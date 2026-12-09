@@ -47,12 +47,43 @@ def _scrape_linkedin(payload: dict) -> None:
 
 @handler("scrape_boards")
 def _scrape_boards(payload: dict) -> None:
-    from sonar.sources.boards import board_posts
+    from sonar.models import CompanyBrief
+    from sonar.sources.boards import FETCHERS, board_posts, load_boards
 
     with session_scope() as s:  # SmartRecruiters roles we have: skip their description calls
         urls = s.scalars(select(Job.post_url).where(Job.source == "smartrecruiters")).all()
+        discovered = s.scalars(select(CompanyBrief.ats_board).where(CompanyBrief.ats_board != "")).all()
     known = {"/".join(u.split("/")[3:5]).split("-", 1)[0].lower() for u in urls}
-    _fan_out(board_posts(known_sr=known), "boards")
+    board_list = list(load_boards())
+    seen = set(board_list)
+    for entry in discovered:
+        if ":" in entry:
+            kind, _, name = entry.partition(":")
+            pair = (kind.strip(), name.strip())
+            if pair[0] in FETCHERS and pair[1] and pair not in seen:
+                seen.add(pair)
+                board_list.append(pair)
+    _fan_out(board_posts(boards=board_list, known_sr=known), "boards")
+
+
+@handler("discover_funded")
+def _discover_funded(payload: dict) -> None:
+    from sonar.sources.funded import discover_funded_startups
+
+    res = discover_funded_startups(
+        queries=payload.get("queries"),
+        limit=int(payload.get("limit") or 20),
+    )
+    if res.get("posts"):
+        _fan_out(res["posts"], "funded")
+
+
+@handler("enrich_companies")
+def _enrich_companies(payload: dict) -> None:
+    from sonar.services.company_intel import enrich_recent_companies
+
+    n = enrich_recent_companies(limit=int(payload.get("limit") or 25))
+    log.info("enriched %d company briefs", n)
 
 
 @handler("scrape_feeds")

@@ -88,6 +88,10 @@ def main() -> None:
     sub.add_parser("dodo-products", help="create the Pro and boost products in Dodo; prints the .env lines")
     em = sub.add_parser("enrich-managers", help="find and cache verified hiring-manager emails for recent link-only jobs")
     em.add_argument("--limit", type=int, default=25)
+    ec = sub.add_parser("enrich-companies", help="cache source-grounded funding and product briefs for recent companies")
+    ec.add_argument("--limit", type=int, default=25)
+    df = sub.add_parser("discover-funded", help="find recently funded startups, cache briefs, and probe public ATS boards")
+    df.add_argument("--limit", type=int, default=20)
     ix = sub.add_parser("index-jobs", help="ping Google Indexing API and IndexNow with the freshest job URLs")
     ix.add_argument("--limit", type=int, default=100)
     args = parser.parse_args()
@@ -159,6 +163,17 @@ def main() -> None:
         from sonar.services.manager_finder import enrich_recent_jobs
 
         print(f"verified {enrich_recent_jobs(args.limit)} hiring-manager emails")
+    elif args.cmd == "enrich-companies":
+        from sonar.services.company_intel import enrich_recent_companies
+
+        print(f"enriched {enrich_recent_companies(args.limit)} company briefs")
+    elif args.cmd == "discover-funded":
+        from sonar.sources.funded import discover_funded_startups
+        from sonar.tasks import _fan_out
+
+        res = discover_funded_startups(limit=args.limit)
+        queued = _fan_out(res["posts"], "funded") if res["posts"] else 0
+        print(f"leads={res['leads']} briefs={res['briefs']} boards={len(res['boards'])} queued_jobs={queued}")
     elif args.cmd == "index-jobs":
         from sonar.services.google_indexing import index_recent_jobs
 

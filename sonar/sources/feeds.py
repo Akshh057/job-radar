@@ -215,7 +215,7 @@ def yc_jobs(client: httpx.Client, paths: list[str] | None = None) -> list[dict]:
             summary = f"{title} at {company}" + (f" (YC {batch})" if batch else "")
             if one_liner:
                 summary += f" — {one_liner}"
-            out.append(_make(
+            item = _make(
                 source="yc",
                 url=rel_url if rel_url.startswith("http") else f"https://www.ycombinator.com{rel_url}",
                 title=title,
@@ -232,7 +232,12 @@ def yc_jobs(client: httpx.Client, paths: list[str] | None = None) -> list[dict]:
                 poster_name=hm_name or company,
                 poster_headline=f"YC {batch}" if batch else "",
                 posted_at=_utc_ts(j.get("createdAt") or j.get("lastActive")),
-            ))
+            )
+            if batch:
+                item["yc_batch"] = batch
+            if one_liner:
+                item["company_one_liner"] = one_liner
+            out.append(item)
     return out
 
 

@@ -71,7 +71,7 @@ class _RateLimiter:
         self._lock = threading.Lock()
         self._calls: deque[float] = deque()
 
-    def wait(self, rpm: int) -> None:
+    def wait(self, rpm: int, max_wait: Optional[float] = None) -> None:
         if rpm <= 0:
             return
         while True:
@@ -83,6 +83,8 @@ class _RateLimiter:
                     self._calls.append(now)
                     return
                 sleep_for = 60 - (now - self._calls[0])
+            if max_wait is not None and sleep_for > max_wait:
+                raise TimeoutError("rate limit window busy")
             time.sleep(max(sleep_for, 0.05))
 
 
@@ -110,10 +112,11 @@ def _code(e: Exception):
     return getattr(e, "code", None) or getattr(getattr(e, "response", None), "status_code", None)
 
 
-def _gemini(model: str, schema: type[BaseModel], system: str, user: str, temperature: float):
+def _gemini(model: str, schema: type[BaseModel], system: str, user: str, temperature: float,
+            max_wait: Optional[float] = None):
     from google.genai import types
 
-    _limiter.wait(get_settings().ai_rpm)
+    _limiter.wait(get_settings().ai_rpm, max_wait=max_wait)
     resp = client().models.generate_content(model=model, contents=user, config=types.GenerateContentConfig(
         system_instruction=system, response_mime_type="application/json",
         response_schema=schema, temperature=temperature))
@@ -124,14 +127,15 @@ def _gemini(model: str, schema: type[BaseModel], system: str, user: str, tempera
     return schema.model_validate(parsed) if isinstance(parsed, dict) else parsed
 
 
-def _groq(model: str, schema: type[BaseModel], system: str, user: str, temperature: float):
+def _groq(model: str, schema: type[BaseModel], system: str, user: str, temperature: float,
+          max_wait: Optional[float] = None):
     """Groq's OpenAI-compatible chat API with a JSON schema; the reply is checked with pydantic."""
     import httpx
 
     global _groq_http
     if _groq_http is None:
         _groq_http = httpx.Client(base_url="https://api.groq.com/openai/v1", timeout=60)
-    _groq_limiter.wait(get_settings().groq_rpm)
+    _groq_limiter.wait(get_settings().groq_rpm, max_wait=max_wait)
     body = {
         "model": model, "temperature": temperature, "max_completion_tokens": 3000,
         "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
@@ -221,8 +225,8 @@ def _parse(schema: type[BaseModel], system: str, user: str, writer: bool = False
             if left is None:
                 return call(model, schema, system, user, temperature)
             step = min(left, WEB_MODEL_TIMEOUT)
-            return _pool.submit(call, model, schema, system, user, temperature).result(timeout=step)
-        except FutureTimeout:
+            return _pool.submit(call, model, schema, system, user, temperature, max(0.2, step - 0.5)).result(timeout=step)
+        except (FutureTimeout, TimeoutError):
             last = TimeoutError(f"{key} took longer than the time limit")
             _resting[key] = time.monotonic() + TIMEOUT_COOLDOWN
             log.warning("%s too slow for a web request (%.1fs); trying next model", key, step)
@@ -394,6 +398,12 @@ def extract_job(raw_text: str, poster_name: str = "", poster_headline: str = "",
 
 # ---------------------------------------------------------------- resumes
 
+class ProofPoint(BaseModel):
+    title: str = Field(default="", description="Short name of the project or role, e.g. 'Payment Queue Service'")
+    summary: str = Field(default="", description="One concrete sentence of what they built/shipped and any real metric from the resume")
+    skills: list[str] = Field(default_factory=list, description="Up to 6 lowercase technologies/tools used in this project")
+
+
 class ResumeProfile(BaseModel):
     name: str
     email: str = ""
@@ -434,7 +444,17 @@ class ResumeProfile(BaseModel):
         default_factory=list,
         description="1-6 concrete kinds of work they have actually done across their career/projects.",
     )
+    proof_points: list[ProofPoint] = Field(
+        default_factory=list,
+        description="3 to 6 concrete projects or work achievements with what they built, tools used, and real "
+                    "numbers/outcomes from the resume. Never invent anything.",
+    )
     summary: str = Field(default="", description="Three sentences in third person: background, strongest work, what they want")
+
+    @field_validator("proof_points", mode="before")
+    @classmethod
+    def _norm_proof_points(cls, v):
+        return [] if v is None else v
 
     @field_validator("suggested_roles", mode="before")
     @classmethod
@@ -569,17 +589,24 @@ _WRITER_SYSTEM = (
     "You write short direct cold emails for job seekers sent from their own Gmail to a founder or "
     "hiring manager. Sound like a real sharp person texting a peer at work: more than casual and "
     "less than professional. Zero AI slop. Never use phrases like I hope this finds you well, I am "
-    "writing to express my interest, thrilled, excited, passionate, leverage, synergy, robust, delve, "
-    "would love the opportunity, open to a quick 10 min chat, quick chat, coffee chat, hop on a call, "
-    "pick your brain, looking forward to hearing from you, reach out, or hit the ground running. "
-    "Grab attention in the first two lines by naming the role and one concrete thing they built or "
-    "shipped from the resume. End plainly like a normal person such as Attached my resume below. "
-    "Let me know if you are still looking and want to talk. Never invent experience numbers or links "
-    "that are not in the resume. Strict punctuation rule: do not use any commas, apostrophes, "
-    "semicolons, em dashes, or exclamation marks anywhere in the subject or body. Write short clean "
-    "sentences using only periods question marks and line breaks. Expand contractions like I am and "
-    "do not instead of using apostrophes. Plain text only. Under 80 words. Sign with just the "
-    "senders first name."
+    "writing to express my interest, I wanted to reach out, thrilled, excited, passionate, leverage, "
+    "synergy, robust, delve, seamlessly, cutting edge, game changing, fast paced, deeply, genuinely, "
+    "incredibly, truly, uniquely, would love the opportunity, open to a quick 10 min chat, quick chat, "
+    "coffee chat, hop on a call, pick your brain, looking forward to hearing from you, reach out, or "
+    "hit the ground running. Structural unslop rules: never use negative parallelisms like not just X "
+    "but Y or not only X but also Y or more than just. Never pad sentences with rule of three lists "
+    "or rhetorical questions or throat clearing intros like As a passionate or With my background in. "
+    "Put one concrete thought in each short sentence using direct active verbs. Grab attention in the "
+    "first two lines by naming the role and one concrete thing they built or shipped from the resume "
+    "that fits what the company is building. Only mention company funding, investors, YC batch, or "
+    "product facts if explicitly provided in the prompt: never guess or invent company details, "
+    "experience numbers, or links. End plainly like a normal person such as Attached my resume below. "
+    "Let me know if you are still looking and want to talk. Strict format rules: plain text only, "
+    "never use Markdown (no bold, italics, headings, bullets, or markdown links). Strict punctuation "
+    "rule: do not use any commas, apostrophes, semicolons, em dashes, or exclamation marks anywhere "
+    "in the subject or body. Write short clean sentences using only periods question marks and line "
+    "breaks. Expand contractions like I am and do not instead of using apostrophes. Under 80 words. "
+    "Sign with just the senders first name."
 )
 
 _CONTRACTIONS = (
@@ -596,10 +623,20 @@ _CONTRACTIONS = (
     (r"\bhasn['’]t\b", "has not"), (r"\bhadn['’]t\b", "had not"),
 )
 
+_MD_LINK = re.compile(r"\[([^\]]+)\]\((https?://[^)\s]+)\)")
+_MD_BOLD_ITALIC = re.compile(r"(\*\*|__|\*)([^\n*]+?)\1")
+_MD_HEADING = re.compile(r"^\s*#{1,6}\s+", re.M)
+_MD_BULLET = re.compile(r"^\s*(?:[-*•●▪]+|\d+[.)])\s+", re.M)
+
 
 def clean_human_text(text: str) -> str:
-    """Enforce the no-slop human style: no apostrophes, commas, semicolons, em-dashes, or !."""
+    """Enforce plain-text unslop style: strip Markdown, expand contractions, no , ; ' — !."""
     out = text or ""
+    out = _MD_LINK.sub(r"\1", out)
+    out = _MD_HEADING.sub("", out)
+    out = _MD_BULLET.sub("", out)
+    for _ in range(2):
+        out = _MD_BOLD_ITALIC.sub(r"\2", out)
     for pat, rep in _CONTRACTIONS:
         def _match_case(m, r=rep):
             s = m.group(0)
@@ -615,6 +652,44 @@ def clean_human_text(text: str) -> str:
 
 def _clean_email(email: Email) -> Email:
     return Email(subject=clean_human_text(email.subject), body=clean_human_text(email.body))
+
+
+def _format_company_context(brief: Optional[dict]) -> str:
+    """Compact, strictly source-grounded company context block for outbound writers."""
+    if not brief or not isinstance(brief, dict):
+        return ""
+    lines: list[str] = []
+    if brief.get("product"):
+        lines.append(f"What they build: {brief['product']}")
+    if brief.get("yc_batch"):
+        lines.append(f"YC batch: {brief['yc_batch']}")
+    funding_bits = [b for b in (brief.get("funding_stage"), brief.get("funding_amount"), brief.get("funding_date")) if b]
+    if funding_bits and brief.get("source_url"):
+        inv = ", ".join(brief.get("investors") or [])
+        line = "Funding: " + " · ".join(funding_bits) + (f" (backed by {inv})" if inv else "")
+        lines.append(line)
+    if brief.get("tech_stack"):
+        lines.append("Tech stack: " + ", ".join((brief.get("tech_stack") or [])[:8]))
+    if not lines:
+        return ""
+    return (
+        "Verified company facts (only mention what is listed here; never guess or add details):\n"
+        + "\n".join(lines)
+        + "\n\n"
+    )
+
+
+def _select_matched_proofs(student: dict, job: dict, brief: Optional[dict]) -> list[dict]:
+    from sonar import career
+
+    cp = student.get("career_profile") or {}
+    return career.select_proof_points(
+        cp.get("proof_points") or student.get("proof_points") or [],
+        student.get("resume_text") or "",
+        job,
+        company_brief=brief,
+        limit=2,
+    )
 
 
 def _extract_proof_line(resume_text: str) -> str:
@@ -646,19 +721,42 @@ def _extract_proof_line(resume_text: str) -> str:
     return best + "."
 
 
-def write_application(student: dict, job: dict) -> Email:
+def write_application(
+    student: dict,
+    job: dict,
+    company_brief: Optional[dict] = None,
+    *,
+    fast: bool = False,
+) -> Email:
+    brief = company_brief or job.get("company_brief")
     if not get_settings().ai_enabled:
-        return _template_application(student, job)
+        return _template_application(student, job, brief)
+    proofs = _select_matched_proofs(student, job, brief)
+    proof_block = ""
+    if proofs:
+        proof_lines = [
+            f"- {p['title']}: {p['summary']}" if p.get("title") else f"- {p['summary']}"
+            for p in proofs
+        ]
+        proof_block = (
+            "Most relevant projects/achievements from this candidate for this role (anchor the email on the best one):\n"
+            + "\n".join(proof_lines)
+            + "\n\n"
+        )
+    company_block = _format_company_context(brief)
     user = (
         f"Write a short attention grabbing email to the person who posted this opening.\n\n"
         f"Role: {job['title']} at {job['company'] or 'their company'}\n"
         f"Poster: {job.get('poster_name') or 'the hiring team'}\n"
-        f"Post: {job['raw_text'][:3000]}\n\n"
-        f"Candidate: {student['name']}\nResume:\n{student['resume_text'][:6000]}\n\n"
-        "Say the resume is attached. Zero commas. Zero apostrophes. Zero AI cliches."
+        f"Post: {job['raw_text'][:2800]}\n\n"
+        f"{company_block}"
+        f"Candidate: {student['name']}\n"
+        f"{proof_block}"
+        f"Resume excerpt:\n{student['resume_text'][:4000]}\n\n"
+        "Say the resume is attached. Plain text only. Zero markdown. Zero commas. Zero apostrophes. Zero AI cliches."
     )
     try:
-        return _clean_email(_parse(Email, _WRITER_SYSTEM, user, writer=True))
+        return _clean_email(_parse(Email, _WRITER_SYSTEM, user, writer=not fast))
     except Exception:
         from sonar.queue import final_attempt
 
@@ -666,7 +764,7 @@ def write_application(student: dict, job: dict) -> Email:
             raise  # a background task with retries left: try the AI again later
         # A web request, or the last try of a background task: a plain email beats no email.
         log.warning("application writer unavailable; using the template", exc_info=True)
-        return _template_application(student, job)
+        return _template_application(student, job, brief)
 
 
 class ReferrerCheck(BaseModel):
@@ -696,45 +794,65 @@ def check_referrer(company: str, poster_name: str, text: str) -> Optional[Referr
         return None
 
 
-def write_referral_ask(student: dict, job: dict, referrer: dict, by_email: bool = True) -> Email:
+def write_referral_ask(
+    student: dict,
+    job: dict,
+    referrer: dict,
+    by_email: bool = True,
+    company_brief: Optional[dict] = None,
+) -> Email:
+    brief = company_brief or job.get("company_brief")
     if not get_settings().ai_enabled:
-        return _template_referral(student, job, referrer, by_email)
+        return _template_referral(student, job, referrer, by_email, brief)
     said = referrer.get("evidence", "")
+    proofs = _select_matched_proofs(student, job, brief)
+    proof_block = ""
+    if proofs:
+        proof_block = (
+            "Most relevant work from this candidate:\n"
+            + "\n".join(f"- {p['summary']}" for p in proofs)
+            + "\n\n"
+        )
+    company_block = _format_company_context(brief)
     user = (
         f"Write a referral request to {referrer['name']}"
         + (f" ({referrer['headline']})" if referrer.get("headline") else "")
-        + f", who works at {job['company']}.\n"
+        + f" who works at {job['company']}.\n"
         + (f'In a LinkedIn post they wrote: "{said}"\n' if said else "")
-        + f"Role: {job['title']} at {job['company']} — {job.get('post_url', '')}\n\n"
-        f"Job seeker: {student['name']}\nResume:\n{student['resume_text'][:6000]}\n\n"
-        "Only mention their post if the quote above is given, and say nothing about it beyond the quote. "
-        "If the role reads like a category ('Software role') rather than a real title, refer to it as "
+        + f"Role: {job['title']} at {job['company']} {job.get('post_url', '')}\n\n"
+        f"{company_block}"
+        f"Job seeker: {student['name']}\n"
+        f"{proof_block}"
+        f"Resume excerpt:\n{student['resume_text'][:4000]}\n\n"
+        "Only mention their post if the quote above is given and say nothing about it beyond the quote. "
+        "If the role reads like a category like Software role rather than a real title refer to it as "
         "an open role at the company instead of inventing a title. Keep it easy to say yes to. "
         + ("Say the resume is attached." if by_email else
-           "This goes as a LinkedIn message: under 90 words, no subject line needed, no resume attached, "
+           "This goes as a LinkedIn message under 80 words no subject line needed no resume attached "
            "so offer to share the resume instead.")
     )
     try:
-        return _parse(Email, _WRITER_SYSTEM, user, writer=True)
+        return _clean_email(_parse(Email, _WRITER_SYSTEM, user, writer=True))
     except Exception:
         if _remaining() is None:
             raise
         log.warning("referral writer unavailable; using the template", exc_info=True)
-        return _template_referral(student, job, referrer, by_email)
+        return _template_referral(student, job, referrer, by_email, brief)
 
 
 def write_followup(student: dict, job: dict, original_body: str, n: int) -> str:
     if not get_settings().ai_enabled:
-        return (
-            f"Hi,\n\nFollowing up on my application for the {job['title']} role. "
-            f"I'm still very interested and happy to share anything else that helps.\n\n"
-            f"Thanks,\n{student['name'].split(' ')[0]}"
+        sender = clean_human_text(_first(student["name"]))
+        title = clean_human_text(job.get("title") or "the open role")
+        return clean_human_text(
+            f"Hey\n\nBumping this up in case it got buried. Still keen on the {title} role "
+            f"and happy to share anything else that helps.\n\n{sender}"
         )
     user = (
-        f"Write follow-up #{n} (2-3 sentences) to this application that got no reply.\n\n"
+        f"Write follow-up #{n} (2-3 short sentences) to this application that got no reply.\n\n"
         f"Original email:\n{original_body}\n\nRole: {job['title']} at {job['company']}"
     )
-    return _parse(Email, _WRITER_SYSTEM, user, writer=True).body
+    return clean_human_text(_parse(Email, _WRITER_SYSTEM, user, writer=True).body)
 
 
 class TailoredResume(BaseModel):
@@ -766,20 +884,44 @@ def _first(name: str) -> str:
     return (name or "").strip().split(" ")[0] or "there"
 
 
-def _template_application(student: dict, job: dict) -> Email:
+def _template_company_hook(company: str, title: str, brief: Optional[dict]) -> str:
+    if brief and brief.get("funding_amount") and brief.get("source_url"):
+        amt = clean_human_text(str(brief["funding_amount"]))
+        stage = clean_human_text(str(brief.get("funding_stage") or ""))
+        if stage:
+            return f"Saw {company} raised {amt} {stage} and is hiring for {title}."
+        return f"Saw {company} raised {amt} and is hiring for {title}."
+    if brief and brief.get("yc_batch"):
+        batch = clean_human_text(str(brief["yc_batch"]))
+        return f"Saw {company} (YC {batch}) is hiring for {title}."
+    return f"Saw you are hiring for {title} at {company}."
+
+
+def _template_application(student: dict, job: dict, company_brief: Optional[dict] = None) -> Email:
+    brief = company_brief or job.get("company_brief")
     company = clean_human_text(job.get("company") or "your team")
     title = clean_human_text(job.get("title") or "the open role")
     poster = clean_human_text(_first(job.get("poster_name", ""))) if job.get("poster_name") else ""
     greeting = f"Hey {poster}" if poster and poster.lower() != "there" else "Hey"
     skills = [clean_human_text(x) for x in (student.get("skills") or [])[:3] if clean_human_text(x)]
-    proof = _extract_proof_line(student.get("resume_text", ""))
+    matched = _select_matched_proofs(student, job, brief)
+    proof = ""
+    if matched:
+        raw_p = clean_human_text(matched[0].get("summary") or "").rstrip(".")
+        if len(raw_p) > 135:
+            raw_p = raw_p[:135].rsplit(" ", 1)[0]
+        if raw_p:
+            proof = raw_p + "."
+    if not proof:
+        proof = _extract_proof_line(student.get("resume_text", ""))
+    opener = _template_company_hook(company, title, brief)
     if proof:
-        pitch = f"Saw you are hiring for {title} at {company}. {proof}"
+        pitch = f"{opener} {proof}"
     elif skills:
         skill_str = " and ".join(skills) if len(skills) <= 2 else f"{skills[0]} {skills[1]} and {skills[2]}"
-        pitch = f"Saw you are hiring for {title} at {company}. I work hands on with {skill_str} and ship fast."
+        pitch = f"{opener} I work hands on with {skill_str} and ship fast."
     else:
-        pitch = f"Saw you are hiring for {title} at {company}. I build and ship in this exact area."
+        pitch = f"{opener} I build and ship in this exact area."
     sender = clean_human_text(_first(student.get("name", "")))
     signoff = sender if sender and sender.lower() != "there" else "Best"
     body = (
@@ -791,14 +933,70 @@ def _template_application(student: dict, job: dict) -> Email:
     return _clean_email(Email(subject=f"{title} at {company}", body=body))
 
 
-def _template_referral(student: dict, job: dict, referrer: dict, by_email: bool = True) -> Email:
-    resume = "My resume is attached." if by_email else "Happy to share my resume if that helps."
+def _template_referral(
+    student: dict,
+    job: dict,
+    referrer: dict,
+    by_email: bool = True,
+    company_brief: Optional[dict] = None,
+) -> Email:
+    brief = company_brief or job.get("company_brief")
+    ref_first = clean_human_text(_first(referrer.get("name", "")))
+    greeting = f"Hey {ref_first}" if ref_first and ref_first.lower() != "there" else "Hey"
+    company = clean_human_text(job.get("company") or "your team")
+    title = clean_human_text(job.get("title") or "the open role")
+    matched = _select_matched_proofs(student, job, brief)
+    proof = ""
+    if matched:
+        raw_p = clean_human_text(matched[0].get("summary") or "").rstrip(".")
+        if len(raw_p) > 125:
+            raw_p = raw_p[:125].rsplit(" ", 1)[0]
+        if raw_p:
+            proof = f" {raw_p}."
+    resume = "Attached my resume below." if by_email else "Happy to share my resume here if it looks like a fit."
+    sender = clean_human_text(_first(student["name"]))
     body = (
-        f"Hi {_first(referrer.get('name', ''))},\n\nI saw your post about referrals at {job['company']}. "
-        f"I'm applying for the {job['title']} opening ({job.get('post_url', '')}) and would be grateful for a "
-        f"referral if my profile looks like a fit. {resume}\n\nThank you,\n{_first(student['name'])}"
+        f"{greeting}\n\n"
+        f"Saw your post about referrals at {company}. Applying for {title}.{proof}\n\n"
+        f"Would you be open to referring me? {resume}\n\n"
+        f"{sender}"
     )
-    return Email(subject=f"Referral request: {job['title']} at {job['company']}", body=body)
+    return _clean_email(Email(subject=f"Referral for {title} at {company}", body=body))
+
+
+class FundingIntel(BaseModel):
+    is_funding_news: bool = Field(description="True only if an article reports this company raised venture funding, a grant, or joined YC")
+    funding_stage: str = Field(default="", description="Short stage e.g. Pre-Seed, Seed, Series A, Series B, YC. Empty if not stated.")
+    funding_amount: str = Field(default="", description="Exact amount as reported e.g. $5M or ₹25 Cr. Empty if not stated.")
+    funding_date: str = Field(default="", description="Month and year e.g. Oct 2026 or 2026. Empty if not stated.")
+    investors: list[str] = Field(default_factory=list, description="Up to 4 investor names explicitly named in the article")
+    product: str = Field(default="", description="One plain sentence of what the company builds, only if stated in the article")
+    source_url: str = Field(default="", description="The EXACT article URL from the input that supports this funding claim. Never invent a URL.")
+
+
+def extract_funding_news(company: str, articles: list[dict]) -> Optional[FundingIntel]:
+    """Extract strictly source-grounded funding details from news items, or None if AI is off."""
+    if not get_settings().ai_enabled or not articles:
+        return None
+    allowed_urls = {a.get("url", "").strip() for a in articles if a.get("url")}
+    lines = [
+        f"[{i + 1}] Title: {a.get('title', '')}\nDate: {a.get('date', '')}\nURL: {a.get('url', '')}\nSnippet: {a.get('snippet', '')[:300]}"
+        for i, a in enumerate(articles[:6])
+    ]
+    system = (
+        "You verify startup funding news. Report ONLY facts explicitly stated in the provided articles "
+        "about the named company. Never guess funding amounts, stages, or investors. The source_url "
+        "MUST be copied verbatim from one of the input article URLs."
+    )
+    user = f"Company: {company}\n\nArticles:\n" + "\n\n".join(lines)
+    try:
+        res = _parse(FundingIntel, system, user)
+    except Exception:
+        log.debug("extract_funding_news failed for %s", company, exc_info=True)
+        return None
+    if res and res.is_funding_news and res.source_url in allowed_urls:
+        return res
+    return None
 
 
 def normalise_company(name: str) -> str:

@@ -18,9 +18,9 @@ from sonar.settings import get_settings
 MAX_BYTES = 5 * 1024 * 1024
 
 
-def pdf_text(data: bytes) -> str:
+def pdf_text(data: bytes, max_pages: int = 6) -> str:
     reader = PdfReader(io.BytesIO(data))
-    return "\n".join((page.extract_text() or "") for page in reader.pages[:6]).strip()
+    return "\n".join((page.extract_text() or "") for page in reader.pages[:max_pages]).strip()
 
 
 def store(s, user_id: int, data: bytes) -> str:

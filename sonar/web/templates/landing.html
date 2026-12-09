@@ -3,7 +3,7 @@
 {% block title %}{{ settings().app_name }}: hidden jobs across India, US, Europe &amp; Remote, minutes after they’re posted{% endblock %}
 {% block description %}{{ settings().app_name }} watches LinkedIn, X, Hacker News and {{ boards }} company career pages across India, the US, UK/Europe and Remote, sends you roles that fit, and applies from your own Gmail.{% endblock %}
 {% block head %}
-<link rel="stylesheet" href="/static/home.css?v=17">
+<link rel="stylesheet" href="/static/home.css?v=18">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":{{ settings().app_name|tojson }},"url":{{ settings().base_url|tojson }},"potentialAction":{"@type":"SearchAction","target":{{ (settings().base_url ~ '/jobs?q={search_term_string}')|tojson }},"query-input":"required name=search_term_string"}}</script>
 {% endblock %}
 {% block body_class %}home{% endblock %}
@@ -69,8 +69,9 @@
       <div class="try-left">
         <p class="kicker">Try it right now</p>
         <h2 id="try-title" class="sec-h">See your matches and a real email before signing&nbsp;up.</h2>
-        <p class="try-lede">Drop your resume PDF or type what you build. We find 3 live hiring posts and write a short human email you can actually send. Nothing is saved.</p>
+        <p class="try-lede">Upload your resume PDF. We match 3 live hiring posts and preview a short human email written from your actual work. Nothing is saved.</p>
         <form class="try-form" action="/try" method="post" enctype="multipart/form-data" data-try-form>
+          <input type="text" name="website" class="try-hp" tabindex="-1" autocomplete="off" aria-hidden="true">
           <div class="try-row-2">
             <label class="try-field">
               <span>First name (optional)</span>
@@ -87,31 +88,40 @@
               </select>
             </label>
           </div>
-          <label class="try-field">
-            <span>Skills and one thing you built</span>
-            <textarea name="about" rows="3" placeholder="Python FastAPI Postgres. Built an order queue handling 20k requests a day."></textarea>
+          <label class="try-drop" data-try-drop>
+            <input type="file" name="resume" accept=".pdf,application/pdf" required data-try-file>
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4m0 0-4 4m4-4 4 4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+            <span class="try-drop-txt"><strong data-try-file-label>Upload your resume PDF</strong><small>PDF only · max 2 MB · never stored</small></span>
           </label>
-          <div class="try-upload-row">
-            <label class="try-file">
-              <input type="file" name="resume" accept=".pdf,application/pdf" data-try-file>
-              <span data-try-file-label>Or attach resume PDF (optional)</span>
-            </label>
-            <button type="submit" class="hs-btn" data-try-btn>Find matches &amp; write email</button>
+          <div class="try-submit-row">
+            <button type="submit" class="hs-btn" data-try-btn>Find matches &amp; preview email</button>
           </div>
           <p class="try-err" data-try-err hidden></p>
         </form>
       </div>
-      <div class="try-right" data-try-out>
+      <div class="try-right" data-try-out aria-live="polite">
         <div class="try-empty" data-try-empty>
-          <p class="try-eyebrow">What you get in 5 seconds</p>
+          <p class="try-eyebrow">What you’ll see</p>
           <ul>
             <li><strong>3 live roles</strong> matched from LinkedIn X HN and company pages</li>
             <li><strong>1 human cold email</strong> written from your actual work (zero AI fluff)</li>
             <li><strong>Zero account needed</strong> to preview it</li>
           </ul>
         </div>
+        <div class="try-loading" data-try-loading hidden>
+          <div class="try-load-head">
+            <span class="try-spin" aria-hidden="true"></span>
+            <span class="try-load-msg" data-try-status>Reading your resume PDF…</span>
+          </div>
+          <div class="try-skel-list" aria-hidden="true">
+            <div class="try-skel try-skel-job"></div>
+            <div class="try-skel try-skel-job"></div>
+            <div class="try-skel try-skel-job"></div>
+          </div>
+          <div class="try-skel try-skel-mail" aria-hidden="true"></div>
+        </div>
         <div class="try-res" data-try-res hidden>
-          <p class="try-eyebrow">Live matches for you <span class="try-hint">Click any role to rewrite the email</span></p>
+          <p class="try-eyebrow">Live matches for you <span class="try-hint">Click any role to preview its email</span></p>
           <ul class="try-jobs" data-try-jobs></ul>
           <div class="try-mail">
             <div class="try-mail-head">
@@ -121,7 +131,7 @@
             <pre class="try-mail-body" data-try-body></pre>
             <div class="try-mail-acts">
               <a class="hs-btn hs-btn-google" rel="nofollow" data-try-send href="/auth/google?next=/app&amp;ref=home-try">{{ i_google() }}Send from my Gmail</a>
-              <button type="button" class="hs-btn hs-btn-ghost" data-try-copy>Copy email</button>
+              <a class="hs-btn hs-btn-ghost" rel="nofollow" href="/auth/google?next=/app&amp;ref=home-try-all">Unlock all matches free</a>
             </div>
           </div>
         </div>
@@ -386,4 +396,4 @@
 </section>
 {% endblock %}
 
-{% block scripts %}<script src="/static/site.js?v=17" defer></script><script src="/static/home.js?v=11" defer></script>{% endblock %}
+{% block scripts %}<script src="/static/site.js?v=17" defer></script><script src="/static/home.js?v=12" defer></script>{% endblock %}

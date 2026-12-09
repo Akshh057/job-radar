@@ -261,10 +261,13 @@ def find_manager(request: Request, job_id: str, user: User = Depends(require_use
     if not manager_finder.manager_available(s, hm.email):
         flash(request, "This manager already received several outreach emails this week. Apply on their site so your application stands out.")
         return RedirectResponse(f"/app/applications/{app.id}", 303)
+    from sonar.services import company_intel
+
     student = actions._student(s, user.id)
     jdict = {**actions._job(job), "poster_name": hm.name or job.poster_name, "direct_email": hm.email}
+    brief = company_intel.brief_for_job(s, job)
     with ai.time_limit(WEB_AI_SECONDS):
-        draft = ai.write_application(student, jdict)
+        draft = ai.write_application(student, jdict, company_brief=brief)
     app.to_email = hm.email
     app.subject = draft.subject[:300]
     app.body = draft.body

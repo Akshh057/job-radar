@@ -1,4 +1,4 @@
-"""Zero-signup homepage demo (/try) and human no-slop email style."""
+"""Zero-signup homepage demo (/try): PDF-only, cached, rate-limited, and human no-slop email style."""
 
 import pytest
 from fastapi.testclient import TestClient
@@ -57,7 +57,17 @@ def test_template_application_is_human_no_commas_no_apostrophes():
     assert "Akshat" in em.body
 
 
-def test_try_demo_with_text_matches_jobs_and_writes_nothing_to_db(client):
+def test_homepage_try_form_has_no_skills_no_5_seconds_claim_and_has_loading_ui(client):
+    html = client.get("/").text
+    assert "data-try-form" in html
+    assert "data-try-loading" in html
+    assert 'name="about"' not in html
+    assert "Skills and one thing you built" not in html
+    assert "in 5 seconds" not in html.lower()
+    assert "data-try-copy" not in html
+
+
+def test_try_demo_pdf_only_returns_all_emails_caches_and_writes_nothing_to_db(client):
     j1 = make_job(
         url="https://linkedin.com/posts/razorpay-be-1",
         title="Backend Engineer",
@@ -82,34 +92,40 @@ def test_try_demo_with_text_matches_jobs_and_writes_nothing_to_db(client):
         poster_name="Arjun",
         is_hidden=True,
     )
-    assert client.get("/").status_code == 200
-    assert 'data-try-form' in client.get("/").text
+    pdf = make_pdf(
+        "Akshat Singh\n"
+        "Backend Engineer - Python FastAPI Postgres.\n"
+        "Built a payment queue handling 20k requests a day with zero double sends."
+    )
 
-    r = client.post("/try", data={
-        "name": "Akshat",
-        "market": "india",
-        "about": "Python FastAPI Postgres. Built a payment queue handling 20k requests a day.",
-    })
+    r = client.post(
+        "/try",
+        files={"resume": ("akshat.pdf", pdf, "application/pdf")},
+        data={"name": "Akshat", "market": "india"},
+    )
     assert r.status_code == 200
     data = r.json()
     assert len(data["matches"]) == 2
+    assert set(data["emails"].keys()) == {j1, j2}
     assert data["email"]["job_id"] in (j1, j2)
     assert data["email"]["to_masked"].startswith("…@")
     assert "neha@razorpay.com" not in str(data)  # raw email stays hidden before login
-    for bad in (",", "'", "’", ";", "—", "–", "!"):
-        assert bad not in data["email"]["subject"]
-        assert bad not in data["email"]["body"]
+    for em in data["emails"].values():
+        for bad in (",", "'", "’", ";", "—", "–", "!"):
+            assert bad not in em["subject"]
+            assert bad not in em["body"]
     assert "20k requests a day" in data["email"]["body"]
 
-    # Clicking the second match rewrites the email for that job.
+    # Repeat call with the exact same PDF hits the server cache (instant, no extra AI or rate-limit burn).
     other = j2 if data["email"]["job_id"] == j1 else j1
-    r2 = client.post("/try", data={
-        "name": "Akshat",
-        "market": "india",
-        "about": "Python FastAPI Postgres. Built a payment queue handling 20k requests a day.",
-        "job_id": other,
-    })
-    assert r2.status_code == 200 and r2.json()["email"]["job_id"] == other
+    r2 = client.post(
+        "/try",
+        files={"resume": ("akshat.pdf", pdf, "application/pdf")},
+        data={"name": "Akshat", "market": "india", "job_id": other},
+    )
+    assert r2.status_code == 200
+    assert r2.json()["cached"] is True
+    assert r2.json()["email"]["job_id"] == other
 
     # Zero database side effects.
     with session_scope() as s:
@@ -117,7 +133,7 @@ def test_try_demo_with_text_matches_jobs_and_writes_nothing_to_db(client):
         assert s.scalar(select(func.count()).select_from(Profile)) == 0
 
 
-def test_try_demo_accepts_pdf_and_rejects_empty(client):
+def test_try_demo_rejects_missing_pdf_honeypot_non_pdf_and_enforces_rate_limit(client):
     make_job(
         url="https://linkedin.com/posts/stripe-us-1",
         title="Backend Engineer",
@@ -131,15 +147,39 @@ def test_try_demo_accepts_pdf_and_rejects_empty(client):
         direct_email="hiring@stripe.com",
         is_hidden=True,
     )
-    assert client.post("/try", data={"about": "hi"}).status_code == 400
-    pdf = make_pdf("Sam Patel\nBackend Engineer. Built a Go and Python billing service for 50k users.")
-    r = client.post(
+    # Missing PDF is rejected.
+    assert client.post("/try", data={"market": "us"}).status_code == 400
+    # Honeypot filled by a bot is rejected.
+    valid_pdf = make_pdf("Sam Patel\nBackend Engineer. Built a Go and Python billing service for 50k users.")
+    assert client.post(
         "/try",
-        files={"resume": ("sam.pdf", pdf, "application/pdf")},
+        files={"resume": ("sam.pdf", valid_pdf, "application/pdf")},
+        data={"market": "us", "website": "https://spam.example"},
+    ).status_code == 400
+    # Non-PDF bytes are rejected.
+    assert client.post(
+        "/try",
+        files={"resume": ("fake.pdf", b"not a pdf at all", "application/pdf")},
+        data={"market": "us"},
+    ).status_code == 400
+
+    # Strict per-IP anti-abuse rate limit: 3 distinct previews allowed per 10 min, 4th returns 429 JSON.
+    for i in range(3):
+        pdf_i = make_pdf(f"Sam Patel {i}\nBackend Engineer. Built a Go and Python billing service for {50 + i}k users.")
+        res = client.post(
+            "/try",
+            files={"resume": (f"sam_{i}.pdf", pdf_i, "application/pdf")},
+            data={"market": "us"},
+        )
+        assert res.status_code == 200
+        assert "Stripe" in res.json()["email"]["subject"]
+
+    pdf_4 = make_pdf("Sam Patel 4\nBackend Engineer. Built a Go and Python billing service for 99k users.")
+    blocked = client.post(
+        "/try",
+        files={"resume": ("sam_4.pdf", pdf_4, "application/pdf")},
         data={"market": "us"},
     )
-    assert r.status_code == 200
-    em = r.json()["email"]
-    assert "Stripe" in em["subject"]
-    assert "Sam" in em["body"]
-    assert "," not in em["body"] and "'" not in em["body"]
+    assert blocked.status_code == 429
+    assert "Retry-After" in blocked.headers
+    assert "Sign in free" in blocked.json()["error"]

@@ -673,6 +673,139 @@ def extract_work_themes(text: str, limit: int = 6) -> list[str]:
     return [k for _, k in hits[:limit]]
 
 
+# ---------------------------------------------------------------- proof points (project-level CV evidence)
+
+_PROOF_ACTION = re.compile(
+    r"\b(built|shipped|architected|designed|created|launched|developed|scaled|reduced|increased|"
+    r"led|automated|deployed|engineered|implemented|migrated|optimi[sz]ed|cut|improved|owned|wrote)\b",
+    re.I,
+)
+_PROOF_METRIC = re.compile(
+    r"\d+(?:\.\d+)?\s*(?:%|x\b|k\b|m\b|ms\b|s\b|users?|requests?|req/s|rps|qps|days?|hours?|mins?|"
+    r"lakh|crore|cr\b|customers?|clients?|downloads?|posts?|jobs?|records?|rows?|\$|₹)",
+    re.I,
+)
+_PROOF_SKIP = (
+    "@", "http://", "https://", "linkedin.com", "github.com", "cgpa", "gpa",
+    "b.tech", "b.e.", "m.tech", "university", "college", "high school", "education",
+)
+_WORD_STOP = {
+    "with", "from", "that", "this", "have", "been", "were", "will", "your", "their", "about",
+    "into", "using", "used", "work", "working", "team", "role", "company", "hiring", "looking",
+    "build", "built", "develop", "developed", "engineer", "engineering", "software", "experience",
+    "years", "strong", "skills", "good", "great", "plus", "more", "than", "over", "under", "across",
+}
+
+
+def extract_proof_points(resume_text: str, limit: int = 6) -> list[dict[str, Any]]:
+    """Deterministically pull concrete built/shipped proof points from experience & projects.
+
+    Replaces a vector DB (like Qdrant) for 1-2 page resumes: runs in microseconds with zero RAM
+    overhead and works both offline and as a fallback before AI parsing finishes.
+    """
+    raw = (resume_text or "").strip()
+    if not raw:
+        return []
+    sections = split_resume_sections(raw)
+    source = "\n".join(p for p in (sections.get("experience", ""), sections.get("projects", "")) if p).strip()
+    if not source:
+        source = raw
+
+    scored: list[tuple[int, int, dict[str, Any]]] = []
+    seen_keys: set[str] = set()
+    idx = 0
+    for chunk in re.split(r"[\n•●▪]+", source):
+        line = re.sub(r"^[\s\-*>0-9.)]+", "", chunk).strip()
+        if not (25 <= len(line) <= 240):
+            continue
+        low = line.lower()
+        if any(skip in low for skip in _PROOF_SKIP):
+            continue
+        if re.match(r"^(?:skills?|technologies|languages|frameworks|tools|interests|hobbies)\s*:", low):
+            continue
+        has_action = bool(_PROOF_ACTION.search(line))
+        has_metric = bool(_PROOF_METRIC.search(line))
+        if not (has_action or has_metric):
+            continue
+        line_skills = _extract_skills_in(line)[:6]
+        score = (3 if has_action else 0) + (3 if has_metric else 0) + min(len(line_skills), 3)
+        if score < 3:
+            continue
+        key = re.sub(r"[^a-z0-9]+", "", low)[:48]
+        if not key or key in seen_keys:
+            continue
+        seen_keys.add(key)
+        scored.append((score, -idx, {
+            "title": "",
+            "summary": line[:220],
+            "skills": line_skills,
+            "has_metric": has_metric,
+        }))
+        idx += 1
+
+    scored.sort(key=lambda x: (x[0], x[1]), reverse=True)
+    return [item for _, _, item in scored[:limit]]
+
+
+def _meaningful_words(text: str) -> set[str]:
+    return {
+        w for w in re.findall(r"[a-z][a-z0-9+#.-]{2,}", (text or "").lower())
+        if w not in _WORD_STOP and len(w) >= 3
+    }
+
+
+def select_proof_points(
+    proof_points: list[dict[str, Any]] | None,
+    resume_text: str,
+    job: dict[str, Any],
+    company_brief: dict[str, Any] | None = None,
+    limit: int = 2,
+) -> list[dict[str, Any]]:
+    """Pick the 1-2 resume projects/achievements most relevant to this specific job & company."""
+    cands = [p for p in (proof_points or []) if isinstance(p, dict) and (p.get("summary") or "").strip()]
+    if not cands and resume_text:
+        cands = extract_proof_points(resume_text, limit=6)
+    if not cands:
+        return []
+
+    brief = company_brief or job.get("company_brief") or {}
+    wp = job.get("work_profile") or {}
+    target_skills: set[str] = set()
+    for raw_sk in list(job.get("skills") or []) + list(wp.get("core_skills") or []) + list(brief.get("tech_stack") or []):
+        c = canonical_skill(str(raw_sk))
+        if c:
+            target_skills.add(c)
+    job_blob = "\n".join(str(x) for x in (
+        job.get("title") or "",
+        job.get("company") or "",
+        job.get("summary") or "",
+        (job.get("raw_text") or "")[:2000],
+        brief.get("product") or "",
+        " ".join(wp.get("work_keywords") or []),
+    ) if x)
+    for sk in _extract_skills_in(job_blob):
+        target_skills.add(sk)
+    target_words = _meaningful_words(job_blob)
+
+    ranked: list[tuple[int, int, dict[str, Any]]] = []
+    for i, item in enumerate(cands):
+        summary = (item.get("summary") or "").strip()
+        title = (item.get("title") or "").strip()
+        item_skills = {canonical_skill(str(s)) for s in (item.get("skills") or []) if canonical_skill(str(s))}
+        if not item_skills:
+            item_skills = set(_extract_skills_in(f"{title} {summary}"))
+        item_words = _meaningful_words(f"{title} {summary}")
+
+        skill_hits = len(item_skills & target_skills)
+        word_hits = len(item_words & target_words)
+        has_metric = bool(item.get("has_metric") or _PROOF_METRIC.search(summary))
+        score = skill_hits * 5 + min(word_hits, 6) * 2 + (2 if has_metric else 0)
+        ranked.append((score, -i, item))
+
+    ranked.sort(key=lambda x: (x[0], x[1]), reverse=True)
+    return [item for _, _, item in ranked[:limit]]
+
+
 def analyze_resume(resume_text: str, resume_summary: str = "") -> dict[str, Any]:
     """Deterministically build a holistic career profile from resume text.
 
@@ -722,6 +855,9 @@ def analyze_resume(resume_text: str, resume_summary: str = "") -> dict[str, Any]
     # 5. Work keywords from experience/projects (excluding skills dump)
     work_keywords = extract_work_keywords(work, limit=25)
 
+    # 6. Concrete project/achievement proof points for targeted cold emails
+    proof_points = extract_proof_points(text, limit=6)
+
     return {
         "primary_track": primary_track,
         "tracks": tracks[:4],
@@ -731,6 +867,7 @@ def analyze_resume(resume_text: str, resume_summary: str = "") -> dict[str, Any]
         "core_skills": core_skills,
         "secondary_skills": secondary_skills,
         "work_keywords": work_keywords,
+        "proof_points": proof_points,
         "source": "heuristic",
     }
 
@@ -786,6 +923,34 @@ def merge_ai_resume(resume_text: str, ai_parsed, resume_summary: str = "") -> di
     domains = list(dict.fromkeys(ai_domains + base.get("domains", [])))[:5]
     work_themes = list(dict.fromkeys(ai_themes + base.get("work_themes", [])))[:8]
 
+    # Merge structured AI proof points first, then fill up to 6 with deterministic bullets.
+    merged_proofs: list[dict[str, Any]] = []
+    seen_p: set[str] = set()
+    for raw_p in (getattr(ai_parsed, "proof_points", None) or []):
+        p_dict = raw_p.model_dump() if hasattr(raw_p, "model_dump") else (raw_p if isinstance(raw_p, dict) else {})
+        summ = (p_dict.get("summary") or "").strip()[:220]
+        if not summ:
+            continue
+        key = re.sub(r"[^a-z0-9]+", "", summ.lower())[:48]
+        if key in seen_p:
+            continue
+        seen_p.add(key)
+        p_skills = [canonical_skill(str(x)) for x in (p_dict.get("skills") or []) if canonical_skill(str(x))][:6]
+        merged_proofs.append({
+            "title": (p_dict.get("title") or "").strip()[:80],
+            "summary": summ,
+            "skills": p_skills or _extract_skills_in(summ)[:6],
+            "has_metric": bool(_PROOF_METRIC.search(summ)),
+        })
+    for base_p in (base.get("proof_points") or []):
+        if len(merged_proofs) >= 6:
+            break
+        summ = (base_p.get("summary") or "").strip()
+        key = re.sub(r"[^a-z0-9]+", "", summ.lower())[:48]
+        if key and key not in seen_p:
+            seen_p.add(key)
+            merged_proofs.append(base_p)
+
     return {
         "primary_track": ai_primary or base.get("primary_track", ""),
         "tracks": (ai_tracks or base.get("tracks", []))[:4],
@@ -795,6 +960,7 @@ def merge_ai_resume(resume_text: str, ai_parsed, resume_summary: str = "") -> di
         "core_skills": core_skills,
         "secondary_skills": secondary_skills,
         "work_keywords": base.get("work_keywords", []),
+        "proof_points": merged_proofs[:6],
         "source": "ai",
     }
 

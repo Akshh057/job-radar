@@ -16,8 +16,9 @@
   {% endif %}
   {% if field_urls %}
   <nav class="tabs field-tabs" aria-label="Kind of job">
-    <a href="{{ field_urls[''] }}" {% if not filters.field %}aria-current="page"{% endif %}>All jobs</a>
+    <a href="{{ field_urls[''] }}" {% if not filters.field and canonical != '/funded-startups' %}aria-current="page"{% endif %}>All jobs</a>
     {% for f, label in field_labels.items() %}<a href="{{ field_urls[f] }}" {% if filters.field == f %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+    <a href="/funded-startups" {% if canonical == '/funded-startups' or filters.funded %}aria-current="page"{% endif %}>Funded &amp; YC</a>
   </nav>
   {% endif %}
   <form method="get" class="filters{% if not (filters.city or filters.role or filters.job_type) %} is-collapsed{% endif %}" role="search">
@@ -44,7 +45,7 @@
   </div>
   {% if not user %}<div class="notice"><span>Get jobs like these on Telegram the minute they're posted, matched to your resume.</span><a class="btn btn-primary" rel="nofollow" href="/login?ref={{ canonical|replace('/', '') or 'jobs' }}">Get started free</a></div>{% endif %}
   {% if jobs %}
-    <ul class="feed">{% for j in jobs %}{{ job_row(j) }}{% endfor %}</ul>
+    <ul class="feed">{% for j in jobs %}{{ job_row(j, badge=(brief_badges.get(j.id, '') if brief_badges else '')) }}{% endfor %}</ul>
     {% if pages > 1 %}
     <nav class="pager" aria-label="Pages">
       {% if page > 1 %}<a class="btn" href="?{{ pager_prefix }}page={{ page-1 }}">Newer</a>{% endif %}
