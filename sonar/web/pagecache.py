@@ -42,6 +42,22 @@ _PATHS = re.compile(
     r"|fresher-jobs(?:/[\w-]+)?|internships/[\w-]+|hiring(?:/[^/]+)?|roles/[\w-]+"
     r"|reports/fresher-hiring(?:/[\w-]+)?|tools/stipend-calculator)$"
 )
+# Job pages are kept only for crawlers: people's visits are counted on the page, so they always
+# go to the database. Crawlers (AI search reads tens of thousands of these) get the stored copy,
+# so a burst of crawling can't slow the server down or time out.
+_JOB_PATH = re.compile(r"^/jobs/[0-9a-z]{6,40}(?:/(?!tailor$)[\w-]+)?$")
+BOT_UA = re.compile(
+    r"bot|crawler|spider|slurp|mediapartners|facebookexternalhit|whatsapp|telegrambot|"
+    r"linkedinbot|twitterbot|applebot|bingpreview|headless|lighthouse|uptime|monitor|pingdom|curl|wget|"
+    r"chatgpt-user|perplexity-user|claude-user|mistralai-user|page-cache",
+    re.I,
+)
+
+
+def is_bot(request: Request) -> bool:
+    return bool(BOT_UA.search(request.headers.get("user-agent", "")))
+
+
 # Filters with a small set of values; anything else (a search, junk) isn't kept.
 _PARAMS = {"page", "field", "city", "type", "role", "market", "remote", "ref"}
 # Marks the server's own background refresh, so it skips the stored copy. A random value per process.
@@ -75,7 +91,9 @@ def clear() -> None:
 
 
 def _cacheable(request: Request) -> bool:
-    return (request.method == "GET" and bool(_PATHS.match(request.url.path))
+    path = request.url.path
+    return (request.method == "GET"
+            and (bool(_PATHS.match(path)) or (bool(_JOB_PATH.match(path)) and is_bot(request)))
             and set(request.query_params) <= _PARAMS
             and not request.session.get("uid") and not request.session.get("flash"))
 

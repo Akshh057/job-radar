@@ -499,3 +499,23 @@ def test_offline_cache_lists_the_files_pages_load(client):
     sw = client.get("/sw.js").text
     for asset in re.findall(r'/static/(site(?:-c)?\.(?:css|js)\?v=\d+)', page):
         assert asset in sw, f"sw.js still caches an old {asset.split('?')[0]}"
+
+
+def test_job_pages_are_kept_for_crawlers_only(monkeypatch, tmp_path):
+    from sonar.web import pagecache
+    from sonar.web.app import create_app
+
+    monkeypatch.setenv("PAGE_CACHE", "1")
+    monkeypatch.setattr(pagecache, "DIR", str(tmp_path))
+    c = TestClient(create_app())
+    jid = make_job()
+    bot = {"user-agent": "Mozilla/5.0 (compatible; OAI-SearchBot/1.0; +https://openai.com/searchbot)"}
+    assert c.get(f"/jobs/{jid}", headers=bot).headers["x-page-cache"] == "miss"
+    assert c.get(f"/jobs/{jid}", headers=bot).headers["x-page-cache"] == "hit"
+    # People always get the live page, so their visit is counted.
+    person = {"user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0 Safari/537.36"}
+    r = c.get(f"/jobs/{jid}", headers=person)
+    assert r.status_code == 200 and "x-page-cache" not in r.headers
+    from sonar.models import Job
+    with session_scope() as s:
+        assert s.get(Job, jid).views_count == 1

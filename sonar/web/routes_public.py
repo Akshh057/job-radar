@@ -27,13 +27,8 @@ from sonar.markets import (
 from sonar.models import AlertSubscription, FeaturedSubmission, Job
 from sonar.settings import get_settings
 from sonar.web.deps import current_user, render, slugify
+from sonar.web.pagecache import BOT_UA as _BOT_UA
 from sonar.web.ratelimit import api_write_limit, public_form_limit
-
-_BOT_UA = re.compile(
-    r"bot|crawler|spider|slurp|mediapartners|facebookexternalhit|whatsapp|telegrambot|"
-    r"linkedinbot|twitterbot|applebot|bingpreview|headless|lighthouse|uptime|monitor|pingdom|curl|wget",
-    re.I,
-)
 
 
 def _is_human_get(request: Request) -> bool:
