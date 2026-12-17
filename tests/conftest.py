@@ -51,6 +51,19 @@ def _clean():
         s.execute(text("TRUNCATE " + ", ".join(tables) + " RESTART IDENTITY CASCADE"))
 
 
+@pytest.fixture(autouse=True)
+def _no_telegram_network(monkeypatch):
+    """Tests never reach api.telegram.org: a call that isn't faked fails the same way as no network."""
+    import httpx
+
+    from sonar.channels import telegram
+
+    def blocked(method, payload):
+        raise httpx.ConnectError(f"network disabled in tests (telegram {method})")
+
+    monkeypatch.setattr(telegram, "_api", blocked)
+
+
 @pytest.fixture
 def sent_telegram(monkeypatch):
     """Capture Telegram sends instead of calling the API."""
