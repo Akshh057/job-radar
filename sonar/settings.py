@@ -24,6 +24,13 @@ class Settings(BaseSettings):
     db_max_overflow: int = 5
     db_pool_timeout: int = 30
     db_pool_recycle: int = 1800
+    # Per-connection Postgres timeouts (ms). Default 0 (off) for workers/migrations;
+    # `sonar api` sets tight defaults so a stalled request can never wedge the pool.
+    db_statement_timeout_ms: int = 0
+    db_idle_in_tx_timeout_ms: int = 0
+    # Cap concurrent HTTP requests in uvicorn so overload fails fast with 503 instead
+    # of piling up sockets and thrashing RAM on a small VPS. 0 = unlimited.
+    api_limit_concurrency: int = 48
 
     # Signs session cookies and link tokens. MUST be overridden in prod.
     secret_key: str = "dev-secret-change-me"

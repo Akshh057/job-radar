@@ -23,6 +23,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    desc,
     func,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TSVECTOR
@@ -152,6 +153,7 @@ class Job(Base):
     __tablename__ = "jobs"
     __table_args__ = (
         Index("ix_jobs_posted", "posted_at"),
+        Index("ix_jobs_role_posted", "role_category", desc("posted_at")),
         Index("ix_jobs_search", "search", postgresql_using="gin"),
         Index("ix_jobs_cities", "cities", postgresql_using="gin"),
         Index("ix_jobs_dedupe", "dedupe_key", "posted_at"),

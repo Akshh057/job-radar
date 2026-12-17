@@ -181,6 +181,9 @@ def confirm(s: Session, p: dict) -> tuple[Optional[Payment], str]:
         if job:
             job.is_featured = True
             pay.active_until = _now() + timedelta(days=prod.days)
+            from sonar.web import pagecache
+
+            pagecache.drop(f"/jobs/{job.id}")
     log.info("payment %s (%s) granted", pay.id, pay.kind)
     return pay, ""
 
@@ -198,6 +201,9 @@ def expire_boosts(s: Session) -> int:
         if job and job.is_featured and not live:
             job.is_featured = False
             n += 1
+            from sonar.web import pagecache
+
+            pagecache.drop(f"/jobs/{job.id}")
         pay.status = "ended"
     return n
 

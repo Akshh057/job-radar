@@ -123,6 +123,73 @@ def test_db_pool_defaults_fit_small_postgres():
     st = Settings(_env_file=None)
     assert st.db_pool_size + st.db_max_overflow <= 10
     assert st.db_pool_timeout > 0 and st.db_pool_recycle > 0
+    assert st.db_statement_timeout_ms == 0 and st.db_idle_in_tx_timeout_ms == 0
+    assert st.api_limit_concurrency >= 20
+
+
+def test_job_detail_pages_are_cached_by_job_id_and_drop_on_invalidation(monkeypatch, tmp_path):
+    from sonar.web import pagecache
+    from sonar.web.app import create_app
+
+    monkeypatch.setenv("PAGE_CACHE", "1")
+    monkeypatch.setattr(pagecache, "DIR", str(tmp_path))
+    pagecache.clear()
+    c = TestClient(create_app())
+    jid = make_job(title="Backend Engineer", company="Acme")
+
+    first = c.get(f"/jobs/{jid}/backend-engineer-acme")
+    assert first.status_code == 200 and first.headers["x-page-cache"] == "miss"
+    assert f'/jobs/{jid}/backend-engineer-acme' in first.text
+
+    # Canonical key shares cache across bare id, any slug, and utm_* / ref query params.
+    for url in (
+        f"/jobs/{jid}",
+        f"/jobs/{jid}/different-slug",
+        f"/jobs/{jid}/backend-engineer-acme?utm_source=chatgpt.com&utm_medium=referral",
+    ):
+        r = c.get(url)
+        assert r.status_code == 200 and r.headers["x-page-cache"] == "hit", url
+        assert r.text == first.text
+
+    # Missing jobs stay 404 and are never cached.
+    miss404 = c.get("/jobs/deadbeef12345678/nope")
+    assert miss404.status_code == 404 and "x-page-cache" not in miss404.headers
+
+    # Dropping a job key (e.g. on boost) forces a fresh render.
+    pagecache.drop(f"/jobs/{jid}")
+    after_drop = c.get(f"/jobs/{jid}/backend-engineer-acme")
+    assert after_drop.status_code == 200 and after_drop.headers["x-page-cache"] == "miss"
+
+    # Past JOB_FRESH, job pages rebuild synchronously without triggering background refresh.
+    called = []
+    monkeypatch.setattr(pagecache, "_refresh_later", lambda *a, **kw: called.append(a))
+    monkeypatch.setattr(pagecache, "JOB_FRESH", 0)
+    rebuilt = c.get(f"/jobs/{jid}/backend-engineer-acme")
+    assert rebuilt.status_code == 200 and rebuilt.headers["x-page-cache"] == "miss"
+    assert not called
+
+    # Signed-in users bypass job cache.
+    monkeypatch.setattr(pagecache, "JOB_FRESH", 1800)
+    login(c, "student@example.com")
+    assert "x-page-cache" not in c.get(f"/jobs/{jid}/backend-engineer-acme").headers
+
+
+def test_pagecache_prunes_oldest_files_above_max_files(monkeypatch, tmp_path):
+    import os
+    from sonar.web import pagecache
+
+    monkeypatch.setattr(pagecache, "DIR", str(tmp_path))
+    monkeypatch.setattr(pagecache, "MAX_FILES", 10)
+    now = 1_700_000_000.0
+    monkeypatch.setattr(pagecache.time, "time", lambda: now)
+    for i in range(15):
+        p = tmp_path / f"p{i:02d}.html.gz"
+        p.write_bytes(b"x")
+        os.utime(p, (now - (15 - i), now - (15 - i)))
+    pagecache._prune_dir()
+    remaining = sorted(p.name for p in tmp_path.iterdir())
+    assert len(remaining) == 8
+    assert remaining[0] == "p07.html.gz" and remaining[-1] == "p14.html.gz"
 
 
 def test_pagecache_bounds_background_refreshes(monkeypatch):

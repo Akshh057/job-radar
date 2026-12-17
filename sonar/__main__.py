@@ -99,10 +99,19 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 
     if args.cmd == "api":
+        # Tight Postgres timeouts on the web process only (worker tasks like
+        # enrich_recent_companies hold longer transactions across HTTP/AI calls).
+        os.environ.setdefault("DB_STATEMENT_TIMEOUT_MS", "15000")
+        os.environ.setdefault("DB_IDLE_IN_TX_TIMEOUT_MS", "30000")
         import uvicorn
 
+        from sonar.settings import get_settings
+
+        st = get_settings()
+        limit_concurrency = st.api_limit_concurrency or None
         uvicorn.run("sonar.web.app:app", host=args.host, port=args.port, reload=args.reload,
-                    proxy_headers=True, forwarded_allow_ips="*")
+                    proxy_headers=True, forwarded_allow_ips="*",
+                    limit_concurrency=limit_concurrency, timeout_graceful_shutdown=10)
     elif args.cmd == "check":
         from sonar.settings import get_settings
 

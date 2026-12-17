@@ -11,7 +11,9 @@ ExecStartPre=/opt/hiringsonar/.venv/bin/python -m sonar migrate
 ExecStart=/opt/hiringsonar/.venv/bin/python -m sonar api --host 127.0.0.1 --port 8000
 Restart=always
 RestartSec=5
+TimeoutStopSec=15
 MemoryHigh=180M
+MemoryMax=260M
 
 [Install]
 WantedBy=multi-user.target

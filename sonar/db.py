@@ -19,6 +19,14 @@ def engine():
     global _engine, _SessionLocal
     if _engine is None:
         st = get_settings()
+        connect_args: dict = {}
+        opts: list[str] = []
+        if st.db_statement_timeout_ms > 0:
+            opts.append(f"-c statement_timeout={st.db_statement_timeout_ms}")
+        if st.db_idle_in_tx_timeout_ms > 0:
+            opts.append(f"-c idle_in_transaction_session_timeout={st.db_idle_in_tx_timeout_ms}")
+        if opts and st.database_url.startswith("postgresql"):
+            connect_args["options"] = " ".join(opts)
         _engine = create_engine(
             st.database_url,
             pool_size=st.db_pool_size,
@@ -26,6 +34,7 @@ def engine():
             pool_timeout=st.db_pool_timeout,
             pool_recycle=st.db_pool_recycle,
             pool_pre_ping=True,
+            connect_args=connect_args,
         )
         _SessionLocal = sessionmaker(bind=_engine, expire_on_commit=False)
     return _engine

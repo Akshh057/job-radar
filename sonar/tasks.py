@@ -230,7 +230,17 @@ def _cleanup(payload: dict) -> None:
     from sqlalchemy import text
 
     with session_scope() as s:
+        # High-volume scrape/match/index tasks carry large JSON payloads; 6h is plenty after completion.
+        s.execute(text(
+            "DELETE FROM tasks WHERE status='done' "
+            "AND kind IN ('ingest_post', 'match_job', 'index_job', 'notify_matches') "
+            "AND finished_at < now() - interval '6 hours'"
+        ))
         s.execute(text("DELETE FROM tasks WHERE status='done' AND finished_at < now() - interval '3 days'"))
+        s.execute(text(
+            "DELETE FROM tasks WHERE status IN ('dead', 'failed') "
+            "AND coalesce(finished_at, created_at) < now() - interval '14 days'"
+        ))
         s.execute(text("DELETE FROM outbox WHERE status='sent' AND sent_at < now() - interval '30 days'"))
 
 

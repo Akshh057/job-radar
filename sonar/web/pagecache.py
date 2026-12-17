@@ -30,7 +30,9 @@ from fastapi import Request
 from starlette.responses import Response
 
 FRESH = 300
+JOB_FRESH = 1800
 STALE = 6 * 3600
+MAX_FILES = 4000
 MAX_CONCURRENT_REFRESHES = 2
 MAX_PENDING_REFRESHES = 20
 DIR = os.environ.get("PAGE_CACHE_DIR", "/tmp/hiringsonar-pages")
@@ -40,8 +42,12 @@ _PATHS = re.compile(
     r"|fresher-jobs(?:/[\w-]+)?|internships/[\w-]+|hiring(?:/[^/]+)?|roles/[\w-]+"
     r"|reports/fresher-hiring(?:/[\w-]+)?|tools/stipend-calculator)$"
 )
+_JOB_PATH = re.compile(r"^/jobs/([a-zA-Z0-9_-]{6,64})(?:/[^/]+)?$")
 # Filters with a small set of values; anything else (a search, junk) isn't kept.
-_PARAMS = {"page", "field", "city", "type", "role", "market", "remote", "ref"}
+_PARAMS = {"page", "field", "city", "type", "role", "market", "remote"}
+# Campaign/attribution query params don't change the HTML (PostHog reads them in JS;
+# same_origin_posts saves ?ref= in the session before pagecache runs).
+_TRACKING_PARAMS = {"ref", "utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "fbclid", "gclid"}
 # Marks the server's own background refresh, so it skips the stored copy. A random value per process.
 _REFRESH_HEADER = "x-hs-page-refresh"
 _TOKEN = secrets.token_urlsafe(24)
@@ -72,15 +78,28 @@ def clear() -> None:
             os.remove(os.path.join(DIR, name))
 
 
+def drop(key: str) -> None:
+    """Remove one cached page (e.g. when a job is boosted or unboosted)."""
+    try:
+        os.remove(_file(key))
+    except OSError:
+        pass
+
+
 def _cacheable(request: Request) -> bool:
-    return (request.method == "GET" and bool(_PATHS.match(request.url.path))
-            and set(request.query_params) <= _PARAMS
-            and not request.session.get("uid") and not request.session.get("flash"))
+    if request.method != "GET" or request.session.get("uid") or request.session.get("flash"):
+        return False
+    params = set(request.query_params)
+    if _JOB_PATH.match(request.url.path):
+        return params <= _TRACKING_PARAMS
+    return bool(_PATHS.match(request.url.path)) and params <= (_PARAMS | _TRACKING_PARAMS)
 
 
 def _key(request: Request) -> str:
-    # ?ref= only tags where a visitor came from; the page is the same.
-    q = [(k, v) for k, v in request.query_params.multi_items() if k != "ref"]
+    # Job pages canonicalise by job_id so /jobs/<id>, /jobs/<id>/<slug> and ?utm_* share one copy.
+    if m := _JOB_PATH.match(request.url.path):
+        return f"/jobs/{m.group(1)}"
+    q = [(k, v) for k, v in request.query_params.multi_items() if k not in _TRACKING_PARAMS]
     return request.url.path + ("?" + "&".join(f"{k}={v}" for k, v in sorted(q)) if q else "")
 
 
@@ -105,16 +124,36 @@ def _write(key: str, html: bytes) -> bytes:
         f.write(gz)
     os.replace(tmp, _file(key))
     _writes += 1
-    if _writes % 200 == 0:  # drop copies nobody has asked for in a while
-        cutoff = time.time() - STALE
-        for name in os.listdir(DIR):
-            path = os.path.join(DIR, name)
+    if _writes % 200 == 0:  # drop stale copies and cap total files so bot crawls can't fill /tmp
+        _prune_dir()
+    return gz
+
+
+def _prune_dir() -> None:
+    cutoff = time.time() - STALE
+    kept: list[tuple[float, str]] = []
+    try:
+        names = os.listdir(DIR)
+    except OSError:
+        return
+    for name in names:
+        path = os.path.join(DIR, name)
+        try:
+            mtime = os.path.getmtime(path)
+            if mtime < cutoff:
+                os.remove(path)
+            else:
+                kept.append((mtime, path))
+        except OSError:
+            pass
+    if len(kept) > MAX_FILES:
+        kept.sort()
+        target = int(MAX_FILES * 0.8)
+        for _, path in kept[: len(kept) - target]:
             try:
-                if os.path.getmtime(path) < cutoff:
-                    os.remove(path)
+                os.remove(path)
             except OSError:
                 pass
-    return gz
 
 
 def _serve(request: Request, gz: bytes, state: str) -> Response:
@@ -155,20 +194,22 @@ def _refresh_later(request: Request, key: str) -> None:
 async def middleware(request: Request, call_next):
     if not _cacheable(request):
         return await call_next(request)
+    is_job = bool(_JOB_PATH.match(request.url.path))
+    fresh = JOB_FRESH if is_job else FRESH
     key = _key(request)
     refresh = request.headers.get(_REFRESH_HEADER) == _TOKEN
     if not refresh and (hit := _read(key)):
         age, gz = hit
-        if age < FRESH:
+        if age < fresh:
             return _serve(request, gz, "hit")
-        if age < STALE:
+        if not is_job and age < STALE:
             _refresh_later(request, key)
             return _serve(request, gz, "stale")
     lock = _locks.setdefault(key, asyncio.Lock())
     try:
         async with lock:
             # Someone else may have built it while this request waited.
-            if not refresh and (hit := _read(key)) and hit[0] < FRESH:
+            if not refresh and (hit := _read(key)) and hit[0] < fresh:
                 return _serve(request, hit[1], "hit")
             resp = await call_next(request)
             if resp.status_code != 200 or not resp.headers.get("content-type", "").startswith("text/html"):
