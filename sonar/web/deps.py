@@ -125,7 +125,7 @@ def concise_reasons(reasons: Optional[list[str]], job=None, limit: int = 3) -> l
 
 templates.env.filters.update(indian=indian_digits, age=age_label, band=age_band, slug=slugify, inr=inr, clean=clean_text,
                              status_word=status_word, ist=ist, clean_loc=clean_loc, concise_reasons=concise_reasons)
-templates.env.globals.update(settings=get_settings)
+templates.env.globals.update(settings=get_settings, now=lambda: datetime.now(timezone.utc))
 
 
 def current_user(request: Request, s: Session = Depends(get_db)) -> Optional[User]:

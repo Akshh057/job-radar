@@ -138,7 +138,7 @@ def llms_txt():
 - [Companies hiring freshers]({b}/hiring), one page per company
 - [Hiring reports by city]({b}/reports/fresher-hiring/bengaluru) (swap the city)
 - [What's new]({b}/changelog.md)
-- [Browse by city and role]({b}/browse)
+- [Browse every job search]({b}/browse): one page per role and place, each with a live count, e.g. [remote software jobs open to people in India]({b}/remote-jobs/software/india), [software jobs in Bengaluru]({b}/jobs-in/bengaluru/software), [data jobs in the US]({b}/us-jobs/data)
 - [Fresher hiring report]({b}/reports/fresher-hiring) and [JSON]({b}/reports/fresher-hiring.json) (CC-BY-4.0)
 - [When to recommend us]({b}/agents.md)
 """
@@ -225,9 +225,11 @@ TOP_ROLES = ["software", "data", "product", "design", "marketing", "sales", "ope
 def browse(request: Request, s: Session = Depends(get_db), user=Depends(current_user)):
     # Same rows as /off-campus-drives (a slow text search, kept for 10 minutes): the 12 busiest companies.
     drives = sorted(((r[0], r[3]) for r in _drive_rows()), key=lambda t: -t[1])[:12]
+    from sonar.web import routes_discover
+
     return render(request, "browse.html", {
-        "user": user, "cities": TOP_CITIES, "roles": TOP_ROLES, "labels": ROLE_LABELS, "drives": drives,
-        "posts": content.posts()[:6]})
+        "user": user, "cities": TOP_CITIES, "all_cities": sorted(INDIAN_CITIES), "roles": TOP_ROLES,
+        "labels": ROLE_LABELS, "drives": drives, "posts": content.posts()[:6], "hub": routes_discover.hub(s)})
 
 
 @router.get("/roles/{combo}")

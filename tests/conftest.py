@@ -42,6 +42,9 @@ def _clean():
     from sonar.web.routes_public import clear_try_cache
 
     _DRIVES_CACHE["rows"] = None  # page cache must not carry jobs between tests
+    from sonar.web import routes_discover
+
+    routes_discover.clear_cache()
     clear_try_cache()
     yield
     with db.session_scope() as s:

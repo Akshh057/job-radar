@@ -74,9 +74,10 @@ def _norm_company_sql(col):
     return func.regexp_replace(stripped, r"[^a-z0-9]+", "", "g")
 
 
-def _query_jobs(s: Session, q: str = "", market: str = "", city: str = "", job_type: str = "", role: str = "",
-                level: str = "", remote: bool = False, funded: bool = False, page: int = 1, days: int = 30,
-                extra=None, field: str = ""):
+def _job_where(s: Session, q: str = "", market: str = "", city: str = "", job_type: str = "", role: str = "",
+               level: str = "", remote: bool = False, funded: bool = False, days: int = 30,
+               extra=None, field: str = ""):
+    """The WHERE clause shared by every job list (and the counts on landing pages)."""
     conds = [_recent(days)]
     if field in job_fields.LABELS:
         conds.append(Job.field == field)
@@ -109,7 +110,14 @@ def _query_jobs(s: Session, q: str = "", market: str = "", city: str = "", job_t
             conds.append(Job.source == "yc")
     if extra is not None:
         conds.append(extra)
-    where = and_(*conds)
+    return and_(*conds)
+
+
+def _query_jobs(s: Session, q: str = "", market: str = "", city: str = "", job_type: str = "", role: str = "",
+                level: str = "", remote: bool = False, funded: bool = False, page: int = 1, days: int = 30,
+                extra=None, field: str = ""):
+    where = _job_where(s, q=q, market=market, city=city, job_type=job_type, role=role, level=level, remote=remote,
+                       funded=funded, days=days, extra=extra, field=field)
     total = s.scalar(select(func.count()).select_from(Job).where(where)) or 0
     order = [Job.is_featured.desc(), Job.posted_at.desc()]
     if not market:  # all markets: within each day, India first (most visitors are in India), then the rest
@@ -119,8 +127,14 @@ def _query_jobs(s: Session, q: str = "", market: str = "", city: str = "", job_t
     return jobs, total
 
 
+def month_year(now: Optional[datetime] = None) -> str:
+    """'December 2026': AI search picks pages whose title says how many and how recent."""
+    return (now or datetime.now(timezone.utc)).strftime("%B %Y")
+
+
 def _list(request: Request, s: Session, user, *, h1: str, title: str, description: str, canonical: str,
-          intro: str = "", **filters):
+          intro: str = "", answer: str = "", related: Optional[list] = None, min_index: int = 0, h1_count: bool = False,
+          **filters):
     from sonar import ai
     from sonar.services import company_intel
 
@@ -136,9 +150,11 @@ def _list(request: Request, s: Session, user, *, h1: str, title: str, descriptio
             lbl = "YC"
         if lbl:
             brief_badges[j.id] = lbl
-    year = datetime.now(timezone.utc).year
-    seo_title = (f"{total:,} {title} (Updated Today, {year})"
+    # "348 Software jobs in India (December 2026)": a count and the month in the title.
+    seo_title = (f"{total:,} {title} ({month_year()})"
                  if total > 0 and page == 1 and not q else title)
+    # Thin pages (fewer than min_index jobs) stay reachable but ask search engines not to index them.
+    noindex = bool(q) or total < min_index or (page > 1 and not jobs)
     kept = [(k, v) for k, v in request.query_params.multi_items() if k != "page" and v]
     pager_prefix = (urlencode(kept) + "&") if kept else ""
     # Tech / everything-else tabs keep every other filter.
@@ -151,7 +167,8 @@ def _list(request: Request, s: Session, user, *, h1: str, title: str, descriptio
         "q": q, "filters": filters, "roles": ROLE_LABELS, "city_slugs": sorted(set(CITY_SLUGS.values())),
         "cities_by_market": CITIES_BY_MARKET, "markets": MARKETS, "market_labels": MARKET_LABELS,
         "pager_prefix": pager_prefix, "field_labels": job_fields.LABELS, "field_urls": field_urls,
-        "brief_badges": brief_badges,
+        "brief_badges": brief_badges, "answer": answer, "related": related or [], "noindex": noindex,
+        "h1_count": h1_count,
     })
 
 
@@ -456,7 +473,8 @@ def jobs(request: Request, market: str = "", city: str = "", type: str = "", rol
     bits = ["Funded startup" if funded else "", ROLE_LABELS.get(role, "") or ("Tech" if field == "tech" else ""),
             "internships" if type == "internship" else "jobs", where]
     h1 = " ".join(b for b in bits if b).strip().capitalize() or "All jobs"
-    return _list(request, s, user, h1=h1, title=f"{h1} posted this month",
+    title = "jobs from hiring posts and career pages" if h1 == "All jobs" else h1
+    return _list(request, s, user, h1=h1, title=title,
                  description="Fresh hiring posts from LinkedIn, X, Hacker News and company career pages across India, US, Europe and Remote.",
                  canonical="/jobs", market=market, city=city, job_type=type if type in ("internship", "full_time") else "",
                  role=role if role in ROLE_LABELS else "", remote=remote, funded=funded, field=field)
@@ -654,6 +672,7 @@ def job_page(request: Request, job_id: str, slug: str = "", s: Session = Depends
     ld_json = ld and json.dumps(ld).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
 
     from sonar.services import company_intel
+    from sonar.web import routes_discover
 
     brief = company_intel.brief_for_job(s, job)
     brief_badge = company_intel.badge_label(brief) or ("YC" if job.source == "yc" else "")
@@ -661,6 +680,7 @@ def job_page(request: Request, job_id: str, slug: str = "", s: Session = Depends
     return render(request, "job_detail.html", {"user": user, "job": job, "ld": ld_json, "similar": similar,
                                                 "tips": tips_for(job.role_category), "saved": saved,
                                                 "asks": asks,
+                                                "more_links": routes_discover.links_for_job(s, job),
                                                 "brief": brief,
                                                 "brief_badge": brief_badge,
                                                 "tg_channel": channel_for(job),
@@ -848,6 +868,9 @@ def sitemap(s: Session = Depends(get_db)):
     urls += [(f"/roles/{r}-jobs-in-{slugify(c)}", "") for r in TOP_ROLES for c in TOP_CITIES]
     urls += [(f"/internships/{slugify(c)}", "") for c in sorted(INDIAN_CITIES)]
     urls += [(f"/fresher-jobs/{slugify(c)}", "") for c in sorted(INDIAN_CITIES)]
+    from sonar.web import routes_discover
+
+    urls += [(p, "") for p in sorted(routes_discover.live_pages(s))]
     urls += [("/hiring", ""), ("/changelog", "")] + [(f"/reports/fresher-hiring/{slugify(c)}", "") for c in sorted(INDIAN_CITIES)]
     urls += [(f"/hiring/{slugify(c)}", "") for (c,) in s.execute(
         select(Job.company).where(_recent(60), Job.company != "").group_by(Job.company)
