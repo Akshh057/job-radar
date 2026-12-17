@@ -32,11 +32,17 @@ def test_city_role_page_answers_with_a_count_and_the_month(client):
 
 
 def test_thin_pages_load_but_are_not_indexed_or_linked(client):
-    _jobs(1)
-    r = client.get("/jobs-in/bengaluru/software")
+    _jobs(1, cities=["Pune"], location="Pune", role_category="data")
+    r = client.get("/jobs-in/pune/data")
     assert r.status_code == 200 and '<meta name="robots" content="noindex,follow">' in r.text
-    assert "/jobs-in/bengaluru/software" not in client.get("/browse").text
-    assert "/jobs-in/bengaluru/software" not in client.get("/sitemap.xml").text
+    assert "/jobs-in/pune/data" not in client.get("/browse").text
+    assert "/jobs-in/pune/data" not in client.get("/sitemap.xml").text
+
+
+def test_jobs_page_links_to_landing_pages(client):
+    _jobs(3)
+    r = client.get("/jobs?market=india")
+    assert 'href="/india-jobs/software"' in r.text and 'href="/jobs-in/bengaluru"' in r.text
 
 
 def test_remote_pages_by_where_people_can_apply_from(client):

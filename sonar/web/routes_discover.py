@@ -293,3 +293,18 @@ def city_jobs(request: Request, city_slug: str, role: str = "", s: Session = Dep
                  description=f"Live count of {phrase}, from LinkedIn and X hiring posts and company career pages. "
                              f"Updated every few minutes.",
                  related=related, city=city, role=role)
+
+
+def browse_links(s: Session, market: str = "") -> list[dict]:
+    """'Browse by' chips under /jobs: roles and cities for the market being shown, plus remote."""
+    c = counts(s)
+    markets = [market] if market in PLACES else list(PLACES)
+    groups = []
+    for m in markets:
+        p, name = PLACES[m]
+        groups.append(_group(f"Jobs in {name} by role", [_link(c, f"/{p}/{r}", role_jobs(r)) for r in ROLES]))
+        groups.append(_group(f"Jobs in {name} by city",
+                             [_link(c, f"/jobs-in/{slugify(x)}", x) for x in CITIES_BY_MARKET[m]]))
+    groups.append(_group("Remote jobs by role", [_link(c, f"/remote-jobs/{r}", f"Remote {lc(role_jobs(r))}")
+                                                 for r in ROLES]))
+    return [g for g in groups if g]

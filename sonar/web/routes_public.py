@@ -474,7 +474,9 @@ def jobs(request: Request, market: str = "", city: str = "", type: str = "", rol
             "internships" if type == "internship" else "jobs", where]
     h1 = " ".join(b for b in bits if b).strip().capitalize() or "All jobs"
     title = "jobs from hiring posts and career pages" if h1 == "All jobs" else h1
-    return _list(request, s, user, h1=h1, title=title,
+    from sonar.web import routes_discover
+
+    return _list(request, s, user, h1=h1, title=title, related=routes_discover.browse_links(s, market),
                  description="Fresh hiring posts from LinkedIn, X, Hacker News and company career pages across India, US, Europe and Remote.",
                  canonical="/jobs", market=market, city=city, job_type=type if type in ("internship", "full_time") else "",
                  role=role if role in ROLE_LABELS else "", remote=remote, funded=funded, field=field)
