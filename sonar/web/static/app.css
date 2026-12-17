@@ -197,3 +197,18 @@ body.app .pf-save { background: #f6f6f8; box-shadow: 0 -1px 0 #ebebef; }
   .app-content .row-actions .btn { padding: 0 .75rem; }
   .app-content .row-actions .btn-ghost { padding: 0 .5rem; }
 }
+
+/* First visit to the profile: three steps, the resume up front, the rest folded away. */
+.pf-steps { list-style: none; display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; margin: 0 0 1.25rem; padding: 0; counter-reset: none; }
+.pf-steps li { display: flex; align-items: center; gap: .5rem; font-size: .9375rem; font-weight: 600; color: #80808a; }
+.pf-steps span { display: inline-grid; place-items: center; width: 1.625rem; height: 1.625rem; border-radius: 50%;
+  background: #efeff3; color: #55555f; font-size: .8125rem; font-weight: 700; }
+.pf-steps li.on { color: var(--ink); }
+.pf-steps li.on span { background: var(--violet); color: #fff; }
+.pf-more { margin: 1rem 0; border-radius: 14px; background: #fff; box-shadow: 0 0 0 1px #ebebef; }
+.pf-more > summary { cursor: pointer; list-style: none; display: flex; flex-direction: column; gap: .25rem; padding: 1rem 1.25rem; }
+.pf-more > summary::-webkit-details-marker { display: none; }
+.pf-more > summary strong::after { content: " +"; color: var(--violet); }
+.pf-more[open] > summary strong::after { content: " −"; }
+.pf-more > summary .muted { font-size: .875rem; }
+.pf-more > .pf-sec { margin: 0 .75rem .75rem; box-shadow: none; border: 1px solid #f0f0f3; }

@@ -1,16 +1,6 @@
 {% extends "app_base.html" %}
 {% block title %}Your profile · {{ settings().app_name }}{% endblock %}
-{% block main %}
-<div class="wrap profile-page" style="max-width:760px">
-  <h1>{% if p.resume_text %}Your profile{% else %}Set up in a minute{% endif %}</h1>
-  <p class="lede">{% if p.resume_text %}We match every new hiring post against this. Change anything, then save.{% else %}Upload your resume and pick what you want. Leave things blank to see more jobs.{% endif %}</p>
-  {% if p.resume_text %}
-  <nav class="tabs pf-jump" aria-label="Profile sections">
-    <a href="#about">About you</a><a href="#resume">Resume</a><a href="#skills">Skills</a><a href="#wants">What you want</a><a href="#prefs">Preferences</a>
-  </nav>
-  {% endif %}
-  <form method="post" action="/app/profile" enctype="multipart/form-data" class="pf-form">
-
+{% macro sec_about() %}
     <section class="card pf-sec" id="about">
       <h2>About you</h2>
       <div class="field"><label for="name">Your name</label><input id="name" name="name" type="text" value="{{ user.name }}" autocomplete="name"></div>
@@ -28,7 +18,8 @@
         <div class="hint">Full-time work, not internships. Leave empty and we'll read it from your resume.</div>
       </fieldset>
     </section>
-
+{% endmacro %}
+{% macro sec_resume() %}
     <section class="card pf-sec" id="resume">
       <h2>Resume</h2>
       {% if p.resume_path %}
@@ -44,7 +35,8 @@
       <label class="file-pick" for="resume"><input id="resume" name="resume" type="file" accept="application/pdf" title="" {% if not p.resume_text %}required{% endif %}><span class="btn{% if not p.resume_path %} btn-primary{% endif %}">{% if p.resume_path %}Replace resume{% else %}Upload resume (PDF){% endif %}</span><span class="file-name" data-empty="{% if p.resume_path %}Keeping the current one{% else %}No file chosen{% endif %}">{% if p.resume_path %}Keeping the current one{% else %}No file chosen{% endif %}</span></label>
       <div class="hint">PDF under 5 MB, exported from Word or Google Docs (not a scan).{% if p.resume_path %} The new one replaces the old one when you save.{% endif %}</div>
     </section>
-
+{% endmacro %}
+{% macro sec_skills() %}
     <section class="card pf-sec" id="skills">
       <h2>Skills</h2>
       <div class="field skill-field" data-skills='{{ skill_choices|tojson }}'>
@@ -53,7 +45,8 @@
         <div class="hint">Up to 25. Remove any that are wrong; leave empty and we'll fill this from your resume.</div>
       </div>
     </section>
-
+{% endmacro %}
+{% macro sec_wants() %}
     <section class="card pf-sec" id="wants">
       <h2>What you want</h2>
       <fieldset class="field pf-set">
@@ -87,7 +80,8 @@
         <div class="hint">Separate with commas.</div>
       </div>
     </section>
-
+{% endmacro %}
+{% macro sec_prefs() %}
     <section class="card pf-sec" id="prefs">
       <h2>Preferences</h2>
       <fieldset id="markets" class="field pf-set">
@@ -114,6 +108,33 @@
       </fieldset>
       <label class="check field"><input type="checkbox" name="visible_to_companies" value="true" {% if p.visible_to_companies %}checked{% endif %}> Let partner companies find me and invite me to interviews (they see your first name, skills and college if you added one; your email and resume only after you book)</label>
     </section>
+{% endmacro %}
+{% block main %}
+<div class="wrap profile-page" style="max-width:760px">
+  <h1>{% if p.resume_text %}Your profile{% else %}Set up in a minute{% endif %}</h1>
+  <p class="lede">{% if p.resume_text %}We match every new hiring post against this. Change anything, then save.{% else %}Upload your resume and pick what you want. Leave things blank to see more jobs.{% endif %}</p>
+  {% if not p.resume_text %}
+  <ol class="pf-steps" aria-label="Getting started">
+    <li class="on"><span>1</span>Upload your resume</li><li><span>2</span>We read it</li><li><span>3</span>See your matches</li>
+  </ol>
+  {% endif %}
+  {% if p.resume_text %}
+  <nav class="tabs pf-jump" aria-label="Profile sections">
+    <a href="#about">About you</a><a href="#resume">Resume</a><a href="#skills">Skills</a><a href="#wants">What you want</a><a href="#prefs">Preferences</a>
+  </nav>
+  {% endif %}
+  <form method="post" action="/app/profile" enctype="multipart/form-data" class="pf-form">
+
+    {% if p.resume_text %}
+{{ sec_about() }}{{ sec_resume() }}{{ sec_skills() }}{{ sec_wants() }}{{ sec_prefs() }}
+    {% else %}
+    {# First visit: the resume is the only thing we need. The rest is optional and starts folded away. #}
+{{ sec_resume() }}
+    <details class="pf-more">
+      <summary><strong>Fine-tune your matches</strong> <span class="muted">Optional: your name, roles, places, pay and auto-apply. We read the rest from your resume.</span></summary>
+{{ sec_about() }}{{ sec_skills() }}{{ sec_wants() }}{{ sec_prefs() }}
+    </details>
+    {% endif %}
 
     <div class="pf-save">
       <button class="btn btn-primary btn-lg" type="submit">{% if p.resume_text %}Save profile{% else %}Save and find matches{% endif %}</button>

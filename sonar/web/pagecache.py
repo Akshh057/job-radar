@@ -59,7 +59,7 @@ def is_bot(request: Request) -> bool:
 
 
 # Filters with a small set of values; anything else (a search, junk) isn't kept.
-_PARAMS = {"page", "field", "city", "type", "role", "market", "remote", "ref"}
+_PARAMS = {"page", "field", "city", "type", "role", "market", "remote", "ref", "posted"}
 # Marks the server's own background refresh, so it skips the stored copy. A random value per process.
 _REFRESH_HEADER = "x-hs-page-refresh"
 _TOKEN = secrets.token_urlsafe(24)

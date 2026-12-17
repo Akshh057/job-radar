@@ -123,6 +123,39 @@ def concise_reasons(reasons: Optional[list[str]], job=None, limit: int = 3) -> l
     return out
 
 
+_SOURCE_LABELS = {"linkedin": "LinkedIn post", "x": "X post", "hn": "Hacker News", "yc": "Y Combinator"}
+_TYPE_LABELS = {"internship": "Internship", "full_time": "Full-time", "contract": "Contract"}
+_SAME_RANGE = re.compile(r"^\s*(.+?)\s*[-–—]\s*\1\s*$")
+
+
+def pay_range(text: str) -> str:
+    """'$4–$4' reads as a typo: show one figure when both ends of a range are the same."""
+    t = (text or "").strip()
+    m = _SAME_RANGE.match(t)
+    return m.group(1) if m else t
+
+
+def job_tags(job) -> list[str]:
+    """Short facts for a job row, like RemJobs' chips: type, remote, level and where it was found."""
+    tags = []
+    jt = _TYPE_LABELS.get(getattr(job, "job_type", "") or "")
+    if jt:
+        tags.append(jt)
+    if getattr(job, "remote", False):
+        tags.append("Remote")
+    if getattr(job, "level", "") == "fresher":
+        tags.append("Fresher")
+    src = getattr(job, "source", "") or ""
+    if getattr(job, "is_hidden", False):
+        tags.append(_SOURCE_LABELS.get(src, "Hiring post"))
+    elif src == "yc":
+        tags.append("Y Combinator")
+    else:
+        tags.append("Career page")
+    return tags
+
+
+templates.env.filters.update(pay_range=pay_range, job_tags=job_tags)
 templates.env.filters.update(indian=indian_digits, age=age_label, band=age_band, slug=slugify, inr=inr, clean=clean_text,
                              status_word=status_word, ist=ist, clean_loc=clean_loc, concise_reasons=concise_reasons)
 templates.env.globals.update(settings=get_settings, now=lambda: datetime.now(timezone.utc))

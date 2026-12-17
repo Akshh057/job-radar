@@ -108,12 +108,28 @@ def _job_where(s: Session, q: str = "", market: str = "", city: str = "", job_ty
     return and_(*conds)
 
 
+# "Date posted" choices on every job list: query value -> (days, label). Counts sit beside each one.
+POSTED = {"24h": (1, "Last 24 hours"), "7d": (7, "Last 7 days")}
+
+
 def _query_jobs(s: Session, q: str = "", market: str = "", city: str = "", job_type: str = "", role: str = "",
                 level: str = "", remote: bool = False, funded: bool = False, page: int = 1, days: int = 30,
-                extra=None, field: str = ""):
+                extra=None, field: str = "", posted: str = "", counts: Optional[dict] = None):
     where = _job_where(s, q=q, market=market, city=city, job_type=job_type, role=role, level=level, remote=remote,
                        funded=funded, days=days, extra=extra, field=field)
-    total = s.scalar(select(func.count()).select_from(Job).where(where)) or 0
+    if counts is not None:
+        # One pass gives the count for every "Date posted" choice, so each chip can show its number.
+        now = datetime.now(timezone.utc)
+        cols = [func.count()] + [func.count().filter(Job.posted_at >= now - timedelta(days=d)) for d, _ in POSTED.values()]
+        row = s.execute(select(*cols).select_from(Job).where(where)).one()
+        counts.update({"": row[0], **{k: row[i + 1] for i, k in enumerate(POSTED)}})
+    if posted in POSTED:
+        where = and_(where, _recent(POSTED[posted][0]))
+        total = counts[posted] if counts is not None else (s.scalar(select(func.count()).select_from(Job).where(where)) or 0)
+    elif counts is not None:
+        total = counts[""]
+    else:
+        total = s.scalar(select(func.count()).select_from(Job).where(where)) or 0
     order = [Job.is_featured.desc(), Job.posted_at.desc()]
     if not market:  # all markets: within each day, India first (most visitors are in India), then the rest
         order = [Job.is_featured.desc(), func.date_trunc("day", Job.posted_at).desc(), (Job.market == "india").desc(),
@@ -135,7 +151,10 @@ def _list(request: Request, s: Session, user, *, h1: str, title: str, descriptio
 
     page = max(1, int(request.query_params.get("page", 1) or 1))
     q = request.query_params.get("q", "")
-    jobs, total = _query_jobs(s, q=q, page=page, **filters)
+    posted = request.query_params.get("posted", "")
+    posted = posted if posted in POSTED else ""
+    counts: dict = {}
+    jobs, total = _query_jobs(s, q=q, page=page, posted=posted, counts=counts, **filters)
     briefs = company_intel.briefs_for_jobs(s, jobs)
     brief_badges: dict[str, str] = {}
     for j in jobs:
@@ -147,10 +166,16 @@ def _list(request: Request, s: Session, user, *, h1: str, title: str, descriptio
             brief_badges[j.id] = lbl
     # "348 Software jobs in India (December 2026)": a count and the month in the title.
     seo_title = (f"{total:,} {title} ({month_year()})"
-                 if total > 0 and page == 1 and not q else title)
+                 if total > 0 and page == 1 and not q and not posted else title)
     # Thin pages (fewer than min_index jobs) stay reachable but ask search engines not to index them.
-    noindex = bool(q) or total < min_index or (page > 1 and not jobs)
+    # A narrower date range is the same page cut down, so only the full 30 days is indexed.
+    noindex = bool(q) or bool(posted) or total < min_index or (page > 1 and not jobs)
     kept = [(k, v) for k, v in request.query_params.multi_items() if k != "page" and v]
+    # "Date posted" chips keep every other filter.
+    other = [(k, v) for k, v in kept if k != "posted"]
+    posted_links = [{"key": k, "label": lbl, "count": counts.get(k, 0),
+                     "href": request.url.path + ("?" + urlencode(other + ([("posted", k)] if k else [])) if other or k else "")}
+                    for k, lbl in [("", "Last 30 days")] + [(k, v[1]) for k, v in POSTED.items()]]
     pager_prefix = (urlencode(kept) + "&") if kept else ""
     # Tech / everything-else tabs keep every other filter.
     rest = [(k, v) for k, v in kept if k != "field"]
@@ -163,7 +188,7 @@ def _list(request: Request, s: Session, user, *, h1: str, title: str, descriptio
         "cities_by_market": CITIES_BY_MARKET, "markets": MARKETS, "market_labels": MARKET_LABELS,
         "pager_prefix": pager_prefix, "field_labels": job_fields.LABELS, "field_urls": field_urls,
         "brief_badges": brief_badges, "answer": answer, "related": related or [], "noindex": noindex,
-        "h1_count": h1_count,
+        "h1_count": h1_count, "posted": posted, "posted_links": posted_links,
     })
 
 
@@ -662,8 +687,12 @@ def job_page(request: Request, job_id: str, slug: str = "", s: Session = Depends
         ld["baseSalary"] = {"@type": "MonetaryAmount", "currency": "INR", "value": {
             "@type": "QuantitativeValue", "minValue": job.stipend_min, "maxValue": job.stipend_max or job.stipend_min,
             "unitText": "MONTH"}}
+    # Same kind of role, and closest first: same country, same level (intern/fresher), same job type.
+    # Newest alone put senior US roles under a Bengaluru internship.
     similar = s.scalars(select(Job).where(Job.id != job.id, Job.role_category == job.role_category, _recent(14))
-                        .order_by(Job.posted_at.desc()).limit(5)).all()
+                        .order_by((Job.market == job.market).desc(), (Job.level == (job.level or "")).desc(),
+                                  (Job.job_type == (job.job_type or "")).desc(), Job.posted_at.desc())
+                        .limit(5)).all()
     # Scraped text goes into a <script> block: escape HTML-significant characters so a
     # post can't close the tag or start a comment/escape sequence.
     ld_json = ld and json.dumps(ld).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")

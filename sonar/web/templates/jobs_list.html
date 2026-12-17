@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import job_row %}
+{% block body_class %}is-list{% endblock %}
 {% block title %}{{ title }} · {{ settings().app_name }}{% endblock %}
 {% block description %}{{ description }}{% endblock %}
 {% block robots %}{% if noindex %}<meta name="robots" content="noindex,follow">{% endif %}{% endblock %}
@@ -41,8 +42,10 @@
 {% block main %}
 <div class="wrap list-wrap">
   <div class="list-head">
-    <h2>{{ "{:,}".format(total) }} found in the last 30 days</h2>
-    <p class="legend" aria-label="What the sticker colours mean"><span class="sticker fresh">38m</span> under an hour <span class="sticker early">2h</span> one to three hours <span class="sticker today">9h</span> today <span class="sticker old">2d</span> older</p>
+    <h2>{{ "{:,}".format(total) }} {{ "job" if total == 1 else "jobs" }}{% if q %} for “{{ q }}”{% endif %}</h2>
+    <nav class="posted-tabs" aria-label="Date posted">
+      {% for p in posted_links %}<a href="{{ p.href }}" {% if p.key == posted %}aria-current="page"{% endif %}{% if p.key %} rel="nofollow"{% endif %}>{{ p.label }} <span class="n">{{ "{:,}".format(p.count) }}</span></a>{% endfor %}
+    </nav>
   </div>
   {% if not user %}<div class="notice"><span>Get jobs like these on Telegram the minute they're posted, matched to your resume.</span><a class="btn btn-primary" rel="nofollow" href="/login?ref={{ canonical|replace('/', '') or 'jobs' }}">Get started free</a></div>{% endif %}
   {% if jobs %}

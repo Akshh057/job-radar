@@ -187,9 +187,15 @@ def requirements(raw_text: str) -> list[str]:
     for b in out:
         b = _short(b.strip())
         key = b.lower()
-        if b and key not in seen:
-            seen.add(key)
-            bullets.append(b)
+        # "Full-Time | Internship" or "Acme is hiring | Intern": page-title crumbs copied with the post, not asks.
+        if not b or key in seen or " | " in b:
+            continue
+        seen.add(key)
+        bullets.append(b)
+    # "Eligible branches: Computer…" is a cut-off copy of a fuller bullet further down.
+    whole = [b for b in bullets if not b.endswith(("…", "..."))]
+    bullets = [b for b in bullets
+               if not (b.endswith(("…", "...")) and any(w.lower().startswith(b.rstrip(".…").lower()) for w in whole))]
     return bullets[:MAX_BULLETS]
 
 
