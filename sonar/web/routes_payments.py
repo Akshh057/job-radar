@@ -20,7 +20,7 @@ from sonar.web.ratelimit import public_form_limit
 router = APIRouter()
 log = logging.getLogger("sonar.web.payments")
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
-templates.env.globals.update(pay_enabled=payments.enabled, pay_price=payments.rupees)
+templates.env.globals.update(pay_enabled=payments.enabled, pay_price=payments.price)
 
 
 def _return_url() -> str:
@@ -29,7 +29,7 @@ def _return_url() -> str:
 
 @router.post("/app/upgrade")
 def upgrade(request: Request, plan: str = Form(...), user: User = Depends(require_user), s: Session = Depends(get_db)):
-    if plan not in ("pro_week", "pro_month") or not payments.enabled(plan):
+    if plan not in payments.PRO_USD + payments.PRO_INR or not payments.enabled(plan):
         raise HTTPException(404)
     try:
         url = payments.start_checkout(s, plan, return_url=_return_url(), user=user)

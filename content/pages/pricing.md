@@ -1,23 +1,24 @@
 ---
 title: Pricing
-description: {app} is free to use. The only limit on the free plan is how many applications we send for you each day.
+description: {app} is free to use. Pro sends each job match the minute it's posted and removes the daily limit on tailored applications.
 ---
 
-{app} is **free to use**. Nothing is hidden behind a paywall except volume.
+{app} is **free to use**. Pro is about speed: hiring posts fill up fast, and Pro tells you the minute one fits.
 
 | | Free | Trial | Pro |
 | --- | --- | --- | --- |
-| Price | ₹0, forever | ₹0 for {trial_days} days | ₹99 for 7 days or ₹299 for 30 days |
+| Price | $0, forever | $0 for {trial_days} days | $19 for 30 days or $99 for a year (in India: ₹99 for 7 days or ₹299 for 30 days) |
 | Card needed | No | No | Yes, one payment |
-| Job alerts (hidden + listed) | Yes | Yes | Yes |
+| Job alerts (hidden + listed) | One digest a day | The minute they're posted | The minute they're posted |
+| Who posted a hidden job, and their email or link | No | Yes | Yes |
 | Match score with reasons | Yes | Yes | Yes |
 | Resume tailoring | Yes | Yes | Yes |
 | Referral finder | Yes | Yes | Yes |
 | Follow-ups and tracker | Yes | Yes | Yes |
 | Exclusive interviews | Yes | Yes | Yes |
-| Applications sent for you | {free_applies} a day | Unlimited* | Unlimited* |
+| Tailored applications | {free_applies} a day | Unlimited* | Unlimited* |
 
-\*Every plan keeps a daily safety limit so your Gmail never looks like spam.
+\*Every plan keeps a daily safety limit so what you send never looks like spam.
 
 **Nothing renews.** The trial and Pro both end by themselves: no auto-charge, nothing to cancel. Buy Pro from [Settings](/app/settings).
 

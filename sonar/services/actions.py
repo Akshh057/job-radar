@@ -69,7 +69,7 @@ def _age(job: Job) -> str:
 
 # ---------------------------------------------------------------- alerts
 
-def notify_matches(s, user_id: int, max_items: int = 3) -> int:
+def notify_matches(s, user_id: int, max_items: int = 3, digest: bool = False) -> int:
     user = s.get(User, user_id)
     if not user or user.alerts_paused:
         return 0
@@ -79,14 +79,23 @@ def notify_matches(s, user_id: int, max_items: int = 3) -> int:
     ).all()
     if not rows:
         return 0
+    if digest:
+        day = now().strftime("%Y-%m-%d")
+        n = len(rows)
+        notify(s, user_id, f"digest:{user_id}:{day}",
+               f"Your daily matches: {n} new {'job' if n == 1 else 'jobs'}."
+               + (f" The best {max_items} are below." if n > max_items else ""))
+    from sonar.services import contact
+
     for m in rows[:max_items]:
         job = m.job
+        shown = contact.view(job, user)  # free plan: no poster contact in the alert
         where = "not on any job portal" if job.is_hidden else job.source
         text = (
             f"{job.company or 'A company'} is hiring: {job.title}\n"
             f"{job.location or 'Location not stated'} · {_age(job)} · {where}\n"
             + (f"Why you: {', '.join(m.reasons)}\n" if m.reasons else "")
-            + f"\n{job.summary[:300]}"
+            + f"\n{shown.summary[:300]}"
         )
         # WhatsApp shows the first three; Telegram shows all.
         buttons = [
@@ -95,7 +104,9 @@ def notify_matches(s, user_id: int, max_items: int = 3) -> int:
             {"label": "Get a referral", "data": f"r:{job.id}"},
             {"label": "Skip", "data": f"s:{job.id}"},
         ]
-        notify(s, user_id, f"match:{m.id}", text, buttons, links=[{"label": "Open post", "url": job.post_url}],
+        link = ({"label": "Open post", "url": shown.post_url} if shown.post_url else
+                {"label": "See the job", "url": f"{get_settings().base_url}/jobs/{job.id}"})
+        notify(s, user_id, f"match:{m.id}", text, buttons, links=[link],
                template_params=[f"{job.title} at {job.company or 'a company'} ({_age(job)})"])
         m.status = "notified"
         m.notified_at = now()
@@ -105,7 +116,34 @@ def notify_matches(s, user_id: int, max_items: int = 3) -> int:
         for m in rows[max_items:]:
             m.status = "notified"
             m.notified_at = now()
+    if digest:
+        notify(s, user_id, f"digest-pro:{user_id}:{now():%Y-%m-%d}",
+               "Hiring posts fill up fast. With Pro you get each match the minute it's posted, "
+               "often before anyone else has replied.", links=[{"label": "Get Pro", "url": _dash("/settings#plan")}])
     return min(len(rows), max_items)
+
+
+def send_digests(s, at: Optional[datetime] = None) -> int:
+    """Send today's digest to free users whose morning it is. Runs a few times an hour; each
+    person gets one a day because last_digest_at must be 20+ hours old."""
+    at = at or now()
+    st = get_settings()
+    if st.free_alerts != "digest":
+        return 0
+    has_new = select(Match.id).where(Match.user_id == User.id, Match.status == "new").exists()
+    rows = s.execute(
+        select(User, Profile.markets).join(Profile, Profile.user_id == User.id)
+        .where(User.alerts_paused.is_(False), has_new,
+               or_(User.last_digest_at.is_(None), User.last_digest_at < at - timedelta(hours=20)))
+    ).all()
+    sent = 0
+    for user, markets in rows:
+        if plans.instant_alerts(user) or plans.digest_hour(markets) != at.hour:
+            continue
+        user.last_digest_at = at
+        if notify_matches(s, user.id, max_items=st.digest_max_items, digest=True):
+            sent += 1
+    return sent
 
 
 # ---------------------------------------------------------------- applications
@@ -260,18 +298,22 @@ def send_application(app_id: int) -> None:
 
 def apply_now(s, user_id: int, job_id: str, approved: bool) -> tuple[Application, str]:
     """Shared by chat + web. Returns the application and a message for the student."""
+    from sonar.services import contact
+
     app = prepare_application(s, user_id, job_id)
     job = app.job or s.get(Job, job_id)
+    shown = contact.view(job, s.get(User, user_id))
     if app.status == "manual":
-        how = job.apply_contact or job.post_url
+        how = shown.apply_contact or shown.post_url or f"{get_settings().base_url}/jobs/{job.id}"
         return app, (f"This post has no email to apply to. Apply here: {how}\n"
                      "I've added it to your tracker. Want a referral too?")
     if app.status in ("sent", "sending", "queued"):
         return app, f"Already {app.status} for {job.title}."
+    to = "the poster" if shown.contact_locked else app.to_email
     if approved:
         approve_application(s, app.id, user_id)
-        return app, f"Sending your application for {job.title} to {app.to_email}…"
-    return app, f"Here's what I'll send to {app.to_email}:\n\nSubject: {app.subject}\n\n{app.body}"
+        return app, f"Sending your application for {job.title} to {to}…"
+    return app, f"Here's what I'll send to {to}:\n\nSubject: {app.subject}\n\n{app.body}"
 
 
 # ---------------------------------------------------------------- auto-apply
@@ -385,7 +427,10 @@ def request_followup(s, app_id: int, user_id: int) -> str:
     if not followup_due(app):
         return "No follow-up is due for that one yet."
     enqueue(s, "followup", {"application_id": app.id}, dedupe_key=f"followup:{app.id}:{app.followups_sent + 1}")
-    return f"Sending a follow-up to {app.to_email} from your Gmail."
+    from sonar.services import contact
+
+    to = app.to_email if contact.unlocked(s.get(User, user_id), app.job) else "the poster"
+    return f"Sending a follow-up to {to} from your Gmail."
 
 
 def mark_replied(s, app_id: int, user_id: int) -> str:
@@ -536,11 +581,12 @@ def cold_referral_kit(student: dict, job: Job) -> dict:
         proof_line = f"I work hands on with {' '.join(skills)}."
     else:
         proof_line = "I build and ship in this exact area."
+    role_link = f" and the role link ({job.post_url})" if job.post_url else ""
     dm = ai.clean_human_text(
         f"Hey\n\n"
         f"Saw {company} is hiring for {title} and noticed you are on the team. {proof_line}\n\n"
         f"Would you be open to referring me or pointing me to the right person? "
-        f"Happy to share my resume and the role link ({job.post_url}).\n\n"
+        f"Happy to share my resume{role_link}.\n\n"
         f"{me}"
     )
     return {

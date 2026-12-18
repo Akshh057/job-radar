@@ -26,8 +26,9 @@
   </div>
   <aside class="card">
     <h2>The post</h2>
-    <p class="small muted">{{ job.poster_name or job.company }} · {{ job.posted_at|age }} ago</p>
-    <p class="small">{{ job.summary }}</p>
+    {% set pj = see(job) %}
+    <p class="small muted">{{ pj.poster_name or job.company }} · {{ job.posted_at|age }} ago</p>
+    <p class="small">{{ pj.summary }}</p>
   </aside>
 </div>
 {% endblock %}

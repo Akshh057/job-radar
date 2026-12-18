@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import func, select
 
@@ -7,7 +7,7 @@ from sonar.channels import bot
 from sonar.channels.base import Inbound
 from sonar.db import session_scope
 from sonar.ingest import save_job
-from sonar.models import ChannelLink, Application, Job, Match, OutboxMessage, Task
+from sonar.models import ChannelLink, Application, Job, Match, OutboxMessage, Task, User
 from sonar.queue import enqueue, handler, run_one
 from sonar.services import actions, gmail
 
@@ -86,6 +86,8 @@ def test_score_follows_the_persons_experience():
 def test_new_job_matches_student_and_sends_one_alert(sent_telegram):
     uid = make_student()
     make_student(email="b@x.com", chat="1002", roles=["design"], skills=["figma"])
+    with session_scope() as s:  # Pro gets alerts the minute a job is found (free waits for the digest)
+        s.get(User, uid).plan, s.get(User, uid).plan_until = "unlimited", datetime.now(timezone.utc) + timedelta(days=30)
     with session_scope() as s:
         job = s.get(Job, make_job())
         payload = {c.name: getattr(job, c.name) for c in Job.__table__.columns if c.name != "search"}
@@ -113,6 +115,8 @@ def test_unknown_chat_gets_signup_link(sent_telegram):
 
 def test_apply_button_drafts_then_sends_once(sent_telegram, monkeypatch):
     uid = make_student(gmail=True)
+    with session_scope() as s:  # Pro sees the poster's email on post-only jobs
+        s.get(User, uid).plan, s.get(User, uid).plan_until = "unlimited", datetime.now(timezone.utc) + timedelta(days=30)
     job_id = make_job()
     sends = []
     monkeypatch.setattr(gmail, "send", lambda s, *a, **k: sends.append(a) or gmail.Sent("m1", "t1"))

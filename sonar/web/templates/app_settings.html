@@ -9,21 +9,38 @@
     <p class="muted">{{ field_label }} · {{ p.roles|join(', ') or 'Any role' }} · {{ market_names|join(', ') }} · {% if p.experience_years is not none %}{{ 'new to work' if p.experience_years == 0 else p.experience_years ~ '+ years' }} · {% endif %}{{ p.cities|join(', ') or 'Any city' }}{% if p.remote_ok %} + remote{% endif %} · {{ 'auto-apply on' if p.apply_mode == 'auto' else 'you approve each send' }}</p>
     <div class="btn-row"><a class="btn btn-primary" href="/app/profile">Edit profile and resume</a><a class="btn" href="/app/resume">See your resume score</a></div>
   </div>
-  <div class="card">
+  <div class="card" id="plan">
     <h2>Plan</h2>
     <p>{{ plan_text }}. {{ sent_today }} of {{ daily_limit }} sent today.</p>
+    {% set digest = plan == 'free' and settings().free_alerts == 'digest' %}
+    {% if digest %}
+      <p class="small">Alerts: <strong>one digest a day</strong>, in your morning. Pro sends each match the minute it's posted, while the post is still fresh.</p>
+    {% else %}
+      <p class="small">Alerts: <strong>instant</strong>. You hear about each match the minute it's found.</p>
+    {% endif %}
     {% if plan == 'free' and not user.trial_used %}
-      <form method="post" action="/app/settings/trial"><button class="btn btn-primary" type="submit">Try unlimited free for {{ settings().trial_days }} days</button></form>
+      <form method="post" action="/app/settings/trial"><button class="btn btn-primary" type="submit">Try Pro free for {{ settings().trial_days }} days</button></form>
       <p class="small muted" style="margin-top:8px">No card. It just ends; nothing renews.</p>
     {% elif plan == 'free' %}
-      <p class="small muted">Everything else stays free: alerts, matches, referrals, tailoring and the tracker.</p>
+      <p class="small muted">Everything else stays free: search, matches, referrals, tailoring and the tracker.</p>
     {% endif %}
-    {% if pay_enabled('pro_week') and pay_enabled('pro_month') %}
-      <p style="margin-top:16px"><strong>Pro:</strong> unlimited applications from your Gmail (up to {{ settings().max_auto_applies_per_day }} a day, so it never looks like spam).</p>
+    {% set usd = pay_enabled('pro_month_usd') and pay_enabled('pro_year_usd') %}
+    {% set inr = pay_enabled('pro_week') and pay_enabled('pro_month') %}
+    {% if usd or inr %}
+      <p style="margin-top:16px"><strong>Pro:</strong> instant alerts, the poster's name and email on hidden jobs, and unlimited tailored applications (up to {{ settings().max_auto_applies_per_day }} a day, so it never looks like spam).</p>
+      {% if usd %}
+      <div class="btn-row">
+        <form class="inline" method="post" action="/app/upgrade"><input type="hidden" name="plan" value="pro_month_usd"><button class="btn" type="submit">{{ pay_price('pro_month_usd') }} for 30 days</button></form>
+        <form class="inline" method="post" action="/app/upgrade"><input type="hidden" name="plan" value="pro_year_usd"><button class="btn btn-primary" type="submit">{{ pay_price('pro_year_usd') }} for a year</button></form>
+      </div>
+      {% endif %}
+      {% if inr %}
+      {% if usd %}<p class="small muted" style="margin-top:12px">Paying from India?</p>{% endif %}
       <div class="btn-row">
         <form class="inline" method="post" action="/app/upgrade"><input type="hidden" name="plan" value="pro_week"><button class="btn" type="submit">{{ pay_price('pro_week') }} for 7 days</button></form>
-        <form class="inline" method="post" action="/app/upgrade"><input type="hidden" name="plan" value="pro_month"><button class="btn btn-primary" type="submit">{{ pay_price('pro_month') }} for 30 days</button></form>
+        <form class="inline" method="post" action="/app/upgrade"><input type="hidden" name="plan" value="pro_month"><button class="btn{% if not usd %} btn-primary{% endif %}" type="submit">{{ pay_price('pro_month') }} for 30 days</button></form>
       </div>
+      {% endif %}
       <p class="small muted" style="margin-top:8px">One payment, never renews. Paid time adds on to any days you have left.</p>
     {% endif %}
   </div>

@@ -191,6 +191,12 @@ def _reextract(payload: dict) -> None:
     reextract_recent()
 
 
+@handler("daily_digest")
+def _daily_digest(payload: dict) -> None:
+    with session_scope() as s:
+        actions.send_digests(s)
+
+
 @handler("followups_scan")
 def _followups_scan(payload: dict) -> None:
     actions.process_followups()

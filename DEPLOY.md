@@ -72,3 +72,25 @@ Migrations run on every deploy before the new version takes traffic.
 | Migrations | `python -m sonar migrate` | Once per deploy |
 
 Resumes are stored in Postgres, so web and worker processes can sit on different machines.
+
+## Payments and the free plan's alerts
+
+Pro checkout runs through Dodo Payments. Nothing shows a buy button until the keys are set:
+
+```
+DODO_API_KEY=...
+DODO_WEBHOOK_KEY=whsec_...        # signing secret of the /webhooks/dodo endpoint
+DODO_ENVIRONMENT=test_mode        # live_mode for real money
+DODO_PRODUCT_PRO_MONTH_USD=...    # $19 for 30 days
+DODO_PRODUCT_PRO_YEAR_USD=...     # $99 for a year
+DODO_PRODUCT_PRO_WEEK=...         # ₹99 for 7 days (India)
+DODO_PRODUCT_PRO_MONTH=...        # ₹299 for 30 days (India)
+DODO_PRODUCT_BOOST=...            # ₹2,499 hirer boost
+```
+
+`python -m sonar dodo-products` creates any missing product in Dodo and prints these lines.
+Each pair of Pro buttons shows only when both of its product ids are set.
+
+Free users get one digest of matches a day, around 8-9am in their first market; Pro and trial
+users get each match the minute it's found. `FREE_ALERTS=instant` turns the digest off and sends
+everyone alerts instantly, as before.

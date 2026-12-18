@@ -312,7 +312,8 @@ def test_student_can_delete_single_application_and_cancels_queued_task(client):
 def test_external_roles_show_apply_and_track_with_external_url(client):
     uid = make_student(email="ext@example.com")
     url = "https://boards.greenhouse.io/stripe/jobs/777"
-    jid = make_job(url=url, title="Backend Engineer", direct_email="", apply_type="link", apply_contact=url)
+    jid = make_job(url=url, title="Backend Engineer", direct_email="", apply_type="link", apply_contact=url,
+                   is_hidden=False, source="greenhouse")  # a careers-page listing: its link is public
     with session_scope() as s:
         s.add(Match(user_id=uid, job_id=jid, score=80, reasons=["software"], status="new"))
     login(client, "ext@example.com")
