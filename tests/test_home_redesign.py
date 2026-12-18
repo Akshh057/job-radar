@@ -1,61 +1,72 @@
-"""The homepage shows hidden jobs, greets real people by name, and only shows numbers that are real."""
+"""The homepage: a sonar hero over real, fresh jobs from career pages and social posts, never job-board feeds."""
 
 from __future__ import annotations
 
-import pytest
+from datetime import datetime, timedelta, timezone
 
-from sonar.web import routes_public
 from tests.factories import make_job
 from tests.test_web import client  # noqa: F401
 
 
-@pytest.fixture(autouse=True)
-def _fresh_stats():
-    routes_public._STATS_CACHE.update(at=0.0, data=None)
-    yield
-    routes_public._STATS_CACHE.update(at=0.0, data=None)
+def _remote_us(url, title, **kw):
+    kw.setdefault("company", "Ferngrove")
+    return make_job(url=url, title=title, remote=True, market="us", location="United States",
+                    job_type="full_time", level="senior", **kw)
 
 
-def test_home_leads_with_hidden_jobs_not_board_jobs(client):
-    make_job(url="https://linkedin.com/posts/h1", title="Founding Frontend Engineer", company="Ferngrove",
-             poster_name="Priya Raman", raw_text="We are hiring our first frontend engineer. Email me your resume.")
-    make_job(url="https://himalayas.app/jobs/b1", title="Board Only Analyst", company="Spiralyze",
-             source="himalayas", is_hidden=False, poster_name="Spiralyze")
+def test_home_shows_posts_and_career_pages_not_board_feeds(client):
+    _remote_us("https://linkedin.com/posts/h1", "Founding Frontend Engineer")
+    _remote_us("https://boards.greenhouse.io/acme/jobs/1", "Platform Engineer", company="Acme",
+               source="greenhouse", is_hidden=False)
+    _remote_us("https://himalayas.app/jobs/b1", "Board Only Analyst", company="Spiralyze",
+               source="himalayas", is_hidden=False)
 
     home = client.get("/").text
     assert "Founding Frontend Engineer" in home
+    assert "Platform Engineer" in home
     assert "Board Only Analyst" not in home
-    assert "Hi Priya," in home
 
 
-def test_greeting_never_uses_a_company_name(client):
-    make_job(url="https://linkedin.com/posts/c1", title="Data Analyst", company="Spiralyze", poster_name="Spiralyze",
-             raw_text="Spiralyze is hiring a data analyst.")
-    make_job(url="https://linkedin.com/posts/c2", title="QA Engineer", company="Pinecrest", poster_name="",
-             raw_text="Pinecrest is hiring a QA engineer.")
+def test_remote_jobs_for_us_and_worldwide_lead(client):
+    for i in range(10):
+        _remote_us(f"https://linkedin.com/posts/r{i}", f"Remote Role {i}", company=f"Co {i}")
+    make_job(url="https://linkedin.com/posts/blr", title="Bengaluru Office Role", market="india", remote=False,
+             posted_at=datetime.now(timezone.utc))
 
     home = client.get("/").text
-    assert "Hi Spiralyze" not in home and "Hey Spiralyze" not in home
-    assert "Hi there," in home
+    assert "Newest remote jobs" in home
+    assert "Remote Role 0" in home
+    assert "Bengaluru Office Role" not in home
 
 
-def test_numbers_stay_hidden_until_they_are_real(client):
-    make_job(url="https://linkedin.com/posts/n1", title="Backend Engineer", company="Kestrel")
+def test_falls_back_to_any_fresh_job_when_few_are_remote(client):
+    make_job(url="https://linkedin.com/posts/blr2", title="Bengaluru Office Role", market="india", remote=False)
     home = client.get("/").text
-    assert "hidden jobs found this week" not in home
+    assert "Bengaluru Office Role" in home
+    assert "Newest jobs" in home
 
-    for i in range(120):
-        make_job(url=f"https://linkedin.com/posts/n-{i}", title=f"Role {i}", company=f"Co {i % 40}")
-    routes_public._STATS_CACHE.update(at=0.0, data=None)
+
+def test_pay_is_shown_or_said_to_be_missing(client):
+    _remote_us("https://linkedin.com/posts/p1", "Paid Role", salary_range="$120,000 – $150,000")
+    _remote_us("https://linkedin.com/posts/p2", "Unpaid Listing Role",
+               posted_at=datetime.now(timezone.utc) - timedelta(minutes=9))
     home = client.get("/").text
-    assert "hidden jobs found this week" in home
-    assert "companies hiring through posts this week" in home
-    # nobody has signed up or applied in this test, so those numbers must not appear
-    assert "job seekers using" not in home
-    assert "applications sent from" not in home
+    assert "$120,000 – $150,000" in home
+    assert "Pay not listed" in home
+
+
+def test_search_goes_to_the_jobs_page(client):
+    home = client.get("/").text
+    assert 'action="/jobs"' in home and 'name="q"' in home and 'name="market"' in home
+    assert 'href="/jobs?market=global"' in home
+
+
+def test_old_jobs_stay_off_the_page(client):
+    _remote_us("https://linkedin.com/posts/old", "Stale Role", posted_at=datetime.now(timezone.utc) - timedelta(days=12))
+    assert "Stale Role" not in client.get("/").text
 
 
 def test_every_section_is_visible_without_script(client):
-    make_job(url="https://linkedin.com/posts/v1", title="SDE 2", company="Northwind", poster_name="Meera Kapoor")
+    _remote_us("https://linkedin.com/posts/v1", "SDE 2", company="Northwind")
     home = client.get("/").text
     assert ' rv"' not in home and ' rv ' not in home and 'class="rv' not in home

@@ -57,10 +57,9 @@ def test_template_application_is_human_no_commas_no_apostrophes():
     assert "Akshat" in em.body
 
 
-def test_homepage_try_form_has_no_skills_no_5_seconds_claim_and_has_loading_ui(client):
+def test_homepage_makes_no_5_seconds_claim_and_asks_for_no_skills(client):
+    # The homepage no longer carries the /try demo form (the sonar homepage, 2026-12-18); /try itself stays.
     html = client.get("/").text
-    assert "data-try-form" in html
-    assert "data-try-loading" in html
     assert 'name="about"' not in html
     assert "Skills and one thing you built" not in html
     assert "in 5 seconds" not in html.lower()
