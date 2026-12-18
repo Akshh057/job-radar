@@ -139,9 +139,17 @@ _EUROPE_ONLY = re.compile(
 # Title words and the least years of experience that usually go with them. A two-year engineer
 # shouldn't be sent Staff or Principal roles just because the stack fits.
 _SENIOR_TITLES: list[tuple[re.Pattern, int, str]] = [
-    (re.compile(r"\b(?:vp|vice\s+president|chief|cto|head\s+of|director|distinguished|fellow)\b", re.I), 8, "leadership role"),
-    (re.compile(r"\b(?:principal|staff)\b", re.I), 7, "staff or principal role"),
-    (re.compile(r"\b(?:lead|tech\s+lead|team\s+lead|engineering\s+manager)\b", re.I), 4, "lead role"),
+    (re.compile(r"\b(?:vp|vice\s+president|chief(?!\s+of\s+staff)|cto|head\s+of|director|distinguished)\b", re.I), 8, "leadership role"),
+    (re.compile(
+        r"\b(?:principal|(?<!\bof\s)(?<!\bsupport\s)(?<!\boperations\s)staff"
+        r"(?!\s+(?:accountant|assistant|nurse|member|coordinator)))\b",
+        re.I,
+    ), 7, "staff or principal role"),
+    (re.compile(
+        r"\b(?:tech\s+lead|team\s+lead|engineering\s+manager|"
+        r"lead(?!\s+(?:gen|generation|management|research|qualifier|scoring)))\b",
+        re.I,
+    ), 4, "lead role"),
     (re.compile(r"\b(?:senior|sr\.?)\b", re.I), 3, "senior role"),
 ]
 

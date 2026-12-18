@@ -55,6 +55,11 @@ def test_staff_principal_and_leadership_titles_need_the_years():
     assert not matching.score(_job(title="Staff Backend Engineer"), _person(years=8)).blocked
     assert not matching.score(_job(title="Senior Backend Engineer"), three).blocked
     assert matching.score(_job(title="Senior Backend Engineer", level=""), _person(years=1)).blocked == "senior role"
+    # Early-career / non-senior titles that happen to contain "fellow", "lead", or "staff" aren't blocked.
+    assert not matching.score(_job(title="Software Engineering Fellow", level=""), _person(years=1)).blocked
+    assert matching._too_senior("Lead Generation Specialist", 2) is None
+    assert matching._too_senior("Staff Accountant", 2) is None
+    assert matching._too_senior("Chief of Staff", 3) is None
 
 
 # ---------------------------------------------------------------- 3. evidence
