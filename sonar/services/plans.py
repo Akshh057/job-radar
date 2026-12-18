@@ -3,7 +3,10 @@
 free       a daily allowance of applications sent through us (FREE_APPLIES_PER_DAY),
            plus INVITE_BONUS_APPLIES for each invited friend who uploaded a resume
 trial      unlimited for TRIAL_DAYS, started by the student, once, no card; it just expires
-unlimited  paid later; same as trial until plan_until
+unlimited  paid; same as trial until plan_until
+
+Alerts: trial and unlimited get each match the minute it's found. Free gets one daily
+digest (FREE_ALERTS=digest, the default), sent in the morning where their jobs are.
 
 Every plan still has the MAX_AUTO_APPLIES_PER_DAY safety cap so a student's Gmail
 never looks like a spammer.
@@ -27,6 +30,21 @@ def effective_plan(user: User) -> str:
     return "free"
 
 
+def instant_alerts(user: User) -> bool:
+    return effective_plan(user) != "free" or get_settings().free_alerts != "digest"
+
+
+# Hour (UTC) the daily digest goes out, by the first market someone picked: about 8-9am there.
+DIGEST_HOUR_UTC = {"india": 3, "europe": 7, "us": 13, "global": 13}
+
+
+def digest_hour(markets: list[str] | None) -> int:
+    for m in markets or []:
+        if m in DIGEST_HOUR_UTC:
+            return DIGEST_HOUR_UTC[m]
+    return DIGEST_HOUR_UTC["global"]
+
+
 def daily_limit(user: User) -> int:
     s = get_settings()
     if effective_plan(user) == "free":
@@ -43,7 +61,8 @@ def start_trial(user: User) -> str:
     user.plan = "trial"
     user.plan_until = _now() + timedelta(days=days)
     user.trial_used = True
-    return f"Unlimited applications are on for {days} days, until {user.plan_until:%d %b}. No card, and it just ends."
+    return (f"Instant alerts and unlimited applications are on for {days} days, until {user.plan_until:%d %b}. "
+            "No card, and it just ends.")
 
 
 def describe(user: User) -> str:

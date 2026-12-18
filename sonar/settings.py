@@ -122,6 +122,10 @@ class Settings(BaseSettings):
 
     # Plans. Free students get this many applications a day; trial/unlimited lift it.
     free_applies_per_day: int = 10
+    # How free users get job alerts: "digest" (one message a day, Pro and trial get them the
+    # minute they're found) or "instant" (everyone gets them instantly, as before).
+    free_alerts: str = "digest"
+    digest_max_items: int = 5
     trial_days: int = 7
     # Invite a friend: extra free applications a day for each invited friend who uploads a resume.
     invite_bonus_applies: int = 5
@@ -137,6 +141,8 @@ class Settings(BaseSettings):
     dodo_environment: str = "test_mode"  # "live_mode" for real money
     dodo_product_pro_week: str = ""
     dodo_product_pro_month: str = ""
+    dodo_product_pro_month_usd: str = ""  # $19 for 30 days, for everyone outside India
+    dodo_product_pro_year_usd: str = ""   # $99 for a year
     dodo_product_boost: str = ""
 
     @property

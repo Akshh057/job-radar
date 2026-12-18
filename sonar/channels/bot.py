@@ -148,7 +148,10 @@ def _handle_button(s, link, uid: int, data: str, key: str) -> None:
         app, msg = actions.apply_now(s, uid, arg, approved=True)
         _reply(s, link, key, msg)
     elif kind == "tr":
-        _reply(s, link, key, plans.start_trial(s.get(User, uid)))
+        u = s.get(User, uid)
+        _reply(s, link, key, plans.start_trial(u))
+        if u and plans.effective_plan(u) == "trial":
+            enqueue(s, "notify_matches", {"user_id": u.id}, dedupe_key=f"notify_matches:{u.id}")
     elif kind == "sv":
         s.execute(insert(SavedJob).values(user_id=uid, job_id=arg).on_conflict_do_nothing())
         _reply(s, link, key, "Saved. Find it under Saved on your dashboard.")
@@ -226,5 +229,7 @@ def _handle_text(s, link, uid: int, text: str, key: str) -> None:
         _reply(s, link, key, plans.describe(user))
     elif text in ("trial", "/trial", "unlimited"):
         _reply(s, link, key, plans.start_trial(user))
+        if plans.effective_plan(user) == "trial":
+            enqueue(s, "notify_matches", {"user_id": user.id}, dedupe_key=f"notify_matches:{user.id}")
     else:
         _reply(s, link, key, HELP)

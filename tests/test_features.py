@@ -45,7 +45,7 @@ def test_free_allowance_then_trial_lifts_it(sent_telegram, monkeypatch):
 
     bot.handle(Inbound("telegram", "1001", data="tr:"))
     drain()
-    assert "Unlimited applications are on" in sent_telegram[-1]["text"]
+    assert "unlimited applications are on" in sent_telegram[-1]["text"]
     with session_scope() as s:
         u = s.get(User, uid)
         assert plans.effective_plan(u) == "trial" and plans.daily_limit(u) == get_settings().max_auto_applies_per_day

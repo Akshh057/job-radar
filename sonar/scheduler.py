@@ -32,6 +32,7 @@ def schedule() -> list[tuple[str, int, bool]]:
         ("enrich_companies", 6 * 3600, True),  # cache source-grounded product/funding briefs once per company
         ("reextract", 1800, s.ai_enabled),  # posts saved while Gemini was down get read again
         ("followups_scan", 1800, True),
+        ("daily_digest", 900, s.free_alerts == "digest"),  # each free user once a day, in their morning
         ("cleanup", 86400, True),
     ]
 

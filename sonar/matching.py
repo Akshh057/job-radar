@@ -576,11 +576,15 @@ def prune_user(s: Session, p: Profile) -> int:
 
 
 def _after_match(s: Session, p: Profile, job: Job, fit: Fit) -> None:
-    enqueue(
-        s, "notify_matches", {"user_id": p.user_id},
-        run_at=datetime.now(timezone.utc) + NOTIFY_BATCH_DELAY,
-        dedupe_key=f"notify_matches:{p.user_id}",
-    )
+    from sonar.services import plans
+
+    user = s.get(User, p.user_id)
+    if user and plans.instant_alerts(user):  # free users' matches wait for the daily digest
+        enqueue(
+            s, "notify_matches", {"user_id": p.user_id},
+            run_at=datetime.now(timezone.utc) + NOTIFY_BATCH_DELAY,
+            dedupe_key=f"notify_matches:{p.user_id}",
+        )
     fresh = job.posted_at and job.posted_at >= datetime.now(timezone.utc) - AUTO_APPLY_MAX_AGE
     if p.apply_mode == "auto" and fit.score >= p.auto_apply_min_score and job.direct_email and fresh:
         from sonar.services import actions, gmail
