@@ -1,4 +1,4 @@
-"""The homepage: a sonar hero over real, fresh jobs from career pages and social posts, never job-board feeds."""
+"""The homepage: the sonar hero over the live site's sections, fed by career pages and social posts, never job-board feeds."""
 
 from __future__ import annotations
 
@@ -27,32 +27,35 @@ def test_home_shows_posts_and_career_pages_not_board_feeds(client):
     assert "Board Only Analyst" not in home
 
 
-def test_remote_jobs_for_us_and_worldwide_lead(client):
-    for i in range(10):
+def test_sonar_cards_favour_remote_us_jobs_with_pay(client):
+    for i in range(4):
         _remote_us(f"https://linkedin.com/posts/r{i}", f"Remote Role {i}", company=f"Co {i}")
+    _remote_us("https://linkedin.com/posts/paid", "Paid Remote Role", company="Paidco",
+               salary_range="$120,000 – $150,000", posted_at=datetime.now(timezone.utc) - timedelta(hours=3))
     make_job(url="https://linkedin.com/posts/blr", title="Bengaluru Office Role", market="india", remote=False,
              posted_at=datetime.now(timezone.utc))
 
     home = client.get("/").text
-    assert "Newest remote jobs" in home
-    assert "Remote Role 0" in home
-    assert "Bengaluru Office Role" not in home
+    start = home.index('<section class="sh"')
+    hero = home[start:home.index("</section>", start)]
+    assert "Paid Remote Role" in hero and "$120,000 – $150,000" in hero
+    assert "Bengaluru Office Role" not in hero
 
 
-def test_falls_back_to_any_fresh_job_when_few_are_remote(client):
-    make_job(url="https://linkedin.com/posts/blr2", title="Bengaluru Office Role", market="india", remote=False)
+def test_the_live_sites_sections_sit_under_the_hero(client):
+    _remote_us("https://linkedin.com/posts/s1", "Growth Lead", raw_text="We are hiring a growth lead, DM me")
     home = client.get("/").text
-    assert "Bengaluru Office Role" in home
-    assert "Newest jobs" in home
+    assert home.index('<section class="sh"') < home.index('id="try"')
+    for part in ("data-try-form", "Finds hidden jobs", "One post, three minutes.", "Picked up this week",
+                 "Start free.", "What job seekers ask us.", "Someone is posting your next job right"):
+        assert part in home, part
 
 
-def test_pay_is_shown_or_said_to_be_missing(client):
-    _remote_us("https://linkedin.com/posts/p1", "Paid Role", salary_range="$120,000 – $150,000")
-    _remote_us("https://linkedin.com/posts/p2", "Unpaid Listing Role",
-               posted_at=datetime.now(timezone.utc) - timedelta(minutes=9))
+def test_home_makes_no_send_from_gmail_claim(client):
+    _remote_us("https://linkedin.com/posts/g1", "Growth Lead", raw_text="We are hiring a growth lead, DM me")
     home = client.get("/").text
-    assert "$120,000 – $150,000" in home
-    assert "Pay not listed" in home
+    assert "gmail" not in home.lower()
+    assert "data-mail" not in home
 
 
 def test_search_goes_to_the_jobs_page(client):

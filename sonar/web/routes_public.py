@@ -209,7 +209,6 @@ def _list(request: Request, s: Session, user, *, h1: str, title: str, descriptio
 # Never the job-board feeds (Remotive, RemoteOK, Himalayas...), since those are already listed elsewhere.
 _CAREER_SOURCES = ("greenhouse", "lever", "ashby", "smartrecruiters", "yc")
 _HOME_MARKETS = ("us", "global", "europe")
-_TECH_ROLES = ("software", "data", "product", "design")
 
 
 @router.get("/")
@@ -222,21 +221,30 @@ def home(request: Request, s: Session = Depends(get_db), user=Depends(current_us
 
     found = or_(Job.is_hidden.is_(True), Job.source.in_(_CAREER_SOURCES))
     base = and_(_recent(7), found)
-    # Remote roles open to the US, Europe or anywhere lead the page; that is who the page is for.
-    feed = s.scalars(select(Job).where(base, Job.remote.is_(True), Job.market.in_(_HOME_MARKETS))
-                     .order_by(Job.posted_at.desc()).limit(40)).all()
-    all_remote = len(feed) >= 10
-    if not all_remote:
-        seen = {j.id for j in feed}
-        more = s.scalars(select(Job).where(base).order_by(Job.posted_at.desc()).limit(40)).all()
-        feed = list(feed) + [j for j in more if j.id not in seen]
-        feed = feed[:40]
-    # Three roles for the sonar cards, ones with a listed salary first.
-    radar = ([j for j in feed if j.salary_range or j.stipend_max] + [j for j in feed if not (j.salary_range or j.stipend_max)])[:3]
-    groups = {j.id: ("tech" if (j.role_category or "") in _TECH_ROLES else "biz") for j in feed}
+    week = s.scalar(select(func.count()).select_from(Job).where(base)) or 0
+    recent = s.scalars(select(Job).where(base).order_by(Job.posted_at.desc()).limit(60)).all()
+    # The sonar cards: remote roles open to the US, Europe or anywhere, ones with a listed salary first.
+    remote = s.scalars(select(Job).where(base, Job.remote.is_(True), Job.market.in_(_HOME_MARKETS))
+                       .order_by(Job.posted_at.desc()).limit(20)).all()
+    pool = list(remote) + [j for j in recent if j not in remote]
+    radar = ([j for j in pool if j.salary_range or j.stipend_max] + [j for j in pool if not (j.salary_range or j.stipend_max)])[:3]
+    # "How it works": the freshest posts that carry the poster's own words.
+    hero = [j for j in recent if j.is_hidden and j.raw_text][:6] or recent[:6]
+    # This week, by day (UTC dates), newest day first; at most 8 roles shown per day.
+    days: dict = {}
+    for j in recent:
+        if j.posted_at:
+            days.setdefault(j.posted_at.date(), []).append(j)
+    today = datetime.now(timezone.utc).date()
+    day_tabs = [{
+        "key": d.isoformat(),
+        "name": "Today" if d == today else "Yesterday" if d == today - timedelta(days=1) else d.strftime("%A"),
+        "date": d.strftime("%-d %b"), "jobs": items[:8], "count": len(items),
+    } for d, items in sorted(days.items(), reverse=True)[:5]]
     return render(request, "landing.html", {
-        "user": user, "feed": feed, "radar": radar, "groups": groups,
-        "all_remote": all_remote, "boards": len(load_boards()),
+        "user": user, "week": week, "hero": hero, "day_tabs": day_tabs, "radar": radar,
+        "panel": hero + [j for j in recent if j not in hero],
+        "boards": len(load_boards()),
     })
 
 
