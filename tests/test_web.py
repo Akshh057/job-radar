@@ -136,8 +136,9 @@ def test_job_detail_pages_are_cached_by_job_id_and_drop_on_invalidation(monkeypa
     pagecache.clear()
     c = TestClient(create_app())
     jid = make_job(title="Backend Engineer", company="Acme")
+    bot = {"user-agent": "Mozilla/5.0 (compatible; OAI-SearchBot/1.0; +https://openai.com/searchbot)"}
 
-    first = c.get(f"/jobs/{jid}/backend-engineer-acme")
+    first = c.get(f"/jobs/{jid}/backend-engineer-acme", headers=bot)
     assert first.status_code == 200 and first.headers["x-page-cache"] == "miss"
     assert f'/jobs/{jid}/backend-engineer-acme' in first.text
 
@@ -147,31 +148,31 @@ def test_job_detail_pages_are_cached_by_job_id_and_drop_on_invalidation(monkeypa
         f"/jobs/{jid}/different-slug",
         f"/jobs/{jid}/backend-engineer-acme?utm_source=chatgpt.com&utm_medium=referral",
     ):
-        r = c.get(url)
+        r = c.get(url, headers=bot)
         assert r.status_code == 200 and r.headers["x-page-cache"] == "hit", url
         assert r.text == first.text
 
     # Missing jobs stay 404 and are never cached.
-    miss404 = c.get("/jobs/deadbeef12345678/nope")
+    miss404 = c.get("/jobs/deadbeef12345678/nope", headers=bot)
     assert miss404.status_code == 404 and "x-page-cache" not in miss404.headers
 
     # Dropping a job key (e.g. on boost) forces a fresh render.
     pagecache.drop(f"/jobs/{jid}")
-    after_drop = c.get(f"/jobs/{jid}/backend-engineer-acme")
+    after_drop = c.get(f"/jobs/{jid}/backend-engineer-acme", headers=bot)
     assert after_drop.status_code == 200 and after_drop.headers["x-page-cache"] == "miss"
 
     # Past JOB_FRESH, job pages rebuild synchronously without triggering background refresh.
     called = []
     monkeypatch.setattr(pagecache, "_refresh_later", lambda *a, **kw: called.append(a))
     monkeypatch.setattr(pagecache, "JOB_FRESH", 0)
-    rebuilt = c.get(f"/jobs/{jid}/backend-engineer-acme")
+    rebuilt = c.get(f"/jobs/{jid}/backend-engineer-acme", headers=bot)
     assert rebuilt.status_code == 200 and rebuilt.headers["x-page-cache"] == "miss"
     assert not called
 
-    # Signed-in users bypass job cache.
+    # Signed-in users bypass job cache even with a bot UA.
     monkeypatch.setattr(pagecache, "JOB_FRESH", 1800)
     login(c, "student@example.com")
-    assert "x-page-cache" not in c.get(f"/jobs/{jid}/backend-engineer-acme").headers
+    assert "x-page-cache" not in c.get(f"/jobs/{jid}/backend-engineer-acme", headers=bot).headers
 
 
 def test_pagecache_prunes_oldest_files_above_max_files(monkeypatch, tmp_path):
@@ -186,10 +187,10 @@ def test_pagecache_prunes_oldest_files_above_max_files(monkeypatch, tmp_path):
         p = tmp_path / f"p{i:02d}.html.gz"
         p.write_bytes(b"x")
         os.utime(p, (now - (15 - i), now - (15 - i)))
-    pagecache._prune_dir()
+    pagecache._clean()
     remaining = sorted(p.name for p in tmp_path.iterdir())
-    assert len(remaining) == 8
-    assert remaining[0] == "p07.html.gz" and remaining[-1] == "p14.html.gz"
+    assert len(remaining) == 10
+    assert remaining[0] == "p05.html.gz" and remaining[-1] == "p14.html.gz"
 
 
 def test_pagecache_bounds_background_refreshes(monkeypatch):
@@ -566,3 +567,23 @@ def test_offline_cache_lists_the_files_pages_load(client):
     sw = client.get("/sw.js").text
     for asset in re.findall(r'/static/(site(?:-c)?\.(?:css|js)\?v=\d+)', page):
         assert asset in sw, f"sw.js still caches an old {asset.split('?')[0]}"
+
+
+def test_job_pages_are_kept_for_crawlers_only(monkeypatch, tmp_path):
+    from sonar.web import pagecache
+    from sonar.web.app import create_app
+
+    monkeypatch.setenv("PAGE_CACHE", "1")
+    monkeypatch.setattr(pagecache, "DIR", str(tmp_path))
+    c = TestClient(create_app())
+    jid = make_job()
+    bot = {"user-agent": "Mozilla/5.0 (compatible; OAI-SearchBot/1.0; +https://openai.com/searchbot)"}
+    assert c.get(f"/jobs/{jid}", headers=bot).headers["x-page-cache"] == "miss"
+    assert c.get(f"/jobs/{jid}", headers=bot).headers["x-page-cache"] == "hit"
+    # People always get the live page, so their visit is counted.
+    person = {"user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0 Safari/537.36"}
+    r = c.get(f"/jobs/{jid}", headers=person)
+    assert r.status_code == 200 and "x-page-cache" not in r.headers
+    from sonar.models import Job
+    with session_scope() as s:
+        assert s.get(Job, jid).views_count == 1

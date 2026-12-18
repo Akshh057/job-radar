@@ -390,7 +390,7 @@
 /* ================================================================== footer (the shared site footer, in the home style) */
 .home .f { font-family: var(--font); font-weight: 500; background: var(--soft); border-top: 0; color: var(--ink);
   padding: clamp(56px, 6vw, 80px) max(var(--hs-m), calc((100% - 1320px) / 2 + var(--hs-m))) 28px; }
-.home .f-in { grid-template-columns: 1.5fr 1fr 1fr 1fr; gap: clamp(28px, 4vw, 56px); }
+.home .f-in { grid-template-columns: 1.5fr repeat(4, 1fr); gap: clamp(28px, 4vw, 56px); }
 .home .f-mark { font-family: var(--font); font-weight: 800; font-size: 1.375rem; letter-spacing: -0.03em; color: var(--ink); }
 .home .f-brand p { color: var(--ink-2); font-size: .9375rem; line-height: 1.6; margin: 12px 0 16px; }
 .home .f-brand a:not(.f-mark) { display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; border-radius: var(--r); background: #fff;

@@ -14,6 +14,8 @@ RestartSec=5
 TimeoutStopSec=15
 MemoryHigh=180M
 MemoryMax=260M
+# Makes /var/cache/hiringsonar-pages, owned by opc, for PAGE_CACHE_DIR (see .env.example).
+CacheDirectory=hiringsonar-pages
 
 [Install]
 WantedBy=multi-user.target
