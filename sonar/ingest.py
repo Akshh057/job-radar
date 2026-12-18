@@ -16,7 +16,7 @@ from typing import Optional
 from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 
-from sonar import ai, career
+from sonar import ai, career, postclean
 from sonar.markets import (
     ALL_CITIES, CITY_ALIASES, INDIAN_CITIES, canonical_city, detect_market, extract_cities,
 )
@@ -86,7 +86,8 @@ def _build_job(raw: dict, max_age_days: float) -> Optional[dict]:
         if fields.scam_signals:
             log.info("dropped as scam (%s): %s", "; ".join(fields.scam_signals), url)
             return None
-        return {**base, **ai_fields(fields, text, base["poster_name"], url, raw, listed)}
+        return {**base, **ai_fields(fields, text, base["poster_name"], url, raw, listed,
+                                    poster_title=base["poster_title"], poster_type=base["poster_type"])}
 
     if listed:
         return _listed_fallback(base, raw)
@@ -104,13 +105,16 @@ def _build_job(raw: dict, max_age_days: float) -> Optional[dict]:
     remote = "remote" in location.lower()
     level = parsed.get("experience_level", "").lower()
     market = detect_market(location, cities, remote) if (location or cities) else parsed.get("market", "india")
-    title_clean = clean_title(parsed["title"], parsed.get("company", "") or "", guess_role(parsed["title"]) or "")
+    market = postclean.refine_market(market, location, remote, text)
+    company = postclean.pick_company(parsed.get("company", "") or "", base["poster_name"], base["poster_title"],
+                                     parsed.get("direct_email", ""), base["poster_type"])
+    title_clean = clean_title(parsed["title"], company, guess_role(parsed["title"]) or "")
     role_cat = guess_role(parsed["title"]) or guess_role(text[:600]) or "other"
     skill_list = [t.lower() for t in parsed.get("tags", [])]
     return {
         **base,
         "title": title_clean,
-        "company": parsed["company"][:200],
+        "company": company,
         # The v1 extractor knows nothing about roles. Guess from the title, then the post's opening;
         # "other" (never a role a student picks) is better than a wrong label. Gemini retries later.
         "role_category": role_cat,
@@ -123,7 +127,7 @@ def _build_job(raw: dict, max_age_days: float) -> Optional[dict]:
         "skills": skill_list,
         "work_profile": career.analyze_job_text(
             title=title_clean, summary=parsed.get("summary", ""), raw_text=text,
-            company=parsed["company"][:200], skills=skill_list, role_category=role_cat,
+            company=company, skills=skill_list, role_category=role_cat,
         ),
         "tags": skill_list,
         "salary_range": parsed.get("salary_range", ""),
@@ -366,6 +370,8 @@ def clean_title(title: str, company: str = "", role_category: str = "") -> str:
     """'Hiring Alert!' or 'HIRING: Thermax' are not job titles. Drop the filler and the company's
     own name; if nothing is left, name the role from its category ('Software role')."""
     t = (title or "").strip()
+    # "Wearehiring Sunfiretechnologies Devops" (from hashtags) -> "DevOps"
+    t, _ = postclean.unglue_title(t, company)
     # "TCS is hiring Software Engineer" -> "Software Engineer"
     m = re.match(r"^.{1,60}?\s+(?:is|are)\s+(?:now\s+)?hiring\s+(?:for\s+)?(?:an?\s+)?(.+)$", t, re.I)
     if m:
@@ -387,16 +393,22 @@ def clean_title(title: str, company: str = "", role_category: str = "") -> str:
     return f"{word} role" if word else "Open role"
 
 
-def ai_fields(fields, text: str, poster_name: str, url: str, raw: dict, listed: bool) -> dict:
+def ai_fields(fields, text: str, poster_name: str, url: str, raw: dict, listed: bool,
+              poster_title: str = "", poster_type: str = "") -> dict:
     """Job columns from a Gemini extraction (everything except the post's identity fields)."""
     cities = [canonical_city(c) for c in fields.cities][:6]
     # Career-board postings are applied to through the board; any email in the
     # description is usually an accommodations or privacy address, never an inbox
     # for applications.
     email = "" if listed else (fields.apply_email or heuristics.extract_direct_email(text))
-    company = (raw.get("company") if listed else fields.company or poster_name)[:200]
+    # A post's company is never the poster's own name: if the post doesn't name one, the
+    # poster's headline ("... at Swiggy") or the email's domain does, or it stays blank.
+    company = (raw.get("company") or "")[:200] if listed else postclean.pick_company(
+        fields.company or "", poster_name, poster_title, email, poster_type)
     location = ", ".join(cities) or (raw.get("location", "") if listed else "") or ("Remote" if fields.remote else "")
     market = detect_market(location or raw.get("location", ""), cities, fields.remote) if (cities or location) else "india"
+    if not listed:
+        market = postclean.refine_market(market, location, fields.remote, text)
     final_title = raw["title"][:300] if listed else clean_title(fields.title, company, fields.role_category)
     skill_list = [s.lower() for s in fields.skills][:8]
     return {
@@ -454,7 +466,8 @@ def reextract_recent(limit: int = REEXTRACT_BATCH, days: float = 3) -> int:
             if not fields.is_job_opening or fields.scam_signals:
                 s.delete(job)  # matches go with it (ON DELETE CASCADE)
                 continue
-            new = ai_fields(fields, job.raw_text, job.poster_name, job.post_url, {}, False)
+            new = ai_fields(fields, job.raw_text, job.poster_name, job.post_url, {}, False,
+                            poster_title=job.poster_title, poster_type=job.poster_type)
             if scam_reasons(job.raw_text, new["company"], new["direct_email"]):
                 s.delete(job)
                 continue
