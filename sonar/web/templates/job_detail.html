@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block body_class %}job-page{% endblock %}
 {% block title %}{{ job.title }}{% if job.company %} at {{ job.company }}{% endif %}{% if job.cities %} · {{ job.cities|join(', ') }}{% endif %}{% endblock %}
-{% block description %}{{ job.summary[:155] }}{% endblock %}
+{% block description %}{{ (job.summary or job.title)|truncate(155, False, '…', 0) }}{% endblock %}
 {% block canonical %}<link rel="canonical" href="{{ settings().base_url }}{{ canonical }}">{% endblock %}
 {% block head %}{% if ld %}<script type="application/ld+json">{{ ld|safe }}</script>{% endif %}{% endblock %}
 {% set src = {'linkedin':'LinkedIn','x':'X','hn':'Hacker News','yc':'Y Combinator','remotive':'Remotive','remoteok':'RemoteOK','himalayas':'Himalayas','arbeitnow':'Arbeitnow','jobicy':'Jobicy','wwr':'We Work Remotely','greenhouse':'the company careers page','lever':'the company careers page','ashby':'the company careers page','smartrecruiters':'the company careers page'}.get(job.source, job.source) %}
@@ -22,7 +22,7 @@
     <div class="jd-pills">
       {% if job.job_type and job.job_type != 'unknown' %}<span>{{ job.job_type.replace('_',' ')|capitalize }}</span>{% endif %}
       {% if job.level and job.level != 'unknown' %}<span>{{ job.level|capitalize }}</span>{% endif %}
-      {% if job.stipend_min %}<span class="is-pay">{{ job.stipend_min|inr }}{% if job.stipend_max and job.stipend_max != job.stipend_min %}–{{ job.stipend_max|inr }}{% endif %}/mo</span>{% elif job.salary_range %}<span class="is-pay">{{ job.salary_range }}</span>{% endif %}
+      {% if job.stipend_min %}<span class="is-pay">{{ job.stipend_min|inr }}{% if job.stipend_max and job.stipend_max != job.stipend_min %}–{{ job.stipend_max|inr }}{% endif %}/mo</span>{% elif job.salary_range %}<span class="is-pay">{{ job.salary_range|pay_range }}</span>{% endif %}
       {% if brief_badge %}<span>{{ brief_badge }}</span>{% endif %}
       {% if job.is_hidden %}<span>Posted on {{ src }}, not on any job portal</span>{% endif %}
     </div>
@@ -85,6 +85,11 @@
     <div class="card"><h2>Similar, this fortnight</h2>
       <ul class="mini">{% for s in similar %}<li><a href="/jobs/{{ s.id }}/{{ (s.title ~ ' ' ~ s.company)|slug }}">{{ s.title }}</a><span class="muted small">{{ s.company }} · {{ s.posted_at|age }} ago</span></li>{% endfor %}</ul>
     </div>
+    {% endif %}
+    {% if more_links %}
+    <nav class="card" aria-label="More jobs like this"><h2>More jobs like this</h2>
+      <ul class="mini">{% for l in more_links %}<li><a href="{{ l.href }}">{{ l.label }}</a><span class="muted small">{{ "{:,}".format(l.count) }} open</span></li>{% endfor %}</ul>
+    </nav>
     {% endif %}
     <p class="small muted">{% if job.is_featured %}Featured job.{% else %}Hiring for this role? <a href="/boost/{{ job.id }}" rel="nofollow">Pin it at the top for 30 days</a>.{% endif %}</p>
   </aside>

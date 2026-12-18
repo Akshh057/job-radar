@@ -1,12 +1,12 @@
 {% extends "base.html" %}
-{% block title %}Browse fresher jobs and internships by city and role · {{ settings().app_name }}{% endblock %}
-{% block description %}Every job page in one place: fresher jobs and internships by city, role and company, refreshed all day.{% endblock %}
+{% block title %}Every job search: jobs by role, city and country, with live counts · {{ settings().app_name }}{% endblock %}
+{% block description %}Every job page in one place: jobs, remote jobs, fresher jobs and internships by role, city and country, each with a live count.{% endblock %}
 {% block canonical %}<link rel="canonical" href="{{ settings().base_url }}/browse">{% endblock %}
 {% block page_head %}
 <div class="ph-photo">
   <div>
   <h1>Browse jobs</h1>
-  <p class="lede">Every job page in one place, built from live listings so what you land on is still open.</p>
+  <p class="lede">Every job search in one place, by role, city and country. Each count is the jobs posted in the last 30 days.</p>
   </div>
 </div>
 {% endblock %}
@@ -14,13 +14,22 @@
 <div class="wrap">
   <div class="grid-2">
     <div class="card"><h2>Fresher jobs by city</h2>
-      <p class="links">{% for c in cities %}<a href="/fresher-jobs/{{ c|slug }}">{{ c }}</a>{% endfor %}</p></div>
+      <p class="links">{% for c in all_cities %}<a href="/fresher-jobs/{{ c|slug }}">{{ c }}</a>{% endfor %}</p></div>
     <div class="card"><h2>Internships by city</h2>
-      <p class="links">{% for c in cities %}<a href="/internships/{{ c|slug }}">{{ c }}</a>{% endfor %}<a href="/remote-internships">Remote</a></p></div>
+      <p class="links">{% for c in all_cities %}<a href="/internships/{{ c|slug }}">{{ c }}</a>{% endfor %}<a href="/remote-internships">Remote</a></p></div>
   </div>
-  <div class="card" style="margin-top:16px"><h2>By role and city</h2>
-    {% for r in roles %}<p class="links"><strong>{{ labels[r] }}:</strong> {% for c in cities[:5] %}<a href="/roles/{{ r }}-jobs-in-{{ c|slug }}">{{ c }}</a>{% endfor %}</p>{% endfor %}
+  <div class="card" style="margin-top:16px"><h2>Fresher jobs by role and city</h2>
+    {% for r in roles %}<p class="links"><strong>{{ labels[r] }}:</strong> {% for c in cities %}<a href="/roles/{{ r }}-jobs-in-{{ c|slug }}">{{ c }}</a>{% endfor %}</p>{% endfor %}
   </div>
+  {% if hub %}
+  <div class="hub" style="margin-top:16px">
+    {% for g in hub %}
+    <section class="card hub-group"><h2>{{ g.title }}</h2>
+      <ul class="chip-links">{% for l in g.links %}<li><a href="{{ l.href }}">{{ l.label }} <span class="n">{{ "{:,}".format(l.count) }}</span></a></li>{% endfor %}</ul>
+    </section>
+    {% endfor %}
+  </div>
+  {% endif %}
   <div class="grid-2" style="margin-top:16px">
     <div class="card"><h2>Off-campus drives</h2>
       <p class="links">{% for co, n in drives %}<a href="/off-campus-drives#{{ co|slug }}">{{ co }}</a>{% endfor %}<a href="/off-campus-drives">All drives</a></p></div>

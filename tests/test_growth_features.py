@@ -192,7 +192,9 @@ def test_seo_canonical_og_robots_and_sitemap_lastmod(client, monkeypatch):
 
     # Listing page title includes live count and freshness for higher Google CTR.
     jl = client.get("/jobs")
-    assert jl.status_code == 200 and "Updated Today" in jl.text
+    from sonar.web.routes_public import month_year
+
+    assert jl.status_code == 200 and f"({month_year()})" in jl.text
 
     # IndexNow key file served only for the configured key.
     assert client.get("/hs-indexnow-key-999.txt").text == "hs-indexnow-key-999"

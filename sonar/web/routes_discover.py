@@ -1,0 +1,349 @@
+"""Landing pages that each answer one exact question, and the links that let crawlers find them.
+
+AI search (ChatGPT, Perplexity, Claude) cites small pages that answer one question with a number,
+like "348 remote software jobs open to people in India". Their crawlers follow links and mostly
+ignore sitemaps, so every page here is linked from /browse, from its sibling pages and from job pages.
+
+Families (all over the last 30 days, every level):
+
+- /india-jobs, /india-jobs/{role}, /us-jobs/{role}, /europe-jobs/{role}
+- /remote-jobs/{role} and /remote-jobs/{role}/{market}  (remote roles open to people in that market)
+- /jobs-in/{city} and /jobs-in/{city}/{role}
+
+Pages with fewer than MIN_JOBS jobs still load but carry noindex and are left out of the hub and sitemap.
+"""
+
+from __future__ import annotations
+
+import logging
+import threading
+import time
+from datetime import datetime, timezone
+from typing import Optional
+
+from fastapi import APIRouter, Depends, Request
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from sonar.db import get_db
+from sonar.markets import ALL_CITIES, CITIES_BY_MARKET
+from sonar.models import Job
+from sonar.web.deps import current_user, slugify
+from sonar.web.routes_public import CITY_SLUGS, ROLE_LABELS, _404, _job_where, _list, _recent
+
+router = APIRouter()
+log = logging.getLogger("sonar.discover")
+
+MIN_JOBS = 3
+ROLES = [r for r in ROLE_LABELS if r != "other"]
+# market -> (path prefix, name used in "jobs in ...")
+PLACES = {"india": ("india-jobs", "India"), "us": ("us-jobs", "the US"), "europe": ("europe-jobs", "the UK & Europe")}
+# market slug in /remote-jobs/{role}/{slug} -> (market, who can apply)
+REMOTE_FOR = {"india": ("india", "people in India"), "us": ("us", "people in the US"),
+              "europe": ("europe", "people in the UK & Europe")}
+CITY_ORDER = [c for m in ("india", "us", "europe") for c in CITIES_BY_MARKET[m]]
+
+
+def lc(label: str) -> str:
+    """'Software' -> 'software', but 'HR' stays 'HR'."""
+    return label if label[:2].isupper() else label[:1].lower() + label[1:]
+
+
+def role_jobs(role: str) -> str:
+    return f"{ROLE_LABELS[role]} jobs"
+
+
+# ---------------------------------------------------------------- counts (cached)
+
+_CACHE: dict = {"at": 0.0, "data": None, "busy": False}
+_LOCK = threading.Lock()  # only one request builds the counts the first time
+TTL = 600
+
+
+def clear_cache() -> None:
+    _CACHE.update(at=0.0, data=None, busy=False)
+
+
+def counts(s: Session) -> dict[str, int]:
+    """Path -> number of jobs in the last 30 days, for every landing page.
+
+    Built once, then kept: after TTL seconds the old counts are still served while one background
+    thread rebuilds them, so visitors never run these two big queries and they never pile up.
+    """
+    if _CACHE["data"] is None:
+        with _LOCK:  # the first visits after a restart wait for one build instead of all running it
+            if _CACHE["data"] is None:
+                _CACHE.update(at=time.monotonic(), data=_build(s))
+    elif time.monotonic() - _CACHE["at"] > TTL and not _CACHE["busy"]:
+        with _LOCK:
+            if not _CACHE["busy"]:
+                _CACHE["busy"] = True
+                threading.Thread(target=_rebuild, daemon=True).start()
+    return _CACHE["data"]
+
+
+def _rebuild() -> None:
+    from sonar.db import session_scope
+
+    try:
+        with session_scope() as s:
+            _CACHE.update(at=time.monotonic(), data=_build(s))
+    except Exception:
+        log.warning("landing page counts rebuild failed", exc_info=True)
+    finally:
+        _CACHE["busy"] = False
+
+
+def _build(s: Session) -> dict[str, int]:
+    data: dict[str, int] = {}
+
+    def add(path: str, n: int) -> None:
+        data[path] = data.get(path, 0) + n
+
+    rows = s.execute(select(Job.market, Job.role_category, Job.remote, func.count())
+                     .where(_recent(30)).group_by(Job.market, Job.role_category, Job.remote)).all()
+    for market, role, remote, n in rows:
+        if market in PLACES:
+            prefix = PLACES[market][0]
+            add(f"/{prefix}", n)
+            if role in ROLES:
+                add(f"/{prefix}/{role}", n)
+        if remote and role in ROLES:
+            add(f"/remote-jobs/{role}", n)
+            # Worldwide remote jobs are open to people in every market too.
+            for m in (REMOTE_FOR if market == "global" else [market] if market in REMOTE_FOR else []):
+                add(f"/remote-jobs/{role}/{m}", n)
+    # Counted the same way the city pages filter (the cities list), so the numbers match.
+    city = func.unnest(Job.cities).label("city")
+    sub = select(city, Job.role_category.label("role")).where(_recent(30)).subquery()
+    for c, role, n in s.execute(select(sub.c.city, sub.c.role, func.count()).group_by(sub.c.city, sub.c.role)).all():
+        if c in ALL_CITIES:
+            add(f"/jobs-in/{slugify(c)}", n)
+            if role in ROLES:
+                add(f"/jobs-in/{slugify(c)}/{role}", n)
+    return data
+
+
+def live_pages(s: Session) -> list[str]:
+    """Every landing page with enough jobs to be worth indexing."""
+    return [p for p, n in counts(s).items() if n >= MIN_JOBS]
+
+
+def _link(c: dict, href: str, label: str) -> Optional[dict]:
+    n = c.get(href, 0)
+    return {"href": href, "label": label, "count": n} if n >= MIN_JOBS else None
+
+
+def _group(title: str, links: list) -> Optional[dict]:
+    links = [x for x in links if x]
+    return {"title": title, "links": links} if links else None
+
+
+# ---------------------------------------------------------------- hub data (for /browse)
+
+def hub(s: Session) -> list[dict]:
+    c = counts(s)
+    groups = [
+        _group("Jobs by country", [_link(c, f"/{p}", f"Jobs in {name}") for p, name in PLACES.values()]),
+        _group("Remote jobs by role", [_link(c, f"/remote-jobs/{r}", f"Remote {lc(role_jobs(r))}") for r in ROLES]),
+    ]
+    for m, (_, who) in REMOTE_FOR.items():
+        groups.append(_group(f"Remote jobs open to {who}",
+                             [_link(c, f"/remote-jobs/{r}/{m}", f"Remote {lc(role_jobs(r))}") for r in ROLES]))
+    for m, (p, name) in PLACES.items():
+        groups.append(_group(f"Jobs in {name} by role", [_link(c, f"/{p}/{r}", role_jobs(r)) for r in ROLES]))
+    groups.append(_group("Jobs by city", [_link(c, f"/jobs-in/{slugify(x)}", x) for x in CITY_ORDER]))
+    for x in CITY_ORDER:
+        groups.append(_group(f"Jobs in {x} by role",
+                             [_link(c, f"/jobs-in/{slugify(x)}/{r}", role_jobs(r)) for r in ROLES]))
+    return [g for g in groups if g]
+
+
+def links_for_job(s: Session, job: Job) -> list[dict]:
+    """Landing pages a job belongs to, for the job page (so crawlers reach them from every job)."""
+    c = counts(s)
+    role = job.role_category if job.role_category in ROLES else ""
+    out = []
+    for city in (job.cities or [])[:2]:
+        if city in ALL_CITIES:
+            if role:
+                out.append(_link(c, f"/jobs-in/{slugify(city)}/{role}", f"{role_jobs(role)} in {city}"))
+            out.append(_link(c, f"/jobs-in/{slugify(city)}", f"All jobs in {city}"))
+    if job.market in PLACES:
+        p, name = PLACES[job.market]
+        if role:
+            out.append(_link(c, f"/{p}/{role}", f"{role_jobs(role)} in {name}"))
+    if role and job.remote:
+        if job.market in REMOTE_FOR:
+            out.append(_link(c, f"/remote-jobs/{role}/{job.market}",
+                             f"Remote {lc(role_jobs(role))} open to {REMOTE_FOR[job.market][1]}"))
+        out.append(_link(c, f"/remote-jobs/{role}", f"Remote {lc(role_jobs(role))}"))
+    return [x for x in out if x]
+
+
+# ---------------------------------------------------------------- the page
+
+def _answer(s: Session, phrase: str, filters: dict, c: dict) -> str:
+    """One quotable sentence: how many, how fresh, and who is hiring most.
+
+    The counts come from the job list's own query (c), so only the top companies need a query here.
+    """
+    total, day = c.get("", 0), c.get("24h", 0)
+    if not total:
+        return f"No {phrase} were posted in the last 30 days. New posts arrive every few minutes."
+    where = _job_where(s, **filters)
+    top = [co for co, _ in s.execute(
+        select(Job.company, func.count()).where(where, Job.company != "")
+        .group_by(Job.company).order_by(func.count().desc(), Job.company).limit(3)).all()]
+    today = datetime.now(timezone.utc).strftime("%-d %B %Y")
+    text = (f"As of {today}, there are {total:,} {phrase} from the last 30 days, "
+            f"{day:,} of them posted in the last 24 hours.")
+    if top:
+        names = top[0] if len(top) == 1 else ", ".join(top[:-1]) + " and " + top[-1]
+        text += f" Hiring most: {names}."
+    return text
+
+
+def _page(request: Request, s: Session, user, *, path: str, h1: str, phrase: str, description: str,
+          related: list, **filters):
+    return _list(request, s, user, h1=h1, title=h1, description=description, canonical=path,
+                 answer=lambda c: _answer(s, phrase, filters, c), related=[g for g in related if g],
+                 min_index=MIN_JOBS, h1_count=True, **filters)
+
+
+def _role_or_404(role: str) -> str:
+    return role if role in ROLES else _404()
+
+
+def _city_or_404(city_slug: str) -> str:
+    city = CITY_SLUGS.get(city_slug)
+    return city if city in ALL_CITIES else _404()
+
+
+def _place_page(request, s, user, market: str, role: str = ""):
+    prefix, name = PLACES[market]
+    c = counts(s)
+    if role:
+        _role_or_404(role)
+        h1 = f"{role_jobs(role)} in {name}"
+        path = f"/{prefix}/{role}"
+        related = [
+            _group(f"Other jobs in {name}", [_link(c, f"/{prefix}/{r}", role_jobs(r)) for r in ROLES if r != role]),
+            _group(f"{role_jobs(role)} by city",
+                   [_link(c, f"/jobs-in/{slugify(x)}/{role}", x) for x in CITIES_BY_MARKET[market]]),
+            _group(f"Remote {lc(role_jobs(role))}",
+                   [_link(c, f"/remote-jobs/{role}/{market}", f"Open to {REMOTE_FOR[market][1]}"),
+                    _link(c, f"/remote-jobs/{role}", "Anywhere")]),
+        ]
+    else:
+        h1 = f"Jobs in {name}"
+        path = f"/{prefix}"
+        related = [_group(f"Jobs in {name} by role", [_link(c, f"/{prefix}/{r}", role_jobs(r)) for r in ROLES]),
+                   _group(f"Jobs in {name} by city",
+                          [_link(c, f"/jobs-in/{slugify(x)}", x) for x in CITIES_BY_MARKET[market]])]
+    phrase = lc(h1)
+    return _page(request, s, user, path=path, h1=h1, phrase=phrase,
+                 description=f"Live count of {phrase}, from LinkedIn and X hiring posts, Hacker News and company "
+                             f"career pages. Updated every few minutes.",
+                 related=related, market=market, role=role)
+
+
+@router.get("/india-jobs")
+def india_jobs(request: Request, s: Session = Depends(get_db), user=Depends(current_user)):
+    return _place_page(request, s, user, "india")
+
+
+@router.get("/india-jobs/{role}")
+def india_role(request: Request, role: str, s: Session = Depends(get_db), user=Depends(current_user)):
+    return _place_page(request, s, user, "india", role)
+
+
+@router.get("/us-jobs")
+def us_jobs(request: Request, s: Session = Depends(get_db), user=Depends(current_user)):
+    return _place_page(request, s, user, "us")
+
+
+@router.get("/europe-jobs")
+def europe_jobs(request: Request, s: Session = Depends(get_db), user=Depends(current_user)):
+    return _place_page(request, s, user, "europe")
+
+
+@router.get("/us-jobs/{role}")
+def us_role(request: Request, role: str, s: Session = Depends(get_db), user=Depends(current_user)):
+    return _place_page(request, s, user, "us", role)
+
+
+@router.get("/europe-jobs/{role}")
+def europe_role(request: Request, role: str, s: Session = Depends(get_db), user=Depends(current_user)):
+    return _place_page(request, s, user, "europe", role)
+
+
+@router.get("/remote-jobs/{role}")
+@router.get("/remote-jobs/{role}/{market}")
+def remote_role(request: Request, role: str, market: str = "", s: Session = Depends(get_db),
+                user=Depends(current_user)):
+    _role_or_404(role)
+    if market and market not in REMOTE_FOR:
+        _404()
+    c = counts(s)
+    base = f"Remote {lc(role_jobs(role))}"
+    h1 = f"{base} open to {REMOTE_FOR[market][1]}" if market else base
+    path = f"/remote-jobs/{role}" + (f"/{market}" if market else "")
+    related = [
+        _group(f"{base} by where you live",
+               [_link(c, f"/remote-jobs/{role}/{m}", f"Open to {who}") for m, (_, who) in REMOTE_FOR.items()
+                if m != market] + ([_link(c, f"/remote-jobs/{role}", "Anywhere")] if market else [])),
+        _group("Other remote jobs", [_link(c, f"/remote-jobs/{r}" + (f"/{market}" if market else ""),
+                                           f"Remote {lc(role_jobs(r))}") for r in ROLES if r != role]),
+    ]
+    phrase = lc(h1)
+    return _page(request, s, user, path=path, h1=h1, phrase=phrase,
+                 description=f"Live count of {phrase}, found in hiring posts and company career pages minutes after "
+                             f"they go up.",
+                 related=related, remote=True, role=role, open_to=REMOTE_FOR[market][0] if market else "")
+
+
+@router.get("/jobs-in/{city_slug}")
+@router.get("/jobs-in/{city_slug}/{role}")
+def city_jobs(request: Request, city_slug: str, role: str = "", s: Session = Depends(get_db),
+              user=Depends(current_user)):
+    city = _city_or_404(city_slug)
+    if role:
+        _role_or_404(role)
+    c = counts(s)
+    cs = slugify(city)
+    market = next(m for m, cities in CITIES_BY_MARKET.items() if city in cities)
+    h1 = f"{role_jobs(role)} in {city}" if role else f"Jobs in {city}"
+    path = f"/jobs-in/{cs}" + (f"/{role}" if role else "")
+    related = [
+        _group(f"Other jobs in {city}" if role else f"Jobs in {city} by role",
+               [_link(c, f"/jobs-in/{cs}/{r}", role_jobs(r)) for r in ROLES if r != role]),
+        _group(f"{role_jobs(role)} in other cities" if role else "Other cities",
+               [_link(c, f"/jobs-in/{slugify(x)}" + (f"/{role}" if role else ""), x)
+                for x in CITIES_BY_MARKET[market] if x != city]),
+    ]
+    if role:
+        p, name = PLACES[market]
+        related.append(_group("Wider searches", [_link(c, f"/{p}/{role}", f"{role_jobs(role)} in {name}"),
+                                                 _link(c, f"/remote-jobs/{role}/{market}",
+                                                       f"Remote, open to {REMOTE_FOR[market][1]}")]))
+    phrase = lc(h1)
+    return _page(request, s, user, path=path, h1=h1, phrase=phrase,
+                 description=f"Live count of {phrase}, from LinkedIn and X hiring posts and company career pages. "
+                             f"Updated every few minutes.",
+                 related=related, city=city, city_exact=True, role=role)
+
+
+def browse_links(s: Session, market: str = "") -> list[dict]:
+    """'Browse by' chips under /jobs: roles and cities for the market being shown, plus remote."""
+    c = counts(s)
+    markets = [market] if market in PLACES else list(PLACES)
+    groups = []
+    for m in markets:
+        p, name = PLACES[m]
+        groups.append(_group(f"Jobs in {name} by role", [_link(c, f"/{p}/{r}", role_jobs(r)) for r in ROLES]))
+        groups.append(_group(f"Jobs in {name} by city",
+                             [_link(c, f"/jobs-in/{slugify(x)}", x) for x in CITIES_BY_MARKET[m]]))
+    groups.append(_group("Remote jobs by role", [_link(c, f"/remote-jobs/{r}", f"Remote {lc(role_jobs(r))}")
+                                                 for r in ROLES]))
+    return [g for g in groups if g]

@@ -33,15 +33,48 @@ FRESH = 300
 STALE = 6 * 3600
 MAX_CONCURRENT_REFRESHES = 2
 MAX_PENDING_REFRESHES = 20
-DIR = os.environ.get("PAGE_CACHE_DIR", "/tmp/hiringsonar-pages")
+def _default_dir() -> str:
+    """PAGE_CACHE_DIR from the environment or .env. On a server where /tmp is held in memory,
+    point it at a disk folder such as /var/cache/hiringsonar-pages."""
+    try:
+        from sonar.settings import get_settings
+
+        return get_settings().page_cache_dir
+    except Exception:
+        return os.environ.get("PAGE_CACHE_DIR") or "/tmp/hiringsonar-pages"
+
+
+DIR = _default_dir()
+# At most this many stored pages (about 15 KB each, so roughly 100 MB). Above it the oldest go first.
+MAX_FILES = 6000
+CLEAN_EVERY = 200  # writes between clean-ups
 
 _PATHS = re.compile(
     r"^/(?:|jobs|us-jobs|europe-jobs|remote-jobs|remote-internships|hidden-jobs|off-campus-drives|blog|browse"
+    r"|funded-startups|india-jobs(?:/[\w-]+)?|(?:us|europe)-jobs/[\w-]+|remote-jobs/[\w-]+(?:/[\w-]+)?"
+    r"|jobs-in/[\w-]+(?:/[\w-]+)?"
     r"|fresher-jobs(?:/[\w-]+)?|internships/[\w-]+|hiring(?:/[^/]+)?|roles/[\w-]+"
     r"|reports/fresher-hiring(?:/[\w-]+)?|tools/stipend-calculator)$"
 )
+# Job pages are kept only for crawlers: people's visits are counted on the page, so they always
+# go to the database. Crawlers (AI search reads tens of thousands of these) get the stored copy,
+# so a burst of crawling can't slow the server down or time out.
+_JOB_PATH = re.compile(r"^/jobs/[0-9a-z]{6,40}(?:/(?!tailor$)[\w-]+)?$")
+BOT_UA = re.compile(
+    r"bot|crawler|spider|slurp|mediapartners|facebookexternalhit|whatsapp|telegrambot|"
+    r"linkedinbot|twitterbot|applebot|bingpreview|headless|lighthouse|uptime|monitor|pingdom|curl|wget|"
+    r"chatgpt-user|perplexity-user|claude-user|mistralai-user|meta-externalagent|meta-webindexer|google-extended|"
+    r"page-cache",
+    re.I,
+)
+
+
+def is_bot(request: Request) -> bool:
+    return bool(BOT_UA.search(request.headers.get("user-agent", "")))
+
+
 # Filters with a small set of values; anything else (a search, junk) isn't kept.
-_PARAMS = {"page", "field", "city", "type", "role", "market", "remote", "ref"}
+_PARAMS = {"page", "field", "city", "type", "role", "market", "remote", "ref", "posted"}
 # Marks the server's own background refresh, so it skips the stored copy. A random value per process.
 _REFRESH_HEADER = "x-hs-page-refresh"
 _TOKEN = secrets.token_urlsafe(24)
@@ -73,12 +106,18 @@ def clear() -> None:
 
 
 def _cacheable(request: Request) -> bool:
-    return (request.method == "GET" and bool(_PATHS.match(request.url.path))
+    path = request.url.path
+    return (request.method == "GET"
+            and (bool(_PATHS.match(path)) or (bool(_JOB_PATH.match(path)) and is_bot(request)))
             and set(request.query_params) <= _PARAMS
             and not request.session.get("uid") and not request.session.get("flash"))
 
 
 def _key(request: Request) -> str:
+    path = request.url.path
+    if _JOB_PATH.match(path):
+        # A job page is the same whatever the slug or query says: one stored copy per job.
+        return "/jobs/" + path.split("/")[2]
     # ?ref= only tags where a visitor came from; the page is the same.
     q = [(k, v) for k, v in request.query_params.multi_items() if k != "ref"]
     return request.url.path + ("?" + "&".join(f"{k}={v}" for k, v in sorted(q)) if q else "")
@@ -105,16 +144,46 @@ def _write(key: str, html: bytes) -> bytes:
         f.write(gz)
     os.replace(tmp, _file(key))
     _writes += 1
-    if _writes % 200 == 0:  # drop copies nobody has asked for in a while
-        cutoff = time.time() - STALE
-        for name in os.listdir(DIR):
-            path = os.path.join(DIR, name)
-            try:
-                if os.path.getmtime(path) < cutoff:
-                    os.remove(path)
-            except OSError:
-                pass
     return gz
+
+
+def _clean() -> None:
+    """Drop copies nobody has asked for in a while, and the oldest ones above MAX_FILES.
+    Runs in a worker thread: listing thousands of files must not hold up the event loop."""
+    global _cleaning
+    try:
+        entries = []
+        with os.scandir(DIR) as it:
+            for e in it:
+                try:
+                    entries.append((e.stat().st_mtime, e.path))
+                except OSError:
+                    pass
+        cutoff = time.time() - STALE
+        entries.sort(reverse=True)  # newest first
+        for i, (mtime, path) in enumerate(entries):
+            if mtime < cutoff or i >= MAX_FILES:
+                try:
+                    os.remove(path)
+                except OSError:
+                    pass
+    except OSError:
+        log.warning("page cache clean-up failed", exc_info=True)
+    finally:
+        _cleaning = False
+
+
+_cleaning = False
+
+
+def _clean_later() -> None:
+    global _cleaning
+    if _cleaning:
+        return
+    _cleaning = True
+    task = asyncio.get_running_loop().run_in_executor(None, _clean)
+    _tasks.add(task)
+    task.add_done_callback(_tasks.discard)
 
 
 def _serve(request: Request, gz: bytes, state: str) -> Response:
@@ -175,10 +244,13 @@ async def middleware(request: Request, call_next):
                 return resp
             html = b"".join([chunk async for chunk in resp.body_iterator])
             try:
-                gz = _write(key, html)
+                gz = await asyncio.to_thread(_write, key, html)
             except OSError:
                 log.warning("could not keep a copy of %s", key, exc_info=True)
                 gz = gzip.compress(html, 6)
+            else:  # only a copy that was saved counts toward the next clean-up
+                if _writes % CLEAN_EVERY == 0:
+                    _clean_later()
             return _serve(request, gz, "miss")
     finally:
         if not lock.locked():

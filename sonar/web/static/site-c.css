@@ -387,3 +387,41 @@ body.job-page > main.plain { padding-top: clamp(1rem, 2vw, 1.75rem); }
 .ref-h span { color: var(--ink-soft); font-weight: 600; }
 .ref-note { margin: 0; color: var(--ink-soft); }
 .ref-note .status { margin-right: .375rem; }
+
+/* job searches: live count in the headline, link chips with counts (landing pages, /browse, job pages) */
+.h1-count { color: var(--violet); font-variant-numeric: tabular-nums; }
+.related { margin-top: 40px; display: grid; gap: 24px; }
+.related-group h2, .hub-group h2 { font-size: 1.0625rem; letter-spacing: -0.02em; margin: 0 0 10px; }
+.chip-links { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.chip-links a { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 999px;
+  background: #fff; border: 1px solid var(--line-2); color: var(--ink); font-weight: 600; font-size: .875rem;
+  text-decoration: none; transition: border-color .15s ease-out, color .15s ease-out; }
+.chip-links a:hover { border-color: var(--ink); color: var(--violet); }
+.chip-links .n { color: var(--ink-soft); font-weight: 700; font-variant-numeric: tabular-nums; font-size: .8125rem; }
+.hub { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); }
+@media (prefers-reduced-motion: reduce) { .chip-links a { transition: none; } }
+/* footer: five columns now that "Popular searches" is one of them */
+.f-in { grid-template-columns: 1.3fr repeat(4, 1fr); gap: 2rem; }
+@media (max-width: 860px) { .f-in { grid-template-columns: 1fr 1fr; } }
+
+/* ---- Job lists, Dec 2026 pass: jobs above the fold, date chips with counts, short facts per row ---- */
+.is-list .ph h1 { font-size: clamp(2rem, 3.4vw, 3rem); max-width: 28ch; }
+.is-list .ph .lede { font-size: 1.0625rem; max-width: 60ch; margin-top: .5rem; }
+.is-list .ph + main { padding-top: 1rem; }
+.posted-tabs { display: flex; flex-wrap: wrap; gap: .375rem; }
+.posted-tabs a { display: inline-flex; align-items: center; gap: .375rem; padding: .375rem .75rem; border-radius: 999px;
+  border: 1px solid var(--line-2); background: #fff; color: var(--ink); font-size: .875rem; font-weight: 600; text-decoration: none;
+  transition: border-color .15s var(--ease), background-color .15s var(--ease); }
+.posted-tabs a:hover { border-color: var(--ink); }
+.posted-tabs a[aria-current="page"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+.posted-tabs .n { font-weight: 500; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.posted-tabs a[aria-current="page"] .n { color: rgba(255, 255, 255, .7); }
+.list-head h2 { font-size: clamp(1.375rem, 2.2vw, 1.75rem); font-variant-numeric: tabular-nums; }
+.row-tags { display: flex; flex-wrap: wrap; gap: .3125rem; margin-top: .4375rem; }
+.row-tags span { font-size: .75rem; font-weight: 600; line-height: 1; padding: .3125rem .5rem; border-radius: 6px;
+  background: var(--paper); color: var(--ink-soft); box-shadow: inset 0 0 0 1px var(--line); }
+.row-tags span:first-child { background: var(--blue-tint); color: var(--blue-ink); box-shadow: none; }
+.row { padding: 1rem 1.25rem; }
+.row-title { font-size: 1.0625rem; }
+.feed .row:focus-within { background: var(--paper); }
+@media (max-width: 640px) { .list-head { align-items: start; } .posted-tabs a { font-size: .8125rem; padding: .3125rem .625rem; } }

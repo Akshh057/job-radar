@@ -42,6 +42,9 @@ def _clean():
     from sonar.web.routes_public import clear_try_cache
 
     _DRIVES_CACHE["rows"] = None  # page cache must not carry jobs between tests
+    from sonar.web import routes_discover
+
+    routes_discover.clear_cache()
     clear_try_cache()
     yield
     with db.session_scope() as s:
@@ -49,6 +52,19 @@ def _clean():
             "SELECT tablename FROM pg_tables WHERE schemaname='public' AND tablename <> 'alembic_version'"
         )).scalars().all()
         s.execute(text("TRUNCATE " + ", ".join(tables) + " RESTART IDENTITY CASCADE"))
+
+
+@pytest.fixture(autouse=True)
+def _no_telegram_network(monkeypatch):
+    """Tests never reach api.telegram.org: a call that isn't faked fails the same way as no network."""
+    import httpx
+
+    from sonar.channels import telegram
+
+    def blocked(method, payload):
+        raise httpx.ConnectError(f"network disabled in tests (telegram {method})")
+
+    monkeypatch.setattr(telegram, "_api", blocked)
 
 
 @pytest.fixture

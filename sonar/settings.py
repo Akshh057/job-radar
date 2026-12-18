@@ -102,6 +102,9 @@ class Settings(BaseSettings):
     google_indexing_sa_file: str = ""
     indexnow_key: str = ""
 
+    # Where stored copies of busy public pages are kept (up to ~100 MB). Use a disk folder if /tmp is in RAM.
+    page_cache_dir: str = "/tmp/hiringsonar-pages"
+
     # Public pages (about, contact, legal). Fill these in before launch.
     support_email: str = "help@example.com"
     legal_entity: str = "HiringSonar"
