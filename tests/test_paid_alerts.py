@@ -128,6 +128,19 @@ def test_paying_or_starting_the_trial_sends_waiting_matches(sent_telegram):
     assert _statuses() == {uid: "notified"}
 
 
+def test_starting_trial_in_bot_sends_waiting_matches(sent_telegram):
+    from sonar.channels import bot
+    from sonar.channels.base import Inbound
+
+    uid = make_student(chat="1001")
+    _new_job()
+    assert _statuses() == {uid: "new"}
+    bot.handle(Inbound("telegram", "1001", data="tr:"))
+    drain()
+    assert _statuses() == {uid: "notified"}
+    assert any("is hiring:" in m["text"] for m in sent_telegram)
+
+
 # ---------------------------------------------------------------- USD checkout
 
 

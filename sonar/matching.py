@@ -121,6 +121,62 @@ _DATA_SPECIALIST_TITLE = re.compile(
 )
 
 
+# Remote roles that are only open to people in one country. A "worldwide remote" pick should never
+# bring in a role that needs US citizenship, a clearance, or living in the UK/EU.
+_US_ONLY = re.compile(
+    r"\b(?:u\.?s\.?|united states)\s+citizen(?:s|ship)?\b|\bsecurity\s+clearance\b|\b(?:ts/sci|top\s+secret)\b|"
+    r"\bgreen\s+card\b|\bauthori[sz]ed\s+to\s+work\s+in\s+the\s+(?:u\.?s\.?|united\s+states)\b|"
+    r"\b(?:must|need\s+to|required\s+to)\s+(?:be\s+)?(?:based|located|reside|live)\s+in\s+the\s+(?:u\.?s\.?|united\s+states)\b|"
+    r"\b(?:u\.?s\.?|us)[- ]based\s+(?:candidates\s+)?only\b",
+    re.I,
+)
+_EUROPE_ONLY = re.compile(
+    r"\b(?:must|need\s+to|required\s+to)\s+(?:be\s+)?(?:based|located|reside|live)\s+in\s+(?:the\s+)?(?:uk|eu|europe|united\s+kingdom)\b|"
+    r"\bright\s+to\s+work\s+in\s+(?:the\s+)?(?:uk|eu|europe|united\s+kingdom)\b",
+    re.I,
+)
+
+# Title words and the least years of experience that usually go with them. A two-year engineer
+# shouldn't be sent Staff or Principal roles just because the stack fits.
+_SENIOR_TITLES: list[tuple[re.Pattern, int, str]] = [
+    (re.compile(r"\b(?:vp|vice\s+president|chief(?!\s+of\s+staff)|cto|head\s+of|director|distinguished)\b", re.I), 8, "leadership role"),
+    (re.compile(
+        r"\b(?:principal|(?<!\bof\s)(?<!\bsupport\s)(?<!\boperations\s)staff"
+        r"(?!\s+(?:accountant|assistant|nurse|member|coordinator)))\b",
+        re.I,
+    ), 7, "staff or principal role"),
+    (re.compile(
+        r"\b(?:tech\s+lead|team\s+lead|engineering\s+manager|"
+        r"lead(?!\s+(?:gen|generation|management|research|qualifier|scoring)))\b",
+        re.I,
+    ), 4, "lead role"),
+    (re.compile(r"\b(?:senior|sr\.?)\b", re.I), 3, "senior role"),
+]
+
+# Without shared skills or shared work, a match rests only on logistics (remote, full time, level).
+# Jobs that list what they need must share something with the resume to cross MATCH_THRESHOLD;
+# bare posts that list nothing ("hiring SDEs, DM me") can still match, but rank below real fits.
+NO_EVIDENCE_CAP = MATCH_THRESHOLD - 5
+SPARSE_POST_CAP = 62
+
+
+def _restricted_elsewhere(job: Job, wanted: set[str]) -> bool:
+    raw = getattr(job, "__dict__", {}).get("raw_text") or ""  # never trigger a lazy load of deferred raw_text
+    blob = " ".join([job.title or "", job.location or "", job.summary or "", raw[:3000]])
+    if "us" not in wanted and _US_ONLY.search(blob):
+        return True
+    if "europe" not in wanted and _EUROPE_ONLY.search(blob):
+        return True
+    return False
+
+
+def _too_senior(title: str, yrs: int) -> Optional[str]:
+    for rx, need, label in _SENIOR_TITLES:
+        if rx.search(title or ""):
+            return label if yrs < need else None
+    return None
+
+
 from functools import lru_cache
 
 
@@ -180,14 +236,20 @@ def score(job: Job, p: Profile) -> Fit:
         return Fit(0, blocked="experienced hires only")
     if known and yrs >= 2 and entry_level(job):
         return Fit(0, blocked="entry-level role")
+    if known and (too_senior := _too_senior(job.title or "", yrs)):
+        return Fit(0, blocked=too_senior)
 
     jm = job.market or "india"
     wanted = set(effective_markets(p))
     if is_foreign_regional_remote(job.location or "", wanted):
         return Fit(0, blocked="outside your markets")
-    in_market = jm in wanted or (job.remote and p.remote_ok and (jm == "global" or "global" in wanted))
+    # A remote role counts only when it's in a market they picked or open worldwide. "Remote, United
+    # States" is a US job, even for someone who picked worldwide remote.
+    in_market = jm in wanted or (job.remote and p.remote_ok and jm == "global")
     if not in_market:
         return Fit(0, blocked="outside India" if wanted == {"india"} else "outside your markets")
+    if _restricted_elsewhere(job, wanted):
+        return Fit(0, blocked="only open to people in another country")
     if p.job_field and job_fields.of_job(job) != p.job_field:  # the person picked Tech only, or non-tech only
         return Fit(0, blocked="tech jobs only" if p.job_field == job_fields.TECH else "non-tech jobs only")
     if p.roles and job.role_category and job.role_category != "other" and job.role_category not in p.roles:
@@ -409,6 +471,14 @@ def score(job: Job, p: Profile) -> Fit:
 
     if job.stipend_min and p.min_stipend and job.stipend_min >= p.min_stipend:
         reasons.append(f"₹{indian_digits(job.stipend_min)}+/month")
+
+    if has_resume:
+        evidence = bool(core_hit or sec_hit or theme_overlap or kw_overlap or dom_overlap)
+        states_needs = bool(j_skills or j_themes)
+        if states_needs and not evidence:
+            pts = min(pts, NO_EVIDENCE_CAP)
+        elif not states_needs and not evidence:
+            pts = min(pts, SPARSE_POST_CAP)
 
     return Fit(min(pts, 100), reasons)
 
