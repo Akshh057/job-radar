@@ -98,6 +98,13 @@ def _scrape_hn(payload: dict) -> None:
     _fan_out(scrape.hn_posts(), "hn")
 
 
+@handler("scrape_bluesky")
+def _scrape_bluesky(payload: dict) -> None:
+    from sonar.sources.bluesky import bluesky_posts
+
+    _fan_out(bluesky_posts(), "bluesky")
+
+
 @handler("scrape_x")
 def _scrape_x(payload: dict) -> None:
     _fan_out(scrape.x_posts(), "x")

@@ -78,6 +78,10 @@ class Settings(BaseSettings):
 
     # X (Twitter) API v2 recent search, optional paid source.
     x_bearer_token: str = ""
+    # Bluesky hiring posts (sonar.sources.bluesky): a Bluesky account's handle and an app password
+    # (Bluesky > Settings > Privacy and security > App passwords). Empty = Bluesky is skipped.
+    bsky_handle: str = ""
+    bsky_app_password: str = ""
 
     # Hiring-manager email finder (optional verification APIs; falls back to free MX + SMTP check).
     hunter_api_key: str = ""

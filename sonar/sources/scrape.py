@@ -34,7 +34,10 @@ def linkedin_posts(queries: list[str] | None = None, max_per_query: int = 40) ->
     return posts
 
 
-def hn_posts(max_comments: int = 80) -> list[dict]:
+def hn_posts(max_comments: int = 1000) -> list[dict]:
+    """New top-level comments in this month's "Ask HN: Who is hiring?" thread. The thread gets
+    400 to 700 of them through the month, so every one we don't have yet is read, not only the
+    first few (with 80, the source went quiet once those were saved)."""
     from scrapers.hn_scraper import fetch_single_comment, get_latest_who_is_hiring_thread, parse_hn_comment
 
     thread = get_latest_who_is_hiring_thread()
