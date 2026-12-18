@@ -1,71 +1,86 @@
 {% extends "base.html" %}
 {% block canonical %}<link rel="canonical" href="{{ settings().base_url }}/">{% endblock %}
-{% block title %}{{ settings().app_name }}: hidden jobs across India, US, Europe &amp; Remote, minutes after they’re posted{% endblock %}
-{% block description %}{{ settings().app_name }} watches LinkedIn, X, Hacker News and {{ boards }} company career pages across India, the US, UK/Europe and Remote, sends you roles that fit, and applies from your own Gmail.{% endblock %}
+{% block title %}{{ settings().app_name }}: find the jobs that never hit the job boards{% endblock %}
+{% block description %}{{ settings().app_name }} finds fresh roles on company career pages, LinkedIn posts and X posts, minutes after they go up. Search remote jobs in the US, Europe and worldwide while they are still new, and get matches on Telegram.{% endblock %}
 {% block head %}
-<link rel="stylesheet" href="/static/home.css?v=19">
+<link rel="stylesheet" href="/static/home.css?v=31">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":{{ settings().app_name|tojson }},"url":{{ settings().base_url|tojson }},"potentialAction":{"@type":"SearchAction","target":{{ (settings().base_url ~ '/jobs?q={search_term_string}')|tojson }},"query-input":"required name=search_term_string"}}</script>
 {% endblock %}
 {% block body_class %}home{% endblock %}
 
-{% set SRC = {'linkedin': 'LinkedIn post', 'x': 'X post', 'hn': 'Hacker News thread', 'yc': 'Y Combinator', 'remotive': 'Remotive', 'remoteok': 'RemoteOK', 'himalayas': 'Himalayas', 'arbeitnow': 'Arbeitnow', 'jobicy': 'Jobicy', 'wwr': 'We Work Remotely', 'greenhouse': 'Career page', 'lever': 'Career page', 'ashby': 'Career page', 'smartrecruiters': 'Career page'} %}
+{% set TINT = [('#f3f1ff','#5a3be6'),('#fff1ea','#d4561f'),('#e8f8f0','#0a7f45'),('#eaf3ff','#2563c9'),('#fff6e0','#a86a00'),('#fdeef3','#c2336b')] %}
+{# Sonar spots: where each card's blip sits (percent of the radar) and when the beam passes it (one turn is 8s). #}
+{% set SPOTS = [
+  {'x': 73.5, 'y': 16.4, 'd': 0.78, 'side': 'l'},
+  {'x': 70.1, 'y': 93.0, 'd': 3.44, 'side': 'l'},
+  {'x': 6.8,  'y': 65.7, 'd': 5.56, 'side': 'r'},
+] %}
+{% set EXTRA = [(68.4, 45.1, 1.67, ''), (41.4, 73.5, 4.44, 'o'), (31.8, 11.0, 7.44, ''), (78.9, 84.5, 3.11, 'o'), (35.5, 32.8, 7.11, '')] %}
+
+{% macro ic(n, s=16) %}<svg width="{{ s }}" height="{{ s }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{% if n == 'search' %}<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>{% elif n == 'pin' %}<path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/>{% elif n == 'down' %}<path d="m6 9 6 6 6-6"/>{% elif n == 'arrow' %}<path d="M5 12h14M13 6l6 6-6 6"/>{% elif n == 'globe' %}<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3Z"/>{% elif n == 'home' %}<path d="M4 11 12 4l8 7v9h-5v-6H9v6H4Z"/>{% elif n == 'flag' %}<path d="M5 21V4h11l-1.5 4L16 12H5"/>{% elif n == 'build' %}<rect x="5" y="3" width="14" height="18" rx="1.5"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M10 21v-4h4v4"/>{% elif n == 'post' %}<path d="M5 5h14v10H9l-4 4Z"/>{% endif %}</svg>{% endmacro %}
 {% macro job_url(f) %}/jobs/{{ f.id }}/{{ (f.title ~ ' ' ~ (f.company or ''))|slug }}{% endmacro %}
+{% macro pay(f) %}{% if f.stipend_min %}{{ f.stipend_min|inr }}{% if f.stipend_max and f.stipend_max != f.stipend_min %} – {{ f.stipend_max|inr }}{% endif %}/mo{% elif f.salary_range %}{{ (f.salary_range|pay_range)[:28] }}{% endif %}{% endmacro %}
+{% macro age(f) %}{% if f.posted_at %}<span data-posted="{{ f.posted_at.isoformat() }}">{{ f.posted_at|age }}</span> ago{% else %}New{% endif %}{% endmacro %}
+
+{% set SRC = {'linkedin': 'LinkedIn post', 'x': 'X post', 'hn': 'Hacker News thread', 'yc': 'Y Combinator', 'remotive': 'Remotive', 'remoteok': 'RemoteOK', 'himalayas': 'Himalayas', 'arbeitnow': 'Arbeitnow', 'jobicy': 'Jobicy', 'wwr': 'We Work Remotely', 'greenhouse': 'Career page', 'lever': 'Career page', 'ashby': 'Career page', 'smartrecruiters': 'Career page'} %}
 {% macro where(f) %}{{ f.company or 'Company not named' }}{% if f.location %} · {{ f.location.split(',')[0] }}{% elif f.remote %} · Remote{% endif %}{% endmacro %}
 {% macro posted(f) %}data-posted="{{ f.posted_at.isoformat() if f.posted_at else '' }}"{% endmacro %}
 
 {% macro i_google() %}<svg class="lg-ic" viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#FBBC05" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z"/><path fill="#EA4335" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#34A853" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2A11.9 11.9 0 0 1 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#4285F4" d="M43.6 20.1H42V20H24v8h11.3a12 12 0 0 1-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"/></svg>{% endmacro %}
-{% macro i_gmail() %}<svg class="lg-ic" viewBox="52 42 88 66" width="20" height="15" aria-hidden="true"><path fill="#4285f4" d="M58 108h14V74L52 59v43c0 3.32 2.69 6 6 6"/><path fill="#34a853" d="M120 108h14c3.32 0 6-2.69 6-6V59l-20 15"/><path fill="#fbbc04" d="M120 48v26l20-15v-8c0-7.42-8.47-11.65-14.4-7.2"/><path fill="#ea4335" d="M72 74V48l24 18 24-18v26L96 92"/><path fill="#c5221f" d="M52 51v8l20 15V48l-5.6-4.2c-5.94-4.45-14.4-.22-14.4 7.2"/></svg>{% endmacro %}
 {% macro i_linkedin() %}<svg class="lg-ic" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect width="24" height="24" rx="4" fill="#0A66C2"/><path fill="#fff" d="M7.1 9.5H4.6V19h2.5V9.5zM5.85 5.5a1.45 1.45 0 1 0 0 2.9 1.45 1.45 0 0 0 0-2.9zM19.4 13.6c0-2.6-1.4-4.3-3.6-4.3-1.3 0-2.1.7-2.5 1.3V9.5h-2.4V19h2.5v-4.9c0-1.3.4-2.4 1.8-2.4s1.7 1.2 1.7 2.5V19h2.5v-5.4z"/></svg>{% endmacro %}
 {% macro i_x() %}<svg class="lg-ic" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>{% endmacro %}
 
-{% block main %}
-{# ================================================================== hero: headline, then the product working #}
-<section class="hs-hero" aria-labelledby="hero-title">
-  <div class="blob" aria-hidden="true"></div>
-  <div class="hs-grid">
-    <div class="hero-side ld">
-      <h1 id="hero-title" class="hero-h">Apply before the crowd shows&nbsp;up.</h1>
-      <p class="hero-lede">{{ settings().app_name }} finds internships and jobs minutes after they’re posted, applies for you from your own Gmail, and gets you referred by people inside the company.</p>
-      <div class="hero-act">
-        {% if user %}<a class="hs-btn" href="/app">See your matches</a>{% else %}<a class="hs-btn hs-btn-google" rel="nofollow" href="/auth/google?next=/app&amp;ref=home-hero">{{ i_google() }}Continue with Google</a>{% endif %}
-        <a class="hs-btn hs-btn-ghost" href="#try">Try without signing up</a>
-      </div>
-      <div class="hero-src"><span>Works with</span>
-        <span class="lg" tabindex="0" role="img" aria-label="LinkedIn: finds jobs in LinkedIn hiring posts" data-tip="Finds jobs in LinkedIn hiring posts">{{ i_linkedin() }}</span>
-        <span class="lg" tabindex="0" role="img" aria-label="X: finds jobs in hiring posts on X" data-tip="Finds jobs in hiring posts on X">{{ i_x() }}</span>
-        <span class="lg" tabindex="0" role="img" aria-label="Gmail: applies from your own Gmail" data-tip="Applies from your own Gmail">{{ i_gmail() }}</span>
-      </div>
-    </div>
+{% macro i_mail() %}<svg class="lg-ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 6.5 8.5 6.5 8.5-6.5"/></svg>{% endmacro %}
 
-    <div class="stage ld">
-      <div class="mp" data-ui>
-        <div class="mp-bar">
-          <span class="mp-tab">Your matches</span>
-          <span class="mp-note"><span class="live" aria-hidden="true"></span>Updated every 5 min</span>
-        </div>
-        <ul class="mp-list">
-          {% for f in panel[:4] %}
-          <li><a class="mp-row" href="{{ job_url(f) }}">
-            <span class="mp-ic" aria-hidden="true" style="--c: {{ ['#3d6bff', '#8a5cff', '#ff7a45', '#14a06b'][loop.index0 % 4] }}">{{ (f.company or f.title or 'H')[:1] }}</span>
-            <span class="mp-t">{{ f.title }}</span>
-            <span class="mp-w">{{ f.company or 'Company not named' }} · <span class="mp-age" {{ posted(f) }}>{{ f.posted_at|age }}</span> ago</span>
-            <span class="mp-from" title="{{ SRC.get(f.source, 'Career page') }}">{% if f.source == 'linkedin' %}{{ i_linkedin() }}{% elif f.source == 'x' %}{{ i_x() }}{% else %}<span class="mp-chip">Careers</span>{% endif %}<span class="visually-hidden">{{ SRC.get(f.source, 'Career page') }}</span></span>
-          </a></li>
-          {% else %}
-          <li class="mp-empty">The first posts of the day are being picked up. Check back in a few minutes.</li>
-          {% endfor %}
-        </ul>
-        <a class="mp-more" href="/jobs">See all {{ "{:,}".format(week) }} roles from this week <span aria-hidden="true">→</span></a>
+{% block main %}
+<section class="sh" aria-labelledby="hero-title">
+  <div class="blob" aria-hidden="true"></div>
+  <div class="w hin">
+    <div class="hero-copy">
+      <p class="pill"><i aria-hidden="true"></i>Live from career pages, LinkedIn and X</p>
+      <h1 id="hero-title">Find the jobs that <br><span class="grad">never hit the job boards.</span></h1>
+      <p class="sub">Fresh roles from company career pages, LinkedIn posts and X posts. Search them while they are still new.</p>
+      <form class="search" action="/jobs" method="get" role="search">
+        <label class="f q">{{ ic('search', 20) }}<span class="visually-hidden">Role, skill or company</span><input name="q" type="search" placeholder="Role, skill or company" autocomplete="off"></label>
+        <label class="f loc">{{ ic('pin', 18) }}<span class="visually-hidden">Where</span>
+          <select name="market">
+            <option value="">Anywhere</option>
+            <option value="global">Remote</option>
+            <option value="us">United States</option>
+            <option value="europe">UK and Europe</option>
+            <option value="india">India</option>
+          </select>{{ ic('down', 16) }}</label>
+        <button class="btn" type="submit">Search</button>
+      </form>
+      <nav class="chips" aria-label="Quick searches">
+        <a class="chip on" href="/jobs?market=global">{{ ic('home', 15) }}Remote</a>
+        <a class="chip" href="/jobs?market=us">{{ ic('flag', 15) }}United States</a>
+        <a class="chip" href="/jobs">{{ ic('globe', 15) }}Worldwide</a>
+      </nav>
+    </div>
+    <div class="rw" aria-label="Jobs picked up in the last few hours">
+      <div class="radar" aria-hidden="true">
+        <i class="ring r1"></i><i class="ring r2"></i><i class="ring r3"></i><i class="axis a1"></i><i class="axis a2"></i>
+        <div class="sweep"></div>
+        {% for f in radar %}{% set p = SPOTS[loop.index0] %}<i class="blip" style="left:{{ p.x }}%;top:{{ p.y }}%;--d:{{ p.d }}s"></i>{% endfor %}
+        {% for x, y, d, o in EXTRA %}<i class="blip {{ o }}" style="left:{{ x }}%;top:{{ y }}%;--d:{{ d }}s"></i>{% endfor %}
+        <i class="core"></i>
       </div>
+      {% for f in radar %}{% set p = SPOTS[loop.index0] %}{% set t = TINT[loop.index0 % TINT|length] %}
+      <a class="bc {{ p.side }} k{{ loop.index }}" href="{{ job_url(f) }}" style="left:{{ p.x }}%;top:{{ p.y }}%;--d:{{ p.d }}s">
+        <span class="bt"><span class="lg" style="background:{{ t[0] }};color:{{ t[1] }}" aria-hidden="true">{{ (f.company or f.title or '?')[:1]|upper }}</span><span class="bn">{{ f.company or 'Company not named' }}</span><em>{{ age(f) }}</em></span>
+        <b>{{ f.title }}</b>
+        {% set pp = pay(f)|trim %}{% if pp %}<span class="p">{{ pp }}</span>{% endif %}
+      </a>
+      {% endfor %}
     </div>
   </div>
 </section>
 
-
 {# ================================================================== try without signing up #}
 <section class="hs-sec try-sec" id="try" aria-labelledby="try-title">
   <div class="hs-grid">
-    <div class="try-card rv" data-try>
+    <div class="try-card" data-try>
       <div class="try-left">
         <p class="kicker">Try it right now</p>
         <h2 id="try-title" class="sec-h">See your matches and a real email before signing&nbsp;up.</h2>
@@ -130,8 +145,7 @@
             </div>
             <pre class="try-mail-body" data-try-body></pre>
             <div class="try-mail-acts">
-              <a class="hs-btn hs-btn-google" rel="nofollow" data-try-send href="/auth/google?next=/app&amp;ref=home-try">{{ i_google() }}Send from my Gmail</a>
-              <a class="hs-btn hs-btn-ghost" rel="nofollow" href="/auth/google?next=/app&amp;ref=home-try-all">Unlock all matches free</a>
+              <a class="hs-btn hs-btn-google" rel="nofollow" data-try-send href="/auth/google?next=/app&amp;ref=home-try">{{ i_google() }}Unlock all matches free</a>
             </div>
           </div>
         </div>
@@ -145,22 +159,22 @@
   <div class="hs-grid">
     <h2 id="offers-title" class="visually-hidden">What {{ settings().app_name }} does for you</h2>
     <ul class="offer-list">
-      <li class="offer rv">
+      <li class="offer">
         <span class="offer-ic" aria-hidden="true">{{ i_linkedin() }}{{ i_x() }}</span>
         <h3>Finds hidden jobs</h3>
         <p>Roles shared as LinkedIn and X posts or on company career pages, sent to you minutes after they go up.</p>
       </li>
-      <li class="offer rv">
-        <span class="offer-ic" aria-hidden="true">{{ i_gmail() }}</span>
-        <h3>Applies for you</h3>
-        <p>Your resume goes out from your own Gmail, with an email written for that one post.</p>
+      <li class="offer">
+        <span class="offer-ic offer-ic-ink" aria-hidden="true">{{ i_mail() }}</span>
+        <h3>Writes the email for you</h3>
+        <p>An email written for that one post, with your resume, ready to send from your own inbox in one tap.</p>
       </li>
-      <li class="offer rv">
+      <li class="offer">
         <span class="offer-ic offer-ic-ink" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.8c1.7.8 2.7 2.5 3 5.2"/></svg></span>
         <h3>Gets you referred</h3>
         <p>We find people at the company who said in public that they refer, and write the ask for you.</p>
       </li>
-      <li class="offer rv">
+      <li class="offer">
         <span class="offer-ic offer-ic-ink" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11M9 12h11M9 18h11"/><path d="m3.5 6 1.2 1.2L7 5M3.5 12l1.2 1.2L7 11M3.5 18l1.2 1.2L7 17"/></svg></span>
         <h3>Follows up and tracks</h3>
         <p>A short nudge if nobody replies in five days, and every application in one tracker.</p>
@@ -174,12 +188,12 @@
 {% if r %}
 <section class="hs-sec states" aria-labelledby="states-title">
   <div class="hs-grid">
-    <div class="sec-head rv">
+    <div class="sec-head">
       <p class="kicker">How it works</p>
       <h2 id="states-title" class="sec-h">One post, three minutes.</h2>
     </div>
     <ol class="state-list">
-      <li class="state-row rv">
+      <li class="state-row">
         <p class="state-n" aria-hidden="true">01</p>
         <p class="state-w">Caught</p>
         <div class="row-ui" data-ui>
@@ -188,26 +202,25 @@
           <p class="ru-note">{{ SRC.get(r.source, 'Career page') }} by {{ r.poster_name or r.company or 'the hiring team' }}. Fits the roles and places you picked.</p>
         </div>
       </li>
-      <li class="state-row rv" data-live-row>
+      <li class="state-row" data-live-row>
         <p class="state-n" aria-hidden="true">02</p>
         <p class="state-w">Chosen</p>
         <div class="row-ui is-hover" data-ui>
           <div class="ru-main"><strong>{{ r.title }}</strong><span>{{ where(r) }}</span></div>
           <div class="ru-acts" data-acts>
-            <button type="button" class="ru-b ru-b-main" data-send>Apply for me</button>
-            <button type="button" class="ru-b" data-send>Apply with me</button>
+            <button type="button" class="ru-b ru-b-main" data-send>Write my email</button>
             <a class="ru-b" rel="nofollow" href="/login?ref=home-referral">Ask for a referral</a>
           </div>
-          <p class="ru-note ru-sent" data-sent hidden>Sent from your Gmail just now · resume attached · follow-up in 5 days if no reply</p>
+          <p class="ru-note ru-sent" data-sent hidden>Email ready · resume attached · send it from your inbox in one tap</p>
         </div>
       </li>
-      <li class="state-row rv">
+      <li class="state-row">
         <p class="state-n" aria-hidden="true">03</p>
-        <p class="state-w">Sent</p>
+        <p class="state-w">Applied</p>
         <div class="row-ui is-done" data-ui>
           <div class="ru-main"><strong>{{ r.title }}</strong><span>{{ where(r) }}</span></div>
-          <span class="ru-tag done">Sent</span>
-          <p class="ru-note">From riya.sharma@gmail.com at 09:42 · Riya_Sharma_Resume.pdf attached · follow-up on Monday if no reply</p>
+          <span class="ru-tag done">Applied</span>
+          <p class="ru-note">In your tracker · a follow-up reminder on Monday if there’s no reply</p>
         </div>
       </li>
     </ol>
@@ -215,62 +228,10 @@
 </section>
 {% endif %}
 
-{# ================================================================== the email, written live #}
-{% if mail_jobs %}{% set m0 = mail_jobs[0] %}
-<section class="hs-sec mail" aria-labelledby="mail-title">
-  <div class="mail-field">
-    <div class="mail-ui" data-ui data-mail aria-live="polite">
-      <p class="mu-status">{{ i_gmail() }}<span data-status>Sending now from your Gmail</span></p>
-      <dl class="mu-head">
-        <div><dt>From</dt><dd>Riya Sharma &lt;riya.sharma@gmail.com&gt;</dd></div>
-        <div><dt>To</dt><dd data-to>{{ m0.poster_name or m0.company }}{% if m0.direct_email %} &lt;…@{{ m0.direct_email.split('@')[-1] }}&gt;{% endif %}</dd></div>
-        <div><dt>Subject</dt><dd data-subject>{{ m0.title }} at {{ m0.company }}</dd></div>
-      </dl>
-      <div class="mu-body">
-        <p data-hi>Hey {{ (m0.poster_name or 'there').split(' ')[0] }}</p>
-        <p>Saw you are hiring for <span data-role>{{ m0.title }}</span> at <span data-co>{{ m0.company }}</span>. Built a dashboard in SQL and Python last semester that our placement cell still uses every week.</p>
-        <p>Attached my resume below. Let me know if you are still looking and want to talk</p>
-        <p>Riya</p>
-      </div>
-      <p class="mu-att"><span aria-hidden="true">PDF</span>Riya_Sharma_Resume.pdf</p>
-      <p class="mu-foot" data-follow>Follow-up offered on day 5 if there’s no reply.</p>
-    </div>
-  </div>
-  <div class="mail-copy">
-    <p class="kicker rv">Applying</p>
-    <h2 id="mail-title" class="sec-h rv">Your name, your inbox.</h2>
-    <div class="mc-block rv">
-      <h3>It goes out from your own Gmail.</h3>
-      <p>Replies land in your inbox, not ours. We can only send, never read your email.</p>
-      <div class="seg" role="radiogroup" aria-label="How it sends">
-        <button type="button" role="radio" aria-checked="true" data-mode="now">Apply for me</button>
-        <button type="button" role="radio" aria-checked="false" data-mode="check">Apply with me</button>
-      </div>
-    </div>
-    <div class="mc-block rv">
-      <h3>Every email is written for one post.</h3>
-      <p>It names the role, greets the person who posted it and points to the part of your resume that fits. No template blasts.</p>
-      <div class="seg seg-roles" role="radiogroup" aria-label="Pick a role">
-        {% for m in mail_jobs %}
-        <button type="button" role="radio" aria-checked="{{ 'true' if loop.first else 'false' }}"
-          data-role="{{ m.title }}" data-co="{{ m.company }}" data-hi="{{ (m.poster_name or 'there').split(' ')[0] }}"
-          data-to="{{ m.poster_name or m.company }}{% if m.direct_email %} <…@{{ m.direct_email.split('@')[-1] }}>{% endif %}">{{ m.company }}</button>
-        {% endfor %}
-      </div>
-    </div>
-    <div class="mc-block rv">
-      <h3>A nudge if nobody replies.</h3>
-      <p>After five days we offer a short follow-up in the same thread, and a second five days later. Each one waits for your tap.</p>
-      <label class="tog"><input type="checkbox" checked data-follow-toggle><span class="tog-ui" aria-hidden="true"></span>Follow up if there’s no reply</label>
-    </div>
-  </div>
-</section>
-{% endif %}
-
 {# ================================================================== this week, by day #}
 <section class="hs-sec week" aria-labelledby="week-title">
   <div class="hs-grid">
-    <div class="week-head rv">
+    <div class="week-head">
       <div>
         <p class="kicker">This week</p>
         <h2 id="week-title" class="sec-h">Picked up this week: <span class="grad">{{ "{:,}".format(week) }} roles</span> so&nbsp;far.</h2>
@@ -278,7 +239,7 @@
       <a class="hs-link" href="/jobs">See every job <span aria-hidden="true">→</span></a>
     </div>
     {% if day_tabs %}
-    <div class="week-body rv" data-days data-ui>
+    <div class="week-body" data-days data-ui>
       <div class="days" role="tablist" aria-label="Day">
         {% for d in day_tabs %}
         <button type="button" role="tab" id="tab-{{ d.key }}" aria-controls="day-{{ d.key }}" aria-selected="{{ 'true' if loop.first else 'false' }}" tabindex="{{ '0' if loop.first else '-1' }}">
@@ -310,25 +271,25 @@
 {# ================================================================== price #}
 <section class="hs-sec price" aria-labelledby="price-title">
   <div class="hs-grid">
-    <div class="price-copy rv">
+    <div class="price-copy">
       <p class="kicker">Price</p>
       <h2 id="price-title" class="sec-h">Start free.</h2>
       <p>Applying hard during placement season? Take the {{ settings().trial_days }}-day trial for unlimited applications. No card, and it simply ends.</p>
       <a class="hs-btn hs-btn-google" rel="nofollow" href="/auth/google?next=/app&amp;ref=home-free">{{ i_google() }}Start free with Google</a>
     </div>
-    <div class="price-fig rv">
+    <div class="price-fig">
       <p class="fig" aria-label="Free to start"><span class="fig-n grad">$0</span><span class="fig-per">a month (₹0)</span></p>
       <div class="price-side">
         <div class="fig-card" data-ui aria-hidden="true">
-          <p class="fc-top"><b>Today</b><span>3 of {{ settings().free_applies_per_day }} sent</span></p>
+          <p class="fc-top"><b>Today</b><span>3 of {{ settings().free_applies_per_day }} used</span></p>
           <span class="fc-meter"><i style="width: {{ (300 / settings().free_applies_per_day)|round|int }}%"></i></span>
-          {% for f in (hero + mail_jobs)[:3] %}
-          <p class="fc-row"><span>{{ f.title }}</span><em>Sent</em></p>
+          {% for f in hero[:3] %}
+          <p class="fc-row"><span>{{ f.title }}</span><em>Ready</em></p>
           {% endfor %}
         </div>
         <ul class="incl">
           <li>Alerts with the reason each role fits</li>
-          <li>Up to {{ settings().free_applies_per_day }} applications a day from your Gmail</li>
+          <li>Up to {{ settings().free_applies_per_day }} tailored applications a day</li>
           <li>Referral asks, tailored resumes and follow-ups</li>
           <li>A tracker for every application</li>
         </ul>
@@ -340,11 +301,11 @@
 {# ================================================================== questions #}
 {% set qa = [
   ('What is a hidden job?', 'A role shared as a LinkedIn or X post, or on a company’s own careers page, that never reaches a big job board.'),
-  ('Where do the emails go out from?', 'Your own Gmail, with your resume attached. Replies land in your inbox; we never read your other mail.'),
+  ('Do you send the emails for me?', 'We write the email for each post and attach your resume. You send it from your own inbox in one tap, so replies come straight to you.'),
   ('Who gives the referrals?', 'People who said in public that they refer at their company. If they shared no email, you get a LinkedIn message to send.'),
   ('I’m a fresher — or I have experience. Is this for me?', 'Yes. We match roles to your experience level: freshers see internships and entry-level roles, and experienced hires only see roles at their level.'),
   ('Which countries do you cover?', 'India, the United States, UK & Europe, and worldwide remote roles. Pick your markets in your profile.'),
-  ('Is it really free?', 'Yes. Up to ' ~ settings().free_applies_per_day ~ ' applications a day are sent for free. The ' ~ settings().trial_days ~ '-day trial lifts the limit, no card.'),
+  ('Is it really free?', 'Yes. Search and alerts are free, with up to ' ~ settings().free_applies_per_day ~ ' tailored applications a day. The ' ~ settings().trial_days ~ '-day trial lifts the limit, no card.'),
 ] %}
 <section class="hs-sec faq" aria-labelledby="faq-title">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{% for q, a in qa %}{"@type":"Question","name":{{ q|tojson }},"acceptedAnswer":{"@type":"Answer","text":{{ a|tojson }}}}{% if not loop.last %},{% endif %}{% endfor %}]}</script>
@@ -366,7 +327,7 @@
 {# ================================================================== close #}
 <section class="close" aria-labelledby="close-title">
   <div class="hs-grid">
-    <div class="close-card rv">
+    <div class="close-card">
       <div class="blob" aria-hidden="true"></div>
       <div class="close-copy">
       <h2 id="close-title">Someone is posting your next job right&nbsp;now.</h2>
@@ -381,13 +342,13 @@
           <span class="pc-txt"><small>New match · <span class="mp-age" {{ posted(c1) }}>{{ c1.posted_at|age }}</span> ago</small><b>{{ c1.title }}</b><em>{{ c1.company or 'Company not named' }}</em></span>
         </li>
         <li class="ping-card p2">
-          <span class="pc-ic">{{ i_gmail() }}</span>
-          <span class="pc-txt"><small>Applied from your Gmail</small><b>{{ c2.title }}</b><em>Resume attached · follow-up in 5 days</em></span>
+          <span class="pc-ic">{{ i_mail() }}</span>
+          <span class="pc-txt"><small>Email ready to send</small><b>{{ c2.title }}</b><em>Resume attached · follow-up in 5 days</em></span>
           <span class="pc-tick"><svg viewBox="0 0 16 16" width="14" height="14"><path d="m3.5 8.5 3 3 6-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
         </li>
         <li class="ping-card p3">
           <span class="pc-ic pc-ref"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.8c1.7.8 2.7 2.5 3 5.2"/></svg></span>
-          <span class="pc-txt"><small>Referral ask sent</small><b>To someone at {{ c3.company or 'the company' }}</b><em>Waiting for a reply</em></span>
+          <span class="pc-txt"><small>Referral ask written</small><b>To someone at {{ c3.company or 'the company' }}</b><em>Waiting for a reply</em></span>
         </li>
       </ul>
       {% endif %}
@@ -396,4 +357,4 @@
 </section>
 {% endblock %}
 
-{% block scripts %}<script src="/static/site.js?v=18" defer></script><script src="/static/home.js?v=12" defer></script>{% endblock %}
+{% block scripts %}<script src="/static/site.js?v=18" defer></script><script src="/static/home.js?v=31" defer></script>{% endblock %}
