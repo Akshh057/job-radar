@@ -1,0 +1,104 @@
+"""Who may see the poster and how to reach them on a post-only job.
+
+Post-only jobs (`job.is_hidden`: a hiring post on LinkedIn, X or Hacker News, not on any job
+board) are the thing HiringSonar finds that others don't. The job itself (title, company,
+place, pay, what they ask for, the post's own words) stays open to everyone. Who posted it and
+how to reach them is Pro: the poster's name, title and profile, the email, the DM or apply
+contact, and the link to the original post (which shows all of that).
+
+`view(job, user)` returns the job as that person may see it. Everything that renders a job
+for someone (pages, JSON, alerts, the homepage) goes through it, so the contact never reaches
+a free or signed-out visitor, a crawler or the cached copy of a page.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+from sonar.settings import get_settings
+
+# The fields that say who posted the job and how to reach them.
+LOCKED = ("poster_name", "poster_title", "poster_url", "direct_email", "apply_contact", "post_url")
+
+_EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+_URL = re.compile(r"(?:https?://|www\.)\S+|\b(?:linkedin\.com|lnkd\.in|x\.com|twitter\.com|t\.me|wa\.me|"
+                  r"calendly\.com|forms\.gle|bit\.ly)/\S*", re.I)
+_HANDLE = re.compile(r"(?<![\w.])@[A-Za-z0-9_]{2,30}\b")
+_PHONE = re.compile(r"(?<![\w])\+?\d[\d\s().-]{8,}\d(?![\w])")
+
+EMAIL_HIDDEN = "[email: Pro]"
+LINK_HIDDEN = "[link: Pro]"
+HANDLE_HIDDEN = "[handle: Pro]"
+PHONE_HIDDEN = "[number: Pro]"
+POSTER = "the poster"
+
+
+def unlocked(user: Any, job: Any) -> bool:
+    """True when this person may see who posted the job and how to reach them."""
+    if not getattr(job, "is_hidden", False) or not get_settings().contact_paywall:
+        return True  # career pages and job boards: the listing is public anyway
+    if user is None or not hasattr(user, "plan"):
+        return False
+    if getattr(user, "role", "") == "admin":
+        return True
+    from sonar.services import plans
+
+    return plans.effective_plan(user) != "free"
+
+
+def _phone(m: re.Match) -> str:
+    return PHONE_HIDDEN if sum(c.isdigit() for c in m.group(0)) >= 10 else m.group(0)
+
+
+def redact(text: str, poster_name: str = "") -> str:
+    """The post's words with every way to reach the poster taken out."""
+    if not text:
+        return text or ""
+    out = _EMAIL.sub(EMAIL_HIDDEN, text)
+    out = _URL.sub(LINK_HIDDEN, out)
+    out = _HANDLE.sub(HANDLE_HIDDEN, out)
+    out = _PHONE.sub(_phone, out)
+    name = (poster_name or "").strip()
+    if name:
+        out = re.sub(rf"\b{re.escape(name)}\b", POSTER, out, flags=re.I)
+        for part in name.split():
+            if len(part) >= 3 and part[0].isupper():
+                out = re.sub(rf"\b{re.escape(part)}\b", POSTER, out)
+    return out
+
+
+class LockedJob:
+    """A job with its contact taken out. Reads like the Job it wraps for everything else."""
+
+    contact_locked = True
+
+    def __init__(self, job: Any):
+        object.__setattr__(self, "_job", job)
+
+    def __getattr__(self, name: str) -> Any:
+        job = object.__getattribute__(self, "_job")
+        if name in LOCKED:
+            return ""
+        if name in ("raw_text", "summary"):
+            return redact(getattr(job, name) or "", job.poster_name or "")
+        if name == "has_email":
+            return bool(job.direct_email)
+        return getattr(job, name)
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        raise AttributeError("LockedJob is read-only")
+
+    def __eq__(self, other: Any) -> bool:
+        other = object.__getattribute__(other, "_job") if isinstance(other, LockedJob) else other
+        return object.__getattribute__(self, "_job") is other
+
+    def __hash__(self) -> int:
+        return id(object.__getattribute__(self, "_job"))
+
+
+def view(job: Any, user: Any) -> Any:
+    """The job as this person may see it: the job itself, or a LockedJob."""
+    if job is None or isinstance(job, LockedJob) or unlocked(user, job):
+        return job
+    return LockedJob(job)

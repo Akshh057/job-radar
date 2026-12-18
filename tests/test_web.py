@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta, timezone
 import hashlib
 import hmac
 import json
@@ -351,7 +352,10 @@ def test_rejects_non_pdf(client):
 
 
 def test_web_apply_creates_draft_and_edit(client):
-    make_student(email="riya@example.com")
+    uid = make_student(email="riya@example.com")
+    with session_scope() as s:  # Pro sees the poster's address on post-only jobs
+        u = s.get(User, uid)
+        u.plan, u.plan_until = "unlimited", datetime.now(timezone.utc) + timedelta(days=30)
     jid = make_job()
     login(client, "riya@example.com")
     r = client.post(f"/app/jobs/{jid}/apply", follow_redirects=False)

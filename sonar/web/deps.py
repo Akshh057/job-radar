@@ -193,6 +193,10 @@ def require_admin(user: User = Depends(require_user)) -> User:
 def render(request: Request, name: str, ctx: dict | None = None, status_code: int = 200):
     ctx = dict(ctx or {})
     ctx.setdefault("user", None)
+    from sonar.services import contact
+
+    viewer = ctx["user"]
+    ctx.setdefault("see", lambda job: contact.view(job, viewer))
     flash = request.session.pop("flash", None)
     return templates.TemplateResponse(request, name, {"flash": flash, **ctx}, status_code=status_code)
 

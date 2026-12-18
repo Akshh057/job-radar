@@ -160,6 +160,8 @@ def test_send_it_yourself(client):
     jid = make_job()
     with session_scope() as s:
         uid = s.scalar(select(User.id).where(User.email == "self@example.com"))
+        u = s.get(User, uid)  # Pro sees the poster's address on post-only jobs
+        u.plan, u.plan_until = "unlimited", datetime.now(timezone.utc) + timedelta(days=30)
         a = Application(user_id=uid, job_id=jid, status="draft", to_email="hr@swiggy.in",
                         subject="Application", body="Hello")
         s.add(a)

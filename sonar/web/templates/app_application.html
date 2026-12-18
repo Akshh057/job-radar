@@ -1,18 +1,19 @@
 {% extends "app_base.html" %}
 {% block title %}{{ app.job.title }} · Application{% endblock %}
 {% block main %}
+{% set aj = see(app.job) %}{% set locked = aj.contact_locked %}
 <div class="wrap split">
   <div>
     <p class="small"><a href="/app/applications">← Applications</a></p>
     <h1>{{ app.job.title }}</h1>
     <p class="lede">{{ app.job.company }} · <span class="status plain {{ app.status }}">{{ app.status|status_word }}</span></p>
     {% if app.status == 'manual' %}
-      {% set ext_url = app.job.apply_contact if app.job.apply_contact and app.job.apply_contact.startswith(('http://', 'https://')) else app.job.post_url %}
+      {% set ext_url = (aj.apply_contact if aj.apply_contact and aj.apply_contact.startswith(('http://', 'https://')) else aj.post_url) or '/jobs/' ~ aj.id %}
       <div class="card">
         <h2>Apply on the company's page</h2>
         <p class="muted">This role doesn't accept direct email applications. Submit your application on their page, then tap <strong>I've applied</strong> to track it here.</p>
-        {% if app.job.apply_contact and not app.job.apply_contact.startswith(('http://', 'https://')) %}
-        <p><strong>{{ app.job.apply_contact }}</strong></p>
+        {% if aj.apply_contact and not aj.apply_contact.startswith(('http://', 'https://')) %}
+        <p><strong>{{ aj.apply_contact }}</strong></p>
         {% endif %}
         <div class="btn-row">
           <a class="btn btn-primary" href="{{ ext_url }}" target="_blank" rel="noopener">Open application</a>
@@ -23,14 +24,21 @@
       </div>
     {% elif app.status in ('draft', 'failed') %}
       <form method="post" action="/app/applications/{{ app.id }}/edit" class="card" id="draft-form">
-        <p class="small muted">To: <strong>{{ app.to_email }}</strong> · your resume is attached</p>
+        <p class="small muted">To: {% if locked %}the poster (<a href="/app/settings#plan">Pro shows the address</a>){% else %}<strong>{{ app.to_email }}</strong>{% endif %} · your resume is attached</p>
         <div class="field"><label for="subject">Subject</label><input id="subject" name="subject" type="text" value="{{ app.subject }}" required></div>
         <div class="field"><label for="body">Email</label><textarea id="body" name="body" required>{{ app.body }}</textarea></div>
         {% if gmail_ok %}<button class="btn btn-primary" name="action" value="send" type="submit">Send from my Gmail</button>{% endif %}
         <button class="btn" name="action" value="save" type="submit">Save draft</button>
         <a class="btn btn-ghost" href="/app/jobs/{{ app.job.id }}/tailor">Tailor my resume</a>
       </form>
-      {% if not gmail_ok %}
+      {% if not gmail_ok and locked %}
+      <div class="card" id="send-yourself">
+        <h2>Your email is ready</h2>
+        <p class="muted">Pro shows the poster's address, so you can send it from your own inbox with your resume attached.</p>
+        {% if not user.trial_used %}<form method="post" action="/app/settings/trial"><button class="btn btn-primary" type="submit">Try Pro free for {{ settings().trial_days }} days</button></form>
+        {% else %}<a class="btn btn-primary" href="/app/settings#plan">Get Pro</a>{% endif %}
+      </div>
+      {% elif not gmail_ok %}
       <div class="card" id="send-yourself">
         <h2>Send it yourself, in a minute</h2>
         <ol>
@@ -69,7 +77,7 @@
       </div>
     {% else %}
       <div class="card"{% if app.status in ('queued', 'sending') %} data-app-poll="/app/applications/{{ app.id }}/status"{% endif %}>
-        <p class="small muted">To {{ app.to_email }}{% if app.sent_at %} · sent {{ app.sent_at|ist }}{% elif app.status in ('queued', 'sending') %} · sending from your Gmail…{% endif %}</p>
+        <p class="small muted">To {{ 'the poster' if locked else app.to_email }}{% if app.sent_at %} · sent {{ app.sent_at|ist }}{% elif app.status in ('queued', 'sending') %} · sending from your Gmail…{% endif %}</p>
         <h3>{{ app.subject }}</h3>
         <div class="post-text">{{ app.body }}</div>
       </div>
@@ -103,10 +111,10 @@
   </div>
   <aside class="card">
     <h2>The post</h2>
-    <p class="small muted">{{ app.job.poster_name }} · {{ app.job.posted_at|age }} ago</p>
-    <p class="small">{{ app.job.summary }}</p>
+    <p class="small muted">{{ aj.poster_name or aj.company }} · {{ aj.posted_at|age }} ago</p>
+    <p class="small">{{ aj.summary }}</p>
     <div class="btn-row">
-      <a class="btn" href="{{ app.job.post_url }}" target="_blank" rel="noopener">Open original</a>
+      {% if locked %}<a class="btn" href="/app/settings#plan">Unlock contact</a>{% else %}<a class="btn" href="{{ aj.post_url }}" target="_blank" rel="noopener">Open original</a>{% endif %}
       {% if app.status != 'sending' %}
       <form class="inline" method="post" action="/app/applications/{{ app.id }}/delete" data-confirm="Delete this application from your tracker?">
         <button class="btn btn-ghost btn-danger" type="submit">Delete application</button>

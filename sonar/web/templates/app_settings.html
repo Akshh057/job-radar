@@ -27,7 +27,7 @@
     {% set usd = pay_enabled('pro_month_usd') and pay_enabled('pro_year_usd') %}
     {% set inr = pay_enabled('pro_week') and pay_enabled('pro_month') %}
     {% if usd or inr %}
-      <p style="margin-top:16px"><strong>Pro:</strong> instant alerts and unlimited tailored applications (up to {{ settings().max_auto_applies_per_day }} a day, so it never looks like spam).</p>
+      <p style="margin-top:16px"><strong>Pro:</strong> instant alerts, the poster's name and email on hidden jobs, and unlimited tailored applications (up to {{ settings().max_auto_applies_per_day }} a day, so it never looks like spam).</p>
       {% if usd %}
       <div class="btn-row">
         <form class="inline" method="post" action="/app/upgrade"><input type="hidden" name="plan" value="pro_month_usd"><button class="btn" type="submit">{{ pay_price('pro_month_usd') }} for 30 days</button></form>

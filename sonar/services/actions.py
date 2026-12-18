@@ -85,14 +85,17 @@ def notify_matches(s, user_id: int, max_items: int = 3, digest: bool = False) ->
         notify(s, user_id, f"digest:{user_id}:{day}",
                f"Your daily matches: {n} new {'job' if n == 1 else 'jobs'}."
                + (f" The best {max_items} are below." if n > max_items else ""))
+    from sonar.services import contact
+
     for m in rows[:max_items]:
         job = m.job
+        shown = contact.view(job, user)  # free plan: no poster contact in the alert
         where = "not on any job portal" if job.is_hidden else job.source
         text = (
             f"{job.company or 'A company'} is hiring: {job.title}\n"
             f"{job.location or 'Location not stated'} · {_age(job)} · {where}\n"
             + (f"Why you: {', '.join(m.reasons)}\n" if m.reasons else "")
-            + f"\n{job.summary[:300]}"
+            + f"\n{shown.summary[:300]}"
         )
         # WhatsApp shows the first three; Telegram shows all.
         buttons = [
@@ -101,7 +104,9 @@ def notify_matches(s, user_id: int, max_items: int = 3, digest: bool = False) ->
             {"label": "Get a referral", "data": f"r:{job.id}"},
             {"label": "Skip", "data": f"s:{job.id}"},
         ]
-        notify(s, user_id, f"match:{m.id}", text, buttons, links=[{"label": "Open post", "url": job.post_url}],
+        link = ({"label": "Open post", "url": shown.post_url} if shown.post_url else
+                {"label": "See the job", "url": f"{get_settings().base_url}/jobs/{job.id}"})
+        notify(s, user_id, f"match:{m.id}", text, buttons, links=[link],
                template_params=[f"{job.title} at {job.company or 'a company'} ({_age(job)})"])
         m.status = "notified"
         m.notified_at = now()

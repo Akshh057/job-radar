@@ -586,7 +586,10 @@ def export_data(user: User = Depends(require_user), s: Session = Depends(get_db)
         return d.isoformat() if d else None
 
     def job(j: Job) -> dict:
-        return {"id": j.id, "title": j.title, "company": j.company, "location": j.location, "post_url": j.post_url}
+        from sonar.services import contact
+
+        return {"id": j.id, "title": j.title, "company": j.company, "location": j.location,
+                "post_url": contact.view(j, user).post_url}
 
     data = {
         "exported_at": iso(datetime.now(timezone.utc)),
