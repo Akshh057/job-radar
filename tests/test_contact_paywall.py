@@ -155,3 +155,31 @@ def test_find_hiring_manager_email_is_pro(client, monkeypatch):
     assert "Find hiring manager email (Pro)" in html and "/find-manager" not in html
     _pro(uid)
     assert "/find-manager" in client.get(f"/app/applications/{aid}").text
+
+
+def test_export_bot_and_referral_kit_do_not_leak_contact(client):
+    from sonar.models import Job
+
+    uid = make_student(email="free@example.com", name="Asha Rao")
+    jid = _hidden_job()
+    manual_jid = make_job(url="https://www.linkedin.com/posts/kabir-manual-2", poster_name="Kabir Mehta",
+                          direct_email="", apply_type="dm", apply_contact="DM @kabir_m", is_hidden=True)
+    login(client, "free@example.com", name="Asha Rao")
+
+    with session_scope() as s:
+        a = Application(user_id=uid, job_id=jid, status="draft", to_email="kabir.m@swiggy.in",
+                        subject="Application", body="Hello")
+        s.add(a)
+        s.flush()
+        _, draft_msg = actions.apply_now(s, uid, jid, approved=False)
+        _, manual_msg = actions.apply_now(s, uid, manual_jid, approved=False)
+        kit = actions.cold_referral_kit({"name": "Asha Rao", "skills": ["python"]}, contact.view(s.get(Job, jid), s.get(User, uid)))
+
+    assert "kabir.m@swiggy.in" not in draft_msg
+    assert "linkedin.com/posts/kabir" not in manual_msg and "@kabir_m" not in manual_msg
+    assert f"/jobs/{manual_jid}" in manual_msg
+    assert "linkedin.com/posts/kabir" not in kit["message"]
+
+    export_text = client.get("/app/settings/export").text
+    assert "kabir.m@swiggy.in" not in export_text
+    assert "linkedin.com/posts/kabir" not in export_text

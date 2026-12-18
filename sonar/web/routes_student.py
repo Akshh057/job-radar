@@ -234,7 +234,10 @@ def apply(request: Request, job_id: str, send: bool = Form(False), user: User = 
     elif send and not gmail_ok and app.status == "draft":
         flash(request, "Your email is ready. Connect Gmail and we'll send it from your own address.")
     elif app.status == "queued":
-        flash(request, f"Sending to {app.to_email} from your Gmail. This page updates when it's out.")
+        from sonar.services import contact
+
+        to = app.to_email if contact.unlocked(user, s.get(Job, job_id)) else "the poster"
+        flash(request, f"Sending to {to} from your Gmail. This page updates when it's out.")
     return RedirectResponse(f"/app/applications/{app.id}", 303)
 
 
@@ -403,7 +406,10 @@ def application_edit(request: Request, app_id: int, subject: str = Form(...), bo
                 flash(request, "Draft saved. Connect Gmail first to send from your address.")
             else:
                 actions.approve_application(s, app.id, user.id)
-                flash(request, f"Sending to {app.to_email} from your Gmail. This page updates when it's out.")
+                from sonar.services import contact
+
+                to = app.to_email if contact.unlocked(user, app.job) else "the poster"
+                flash(request, f"Sending to {to} from your Gmail. This page updates when it's out.")
         else:
             flash(request, "Draft saved.")
     return RedirectResponse(f"/app/applications/{app_id}", 303)
@@ -477,7 +483,9 @@ def _referrer_searches(s: Session, user: User, reqs: list) -> list[dict]:
         if not job or job.id in have or any(o["job"].id == job.id for o in out):
             continue
         state = {"queued": "searching", "running": "searching", "done": "none"}.get(t.status, "failed")
-        kit = actions.cold_referral_kit(student, job)
+        from sonar.services import contact
+
+        kit = actions.cold_referral_kit(student, contact.view(job, user))
         out.append({"job": job, "state": state, "started_at": t.created_at.isoformat() if t.created_at else "",
                     "kit": kit})
     return out
@@ -586,14 +594,14 @@ def resume_file(user: User = Depends(require_user), s: Session = Depends(get_db)
 @router.get("/settings/export")
 def export_data(user: User = Depends(require_user), s: Session = Depends(get_db)):
     """Everything we hold about the student, as one JSON file."""
+    from sonar.services import contact
+
     p = s.get(Profile, user.id)
 
     def iso(d):
         return d.isoformat() if d else None
 
     def job(j: Job) -> dict:
-        from sonar.services import contact
-
         return {"id": j.id, "title": j.title, "company": j.company, "location": j.location,
                 "post_url": contact.view(j, user).post_url}
 
@@ -609,7 +617,9 @@ def export_data(user: User = Depends(require_user), s: Session = Depends(get_db)
         "matches": [{"job": job(j), "score": m.score, "reasons": m.reasons, "status": m.status}
                     for m, j in s.execute(select(Match, Job).join(Job, Job.id == Match.job_id)
                                           .where(Match.user_id == user.id))],
-        "applications": [{"job": job(a.job), "status": a.status, "to": a.to_email, "subject": a.subject, "body": a.body,
+        "applications": [{"job": job(a.job), "status": a.status,
+                          "to": a.to_email if contact.unlocked(user, a.job) else "",
+                          "subject": a.subject, "body": a.body,
                           "sent_at": iso(a.sent_at), "followups_sent": a.followups_sent}
                          for a in s.scalars(select(Application).where(Application.user_id == user.id))],
         "referral_requests": [{"job": job(r.job), "referrer": r.referrer.name, "status": r.status, "message": r.message}

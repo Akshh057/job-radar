@@ -232,7 +232,7 @@ def home(request: Request, s: Session = Depends(get_db), user=Depends(current_us
         "date": d.strftime("%-d %b"), "jobs": items[:8], "count": len(items),
     } for d, items in sorted(days.items(), reverse=True)[:5]]
     # Three real roles with an email address, for the email the page writes live.
-    mail_jobs = [j for j in recent if j.direct_email and j.company][:3] or recent[:3]
+    mail_jobs = [j for j in recent if j.has_email and j.company][:3] or recent[:3]
     return render(request, "landing.html", {
         "user": user, "week": week, "hero": hero, "day_tabs": day_tabs, "mail_jobs": mail_jobs,
         # The panel lists the hero posts first, then the rest of the week (hidden until the filter needs them).
