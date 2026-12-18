@@ -25,6 +25,7 @@ from sonar.markets import (
     ALL_CITIES, CITIES_BY_MARKET, CITY_ALIASES, INDIAN_CITIES, MARKET_LABELS, MARKETS, US_CITIES,
 )
 from sonar.models import AlertSubscription, FeaturedSubmission, Job
+from sonar.services import contact
 from sonar.settings import get_settings
 from sonar.web.deps import current_user, render, slugify
 from sonar.web.pagecache import BOT_UA as _BOT_UA
@@ -216,6 +217,7 @@ def home(request: Request, s: Session = Depends(get_db), user=Depends(current_us
     base = _recent(7)
     week = s.scalar(select(func.count()).select_from(Job).where(base)) or 0
     recent = s.scalars(select(Job).where(base).order_by(Job.posted_at.desc()).limit(60)).all()
+    recent = [contact.view(j, None) for j in recent]  # signed-out page: no poster contact
     # Hero: the freshest posts that carry the poster's own words, so the panel reads like the real post.
     hero = [j for j in recent if j.is_hidden and j.raw_text][:6] or recent[:6]
     # This week, by day (UTC dates), newest day first; at most 8 roles shown per day.
@@ -230,7 +232,7 @@ def home(request: Request, s: Session = Depends(get_db), user=Depends(current_us
         "date": d.strftime("%-d %b"), "jobs": items[:8], "count": len(items),
     } for d, items in sorted(days.items(), reverse=True)[:5]]
     # Three real roles with an email address, for the email the page writes live.
-    mail_jobs = [j for j in recent if j.direct_email and j.company][:3] or recent[:3]
+    mail_jobs = [j for j in recent if j.has_email and j.company][:3] or recent[:3]
     return render(request, "landing.html", {
         "user": user, "week": week, "hero": hero, "day_tabs": day_tabs, "mail_jobs": mail_jobs,
         # The panel lists the hero posts first, then the rest of the week (hidden until the filter needs them).
@@ -302,14 +304,14 @@ def _try_cache_put(key: tuple[str, str, str], payload: dict) -> None:
             _TRY_CACHE.popitem(last=False)
 
 
-def _format_try_email(j: Job, draft) -> dict:
+def _format_try_email(j, draft, to_masked: str = "") -> dict:
     return {
         "job_id": j.id,
         "title": j.title,
         "company": j.company or "Startup team",
         "poster": j.poster_name or j.company or "Hiring team",
-        "to_masked": _mask_email(j.direct_email),
-        "has_email": bool(j.direct_email),
+        "to_masked": to_masked or _mask_email(j.direct_email),
+        "has_email": j.has_email,
         "subject": draft.subject,
         "body": draft.body,
         "login_url": f"/auth/google?next=/jobs/{j.id}&ref=home-try",
@@ -454,11 +456,14 @@ def try_demo(
     emails_by_id: dict[str, dict] = {}
     for j in pick_jobs:
         brief_dict = company_intel.brief_to_dict(briefs_map.get(ai.normalise_company(j.company)))
+        shown = contact.view(j, None)  # signed-out preview: no poster contact in the draft
+        raw = (raw_texts.get(j.id) or "")[:2800]
         jdict = {
-            "id": j.id, "title": j.title, "company": j.company, "raw_text": (raw_texts.get(j.id) or "")[:2800],
-            "summary": j.summary, "skills": j.skills or [], "work_profile": j.work_profile or {},
-            "poster_name": j.poster_name, "post_url": j.post_url, "direct_email": j.direct_email,
-            "apply_contact": j.apply_contact,
+            "id": j.id, "title": j.title, "company": j.company,
+            "raw_text": raw if shown is j else contact.redact(raw, j.poster_name),
+            "summary": shown.summary, "skills": j.skills or [], "work_profile": j.work_profile or {},
+            "poster_name": shown.poster_name, "post_url": shown.post_url, "direct_email": shown.direct_email,
+            "apply_contact": shown.apply_contact,
         }
         if j.id == target_primary.id:
             # At most 1 fast AI call per preview with a strict 3.0s cap; falls back instantly to proof-point template.
@@ -467,7 +472,7 @@ def try_demo(
         else:
             # Instant (<1ms) proof-point + verified-company-hook draft so switching roles is 0ms with 0 extra AI cost.
             draft = ai._template_application(student, jdict, company_brief=brief_dict)
-        emails_by_id[j.id] = _format_try_email(j, draft)
+        emails_by_id[j.id] = _format_try_email(shown, draft, _mask_email(j.direct_email))
 
     matches_out = [{
         "id": j.id,
@@ -478,8 +483,8 @@ def try_demo(
         "source": j.source or "board",
         "is_hidden": bool(j.is_hidden),
         "has_email": bool(j.direct_email),
-        "to_masked": _mask_email(j.direct_email),
-        "poster": j.poster_name or j.company or "Hiring team",
+        "to_masked": _mask_email(j.direct_email),  # only the domain, never the address
+        "poster": contact.view(j, None).poster_name or j.company or "Hiring team",
         "reasons": reasons,
         "badge": company_intel.badge_label(briefs_map.get(ai.normalise_company(j.company))),
         "url": f"/jobs/{j.id}/{slugify((j.title or '') + ' ' + (j.company or ''))}",
@@ -662,13 +667,14 @@ def job_page(request: Request, job_id: str, slug: str = "", s: Session = Depends
     from sonar.tips import tips_for
 
     job = s.get(Job, job_id) or _404()
-    asks = jd.asks(job)
+    shown = contact.view(job, user)  # post-only jobs: the poster's contact is Pro
+    asks = jd.asks(shown)
     posted_dt = job.posted_at or datetime.now(timezone.utc)
     ld = {
         "@context": "https://schema.org", "@type": "JobPosting",
         "identifier": {"@type": "PropertyValue", "name": get_settings().app_name, "value": job.id},
         "title": job.title,
-        "description": _job_description_html(job, asks),
+        "description": _job_description_html(shown, asks),
         "datePosted": posted_dt.date().isoformat(),
         "validThrough": (posted_dt + timedelta(days=30)).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "employmentType": {"internship": "INTERN", "full_time": "FULL_TIME", "contract": "CONTRACTOR"}.get(job.job_type, "OTHER"),
@@ -696,7 +702,7 @@ def job_page(request: Request, job_id: str, slug: str = "", s: Session = Depends
     brief = company_intel.brief_for_job(s, job)
     brief_badge = company_intel.badge_label(brief) or ("YC" if job.source == "yc" else "")
     saved = bool(user and s.get(SavedJob, (user.id, job.id)))
-    resp = render(request, "job_detail.html", {"user": user, "job": job, "ld": ld_json, "similar": similar,
+    resp = render(request, "job_detail.html", {"user": user, "job": shown, "ld": ld_json, "similar": similar,
                                                 "tips": tips_for(job.role_category), "saved": saved,
                                                 "asks": asks,
                                                 "more_links": routes_discover.links_for_job(s, job),
@@ -1020,6 +1026,7 @@ def board_js():
 
 
 def _v1(job: Job) -> dict:
+    job = contact.view(job, None)  # an open API: post-only jobs leave out the poster's contact
     return {
         "id": job.id, "title": job.title, "company": job.company, "location": job.location, "market": job.market,
         "poster_name": job.poster_name, "poster_title": job.poster_title, "poster_url": job.poster_url,

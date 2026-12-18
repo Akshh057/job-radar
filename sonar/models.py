@@ -195,6 +195,13 @@ class Job(Base):
     source: Mapped[str] = mapped_column(String(20), default="linkedin")  # linkedin | x | hn | partner
     is_featured: Mapped[bool] = mapped_column(Boolean, default=False)
     is_hidden: Mapped[bool] = mapped_column(Boolean, default=True)  # found in a post, not on a portal
+    # A Job shows its contact; sonar.services.contact.LockedJob (free plan, post-only jobs) doesn't.
+    contact_locked = False
+
+    @property
+    def has_email(self) -> bool:
+        return bool(self.direct_email)
+
     ai_extracted: Mapped[bool] = mapped_column(Boolean, default=False)
     posted_to_channel: Mapped[bool] = mapped_column(Boolean, default=False)
     posted_channels: Mapped[list[str]] = mapped_column(ARRAY(String), default=list)  # channel keys: tech, general

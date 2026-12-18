@@ -32,7 +32,9 @@
     <div class="card jd-apply">
       <div class="jd-apply-head">
         <h2>Apply for this role</h2>
-        {% if job.direct_email %}
+        {% if job.contact_locked %}
+        <p class="small muted">Found in a hiring post{% if job.has_email %} that gives a direct email{% endif %}. Not on any job board.</p>
+        {% elif job.direct_email %}
         <p class="small muted">Direct email to <strong>{{ job.direct_email }}</strong></p>
         {% elif user and user.role == 'student' %}
         <p class="small muted">Opens the listing and logs it in your tracker.</p>
@@ -40,7 +42,35 @@
         <p class="small muted">Go straight to {% if job.is_hidden %}the original post{% else %}the company listing{% endif %}.</p>
         {% endif %}
       </div>
-      {% if user and user.role == 'student' %}
+      {% if job.contact_locked %}
+        <div class="jd-lock" style="border:1px dashed var(--line, #d0d0e0);border-radius:12px;padding:14px 16px;margin:4px 0 12px">
+          <p style="margin:0 0 6px"><strong>Who posted it, and how to reach them</strong></p>
+          <ul class="small" style="margin:0 0 10px;padding-left:18px">
+            <li>The poster's name and role</li>
+            {% if job.has_email %}<li>Their email, straight from the post</li>{% endif %}
+            <li>The original post, to message them directly</li>
+          </ul>
+          {% if user and user.role == 'student' and not user.trial_used %}
+          <form method="post" action="/app/settings/trial"><button class="btn btn-apply-hero btn-lg" style="width:100%" type="submit">Try Pro free for {{ settings().trial_days }} days</button></form>
+          <p class="muted small" style="margin:8px 0 0">No card. It just ends.</p>
+          {% elif user and user.role == 'student' %}
+          <a class="btn btn-apply-hero btn-lg" style="width:100%" href="/app/settings#plan">Get Pro to see the contact</a>
+          {% else %}
+          <a class="btn btn-apply-hero btn-lg" style="width:100%" rel="nofollow" href="/login?next=/jobs/{{ job.id }}&amp;ref=job-contact">Sign up free to unlock it</a>
+          <p class="muted small" style="margin:8px 0 0">New accounts get Pro free for {{ settings().trial_days }} days. No card.</p>
+          {% endif %}
+        </div>
+        {% if user and user.role == 'student' %}
+        <div class="jd-apply-secondary">
+          {% if job.has_email %}<form method="post" action="/app/jobs/{{ job.id }}/apply"><button class="btn" style="width:100%" type="submit">Write my application</button></form>{% endif %}
+          <form method="post" action="/app/jobs/{{ job.id }}/referral"><button class="btn" style="width:100%" type="submit">Get a referral</button></form>
+          <a class="btn" style="width:100%" href="/app/jobs/{{ job.id }}/tailor">Tailor my resume</a>
+          <div class="jd-apply-links">
+            <form method="post" action="/app/jobs/{{ job.id }}/save"><input type="hidden" name="back" value="/jobs/{{ job.id }}"><button class="btn btn-quiet-jd" type="submit">{% if saved %}Saved for later{% else %}Save for later{% endif %}</button></form>
+          </div>
+        </div>
+        {% endif %}
+      {% elif user and user.role == 'student' %}
         {% if job.direct_email %}
         <form method="post" action="/app/jobs/{{ job.id }}/apply"><input type="hidden" name="send" value="true"><button class="btn btn-apply-hero btn-lg" style="width:100%" type="submit">Apply for me <span aria-hidden="true">&rarr;</span></button></form>
         <form method="post" action="/app/jobs/{{ job.id }}/apply" style="margin-top:8px"><button class="btn" style="width:100%" type="submit">Apply with me (review first)</button></form>

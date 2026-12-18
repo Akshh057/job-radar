@@ -10,6 +10,7 @@ description: {app} is free to use. Pro sends each job match the minute it's post
 | Price | $0, forever | $0 for {trial_days} days | $19 for 30 days or $99 for a year (in India: ₹99 for 7 days or ₹299 for 30 days) |
 | Card needed | No | No | Yes, one payment |
 | Job alerts (hidden + listed) | One digest a day | The minute they're posted | The minute they're posted |
+| Who posted a hidden job, and their email or link | No | Yes | Yes |
 | Match score with reasons | Yes | Yes | Yes |
 | Resume tailoring | Yes | Yes | Yes |
 | Referral finder | Yes | Yes | Yes |

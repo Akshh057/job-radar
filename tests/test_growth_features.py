@@ -84,6 +84,11 @@ def test_manager_finder_caches_once_per_company_and_team_and_flips_manual_app(cl
 
     # End-to-end web button: flips manual link-only application to a human draft addressed to Rahul.
     login(client, "dev@example.com", name="Akshat Singh")
+    with session_scope() as s:  # finding the hiring manager is a Pro feature
+        from datetime import datetime as _dt, timedelta as _td, timezone as _tz
+
+        u = s.scalar(select(User).where(User.email == "dev@example.com"))
+        u.plan, u.plan_until = "unlimited", _dt.now(_tz.utc) + _td(days=30)
     r = client.post(f"/app/jobs/{j1}/find-manager", follow_redirects=False)
     assert r.status_code == 303
     with session_scope() as s:

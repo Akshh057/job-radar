@@ -166,7 +166,10 @@ def _handle_button(s, link, uid: int, data: str, key: str) -> None:
         if not app or app.user_id != uid:
             return
         actions.approve_application(s, app.id, uid)
-        _reply(s, link, key, f"Sending to {app.to_email}…")
+        from sonar.services import contact
+
+        to = app.to_email if contact.unlocked(s.get(User, uid), app.job) else "the poster"
+        _reply(s, link, key, f"Sending to {to}…")
     elif kind == "fu" and arg.isdigit():
         _reply(s, link, key, actions.request_followup(s, int(arg), uid))
     elif kind == "rp" and arg.isdigit():

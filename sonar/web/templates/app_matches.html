@@ -2,9 +2,12 @@
 {% from "_macros.html" import job_row %}
 {% block title %}Your matches · {{ settings().app_name }}{% endblock %}
 {% macro row_actions(j, show) %}
+{% set j = see(j) %}
 <div class="m-actions" data-keep-scroll>
         {% if show in ('open', 'saved') %}
-        {% if j.direct_email %}
+        {% if j.contact_locked and not j.has_email %}
+        <a class="btn btn-primary" href="/jobs/{{ j.id }}">See the job</a>
+        {% elif j.has_email %}
         <form class="inline" method="post" action="/app/jobs/{{ j.id }}/apply"><input type="hidden" name="send" value="true"><button class="btn btn-primary" type="submit">Apply for me</button></form>
         <form class="inline" method="post" action="/app/jobs/{{ j.id }}/apply"><button class="btn" type="submit">Apply with me</button></form>
         {% else %}
@@ -18,9 +21,9 @@
         </div>
         {% elif show == 'skipped' %}
         <form class="inline" method="post" action="/app/jobs/{{ j.id }}/unskip"><button class="btn btn-primary" type="submit">Move back to matches</button></form>
-        <a class="btn" href="{{ j.post_url }}" target="_blank" rel="noopener">Open post</a>
+        {% if j.contact_locked %}<a class="btn" href="/app/settings#plan">Unlock contact</a>{% else %}<a class="btn" href="{{ j.post_url }}" target="_blank" rel="noopener">Open post</a>{% endif %}
         {% else %}
-        <a class="btn" href="{{ j.post_url }}" target="_blank" rel="noopener">Open post</a>
+        {% if j.contact_locked %}<a class="btn" href="/app/settings#plan">Unlock contact</a>{% else %}<a class="btn" href="{{ j.post_url }}" target="_blank" rel="noopener">Open post</a>{% endif %}
         {% endif %}
       </div>
 {% endmacro %}
@@ -48,7 +51,7 @@
   </div>
   <div class="m-foot">
     <div class="m-reasons">
-      {% if j.direct_email %}<span class="m-chip m-chip-gmail">Direct Gmail</span>{% endif %}
+      {% if j.has_email %}<span class="m-chip m-chip-gmail">Direct email</span>{% endif %}
       {% for r in clean_tags %}<span class="m-chip">{{ r }}</span>{% endfor %}
     </div>
     {{ row_actions(j, show) }}

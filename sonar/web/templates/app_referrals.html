@@ -40,12 +40,13 @@
       </div>
     </div>
     {% elif x.state == 'none' %}
-    {% set ext_url = x.job.apply_contact if x.job.apply_contact and x.job.apply_contact.startswith(('http://', 'https://')) else x.job.post_url %}
+    {% set xj = see(x.job) %}
+    {% set ext_url = (xj.apply_contact if xj.apply_contact and xj.apply_contact.startswith(('http://', 'https://')) else xj.post_url) or '/jobs/' ~ xj.id %}
     <h2 class="ref-h"><a href="/jobs/{{ x.job.id }}">{{ x.job.title }}</a> <span>at {{ x.job.company }}</span></h2>
     <p class="ref-note"><span class="status plain">No referral post</span> Nobody at {{ x.job.company }} has offered referrals lately. Reach out to people there with the message below.</p>
     <div class="btn-row" style="margin-top:.85rem">
       {% if x.kit %}<a class="btn btn-primary" href="{{ x.kit.linkedin_url }}" target="_blank" rel="noopener">Find {{ x.job.company }} employees on LinkedIn</a>{% endif %}
-      {% if x.job.direct_email %}
+      {% if x.job.has_email %}
       <form class="inline" method="post" action="/app/jobs/{{ x.job.id }}/apply"><button class="btn" type="submit">Apply now</button></form>
       {% else %}
       <form class="inline" method="post" action="/app/jobs/{{ x.job.id }}/apply" data-open-apply="{{ ext_url }}"><button class="btn" type="submit">Apply &amp; track</button></form>

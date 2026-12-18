@@ -126,6 +126,8 @@ class Settings(BaseSettings):
     # minute they're found) or "instant" (everyone gets them instantly, as before).
     free_alerts: str = "digest"
     digest_max_items: int = 5
+    # Post-only jobs: the poster's name and how to reach them show only to Pro and trial users.
+    contact_paywall: bool = True
     trial_days: int = 7
     # Invite a friend: extra free applications a day for each invited friend who uploads a resume.
     invite_bonus_applies: int = 5

@@ -115,6 +115,8 @@ def test_unknown_chat_gets_signup_link(sent_telegram):
 
 def test_apply_button_drafts_then_sends_once(sent_telegram, monkeypatch):
     uid = make_student(gmail=True)
+    with session_scope() as s:  # Pro sees the poster's email on post-only jobs
+        s.get(User, uid).plan, s.get(User, uid).plan_until = "unlimited", datetime.now(timezone.utc) + timedelta(days=30)
     job_id = make_job()
     sends = []
     monkeypatch.setattr(gmail, "send", lambda s, *a, **k: sends.append(a) or gmail.Sent("m1", "t1"))
