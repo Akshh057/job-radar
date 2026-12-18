@@ -1,8 +1,11 @@
 """Payments through Dodo Payments (merchant of record: it collects GST/VAT and pays out).
 
 Everything is a one-time payment that never renews:
-  pro_week / pro_month  a job seeker's Pro pass: the plan becomes "unlimited" for 7 / 30 days
-  boost                 a hirer pins one job for 30 days
+  pro_month_usd / pro_year_usd  Pro for 30 / 365 days, priced in US dollars (everyone outside India)
+  pro_week / pro_month          Pro for 7 / 30 days, priced in rupees (India)
+  boost                         a hirer pins one job for 30 days
+Pro means instant alerts (free users get one daily digest) and unlimited tailored applications.
+A product shows up only once its Dodo product id is set, so leaving the ids empty keeps it hidden.
 
 Flow: we store a `payments` row (status "created"), open a Dodo checkout whose metadata
 carries that row's id, and grant the purchase in `confirm()` once Dodo says the payment
@@ -42,24 +45,35 @@ class Product:
     key: str
     name: str
     description: str
-    price_paise: int  # INR, tax inclusive
+    amount: int  # smallest unit of `currency` (paise, cents), tax inclusive
     days: int
+    currency: str = "INR"
 
+    @property
+    def price_paise(self) -> int:  # older name, kept for callers that still use it
+        return self.amount
+
+
+_PRO = ("Job matches sent the minute they're posted, plus unlimited tailored applications, "
+        "for {n}. One payment, never renews.")
 
 PRODUCTS: dict[str, Product] = {
-    "pro_week": Product("pro_week", "HiringSonar Pro, 7 days",
-                        "Unlimited applications from your Gmail for 7 days. One payment, never renews.", 9900, 7),
-    "pro_month": Product("pro_month", "HiringSonar Pro, 30 days",
-                         "Unlimited applications from your Gmail for 30 days. One payment, never renews.", 29900, 30),
+    "pro_month_usd": Product("pro_month_usd", "HiringSonar Pro, 30 days", _PRO.format(n="30 days"), 1900, 30, "USD"),
+    "pro_year_usd": Product("pro_year_usd", "HiringSonar Pro, 1 year", _PRO.format(n="a year"), 9900, 365, "USD"),
+    "pro_week": Product("pro_week", "HiringSonar Pro, 7 days", _PRO.format(n="7 days"), 9900, 7),
+    "pro_month": Product("pro_month", "HiringSonar Pro, 30 days", _PRO.format(n="30 days"), 29900, 30),
     "boost": Product("boost", "HiringSonar job boost, 30 days",
                      "Your job pinned at the top of HiringSonar and sent to matching job seekers for 30 days.",
                      249900, 30),
 }
+PRO_USD = ("pro_month_usd", "pro_year_usd")
+PRO_INR = ("pro_week", "pro_month")
 
 
 def product_id(key: str) -> str:
     s = get_settings()
     return {"pro_week": s.dodo_product_pro_week, "pro_month": s.dodo_product_pro_month,
+            "pro_month_usd": s.dodo_product_pro_month_usd, "pro_year_usd": s.dodo_product_pro_year_usd,
             "boost": s.dodo_product_boost}.get(key, "")
 
 
@@ -67,8 +81,14 @@ def enabled(key: str) -> bool:
     return bool(get_settings().dodo_api_key and product_id(key))
 
 
-def rupees(key: str) -> str:
-    return f"₹{PRODUCTS[key].price_paise // 100:,}"
+def price(key: str) -> str:
+    prod = PRODUCTS[key]
+    whole, cents = divmod(prod.amount, 100)
+    sign = "$" if prod.currency == "USD" else "₹"
+    return f"{sign}{whole:,}" + (f".{cents:02d}" if cents else "")
+
+
+rupees = price  # older name
 
 
 class Payment(Base):
@@ -118,15 +138,16 @@ def start_checkout(s: Session, kind: str, *, return_url: str, user: Optional[Use
     if not pid:
         raise DodoError(f"No Dodo product id for {kind}")
     pay = Payment(kind=kind, user_id=user.id if user else None, job_id=job.id if job else None,
-                  email=(email or (user.email if user else "") or "")[:320], amount=prod.price_paise)
+                  email=(email or (user.email if user else "") or "")[:320], amount=prod.amount,
+                  currency=prod.currency)
     s.add(pay)
     s.flush()
     customer = {"email": pay.email, "name": (user.name if user and user.name else pay.email)} if pay.email else None
     sess = _dodo("POST", "/checkouts", {
         "product_cart": [{"product_id": pid, "quantity": 1}],
         "customer": customer,
-        "billing_currency": "INR",
-        "billing_address": {"country": "IN"},
+        "billing_currency": prod.currency,
+        "billing_address": {"country": "IN" if prod.currency == "INR" else "US"},
         "feature_flags": {"allow_currency_selection": False, "allow_discount_code": True,
                           "allow_customer_editing_country": True},
         "metadata": {"payment_ref": str(pay.id), "kind": kind},
@@ -176,6 +197,9 @@ def confirm(s: Session, p: dict) -> tuple[Optional[Payment], str]:
         if user:
             start = user.plan_until if user.plan in ("trial", "unlimited") and user.plan_until and user.plan_until > _now() else _now()
             user.plan, user.plan_until = "unlimited", start + timedelta(days=prod.days)
+            from sonar.queue import enqueue
+
+            enqueue(s, "notify_matches", {"user_id": user.id}, dedupe_key=f"notify_matches:{user.id}")
     elif pay.kind == "boost" and pay.job_id:
         job = s.get(Job, pay.job_id)
         if job:
@@ -244,7 +268,7 @@ def create_products() -> list[str]:
             found = _dodo("POST", "/products", {
                 "name": prod.name, "description": prod.description, "tax_category": "digital_products",
                 "metadata": {"hiringsonar": key},
-                "price": {"type": "one_time_price", "currency": "INR", "price": prod.price_paise, "discount": 0,
+                "price": {"type": "one_time_price", "currency": prod.currency, "price": prod.amount, "discount": 0,
                           "purchasing_power_parity": False, "tax_inclusive": True},
             })
         lines.append(f"DODO_PRODUCT_{key.upper()}={found['product_id']}")

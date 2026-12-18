@@ -629,7 +629,12 @@ def clear_history(request: Request, user: User = Depends(require_user), s: Sessi
 
 @router.post("/settings/trial")
 def start_trial(request: Request, user: User = Depends(require_user), s: Session = Depends(get_db)):
-    flash(request, plans.start_trial(s.get(User, user.id)))
+    u = s.get(User, user.id)
+    flash(request, plans.start_trial(u))
+    if plans.effective_plan(u) == "trial":  # matches waiting for the daily digest go out now
+        from sonar.queue import enqueue
+
+        enqueue(s, "notify_matches", {"user_id": u.id}, dedupe_key=f"notify_matches:{u.id}")
     return RedirectResponse("/app/settings", 303)
 
 

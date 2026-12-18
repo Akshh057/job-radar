@@ -69,7 +69,7 @@ def _age(job: Job) -> str:
 
 # ---------------------------------------------------------------- alerts
 
-def notify_matches(s, user_id: int, max_items: int = 3) -> int:
+def notify_matches(s, user_id: int, max_items: int = 3, digest: bool = False) -> int:
     user = s.get(User, user_id)
     if not user or user.alerts_paused:
         return 0
@@ -79,6 +79,12 @@ def notify_matches(s, user_id: int, max_items: int = 3) -> int:
     ).all()
     if not rows:
         return 0
+    if digest:
+        day = now().strftime("%Y-%m-%d")
+        n = len(rows)
+        notify(s, user_id, f"digest:{user_id}:{day}",
+               f"Your daily matches: {n} new {'job' if n == 1 else 'jobs'}."
+               + (f" The best {max_items} are below." if n > max_items else ""))
     for m in rows[:max_items]:
         job = m.job
         where = "not on any job portal" if job.is_hidden else job.source
@@ -105,7 +111,34 @@ def notify_matches(s, user_id: int, max_items: int = 3) -> int:
         for m in rows[max_items:]:
             m.status = "notified"
             m.notified_at = now()
+    if digest:
+        notify(s, user_id, f"digest-pro:{user_id}:{now():%Y-%m-%d}",
+               "Hiring posts fill up fast. With Pro you get each match the minute it's posted, "
+               "often before anyone else has replied.", links=[{"label": "Get Pro", "url": _dash("/settings#plan")}])
     return min(len(rows), max_items)
+
+
+def send_digests(s, at: Optional[datetime] = None) -> int:
+    """Send today's digest to free users whose morning it is. Runs a few times an hour; each
+    person gets one a day because last_digest_at must be 20+ hours old."""
+    at = at or now()
+    st = get_settings()
+    if st.free_alerts != "digest":
+        return 0
+    has_new = select(Match.id).where(Match.user_id == User.id, Match.status == "new").exists()
+    rows = s.execute(
+        select(User, Profile.markets).join(Profile, Profile.user_id == User.id)
+        .where(User.alerts_paused.is_(False), has_new,
+               or_(User.last_digest_at.is_(None), User.last_digest_at < at - timedelta(hours=20)))
+    ).all()
+    sent = 0
+    for user, markets in rows:
+        if plans.instant_alerts(user) or plans.digest_hour(markets) != at.hour:
+            continue
+        user.last_digest_at = at
+        if notify_matches(s, user.id, max_items=st.digest_max_items, digest=True):
+            sent += 1
+    return sent
 
 
 # ---------------------------------------------------------------- applications
