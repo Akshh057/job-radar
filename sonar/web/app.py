@@ -128,10 +128,22 @@ def create_app() -> FastAPI:
             origin = request.headers.get("origin") or request.headers.get("referer") or ""
             if origin and urlparse(origin).netloc != request.url.netloc:
                 return JSONResponse({"error": "cross-site request blocked"}, status_code=403)
-        # Remember the first page/campaign that brought a visitor (?ref=...), for signup attribution.
-        ref = request.query_params.get("ref")
-        if ref and request.method == "GET" and "ref" not in request.session:
-            request.session["ref"] = re.sub(r"[^a-zA-Z0-9_:./-]", "", ref)[:100]
+        # Remember the first page/campaign/referrer that brought a visitor, for signup attribution.
+        if request.method == "GET" and "ref" not in request.session and not request.url.path.startswith(("/static/", "/api/", "/webhooks/", "/healthz")):
+            ref = request.query_params.get("ref")
+            if not ref:
+                utm_src = request.query_params.get("utm_source")
+                if utm_src:
+                    utm_camp = request.query_params.get("utm_campaign") or request.query_params.get("utm_medium")
+                    ref = f"utm:{utm_src}/{utm_camp}" if utm_camp else f"utm:{utm_src}"
+            if not ref:
+                hdr_ref = request.headers.get("referer") or ""
+                ref_host = (urlparse(hdr_ref).netloc or "").lower().removeprefix("www.")
+                own_host = (request.url.netloc or "").lower().removeprefix("www.")
+                if ref_host and ref_host != own_host:
+                    ref = f"ref:{ref_host}"
+            if ref:
+                request.session["ref"] = re.sub(r"[^a-zA-Z0-9_:./-]", "", ref)[:100]
         return await call_next(request)
 
     app.add_middleware(HeadAsGet)

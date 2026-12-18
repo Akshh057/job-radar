@@ -5,6 +5,11 @@
    records calls now; the real library is fetched once the browser is idle after the
    load event. In prod it comes through our own /relay path (see deploy/oracle/Caddyfile). Only our internal user id is sent, never name or email. */
 (function (w, d) {
+  var nav = w.navigator || {}, ua = nav.userAgent || "";
+  if (nav.webdriver) return;
+  if (/bot|crawl|spider|slurp|meta-webindexer|meta-external|exasearch|hatchfeed|headless|phantom|playwright|puppeteer/i.test(ua)) return;
+  if (/iPhone OS (?:1[0-7])_.*Version\/2\d\./i.test(ua)) return;
+  if (w.innerWidth === 0 || w.innerHeight === 0 || d.visibilityState === "prerender") return;
   var ph = w.posthog = w.posthog || [];
   if (ph.__SV) return;
   ph.__SV = 1; ph._i = [];
@@ -27,13 +32,20 @@
   {%- if user %}
   ph.identify({{ user.id|string|tojson }}, { role: {{ (user.role or "student")|tojson }} });
   {%- endif %}
+  var loaded = false;
   function load() {
+    if (loaded) return;
+    loaded = true;
     var s = d.createElement("script");
     s.async = true; s.crossOrigin = "anonymous";
     s.src = host.replace(".i.posthog.com", "-assets.i.posthog.com") + "/static/array.js";
     d.head.appendChild(s);
   }
-  function later() { (w.requestIdleCallback || function (f) { setTimeout(f, 1); })(load, { timeout: 4000 }); }
+  // Short-lived headless scrapers (~100ms) exit before 1.5s; real visitors trigger immediately on interaction or after 1.5s.
+  ["pointerdown", "keydown", "scroll"].forEach(function (ev) {
+    w.addEventListener(ev, load, { once: true, passive: true });
+  });
+  function later() { setTimeout(load, 1500); }
   if (d.readyState === "complete") later(); else w.addEventListener("load", later);
 })(window, document);
 </script>
