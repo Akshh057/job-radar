@@ -805,8 +805,13 @@ def companies_hiring(request: Request, s: Session = Depends(get_db), user=Depend
 
 @router.get("/hiring/{company_slug}")
 def company_hiring(request: Request, company_slug: str, s: Session = Depends(get_db), user=Depends(current_user)):
-    jobs = s.scalars(select(Job).where(_recent(60), Job.company != "", _company_slug() == company_slug)
-                     .order_by(Job.posted_at.desc()).limit(60)).all()
+    jobs = s.scalars(
+        select(Job)
+        .options(defer(Job.raw_text), defer(Job.search), defer(Job.work_profile))
+        .where(_recent(60), Job.company != "", _company_slug() == company_slug)
+        .order_by(Job.posted_at.desc())
+        .limit(60)
+    ).all()
     if not jobs:
         _404()
     company = jobs[0].company

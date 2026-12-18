@@ -4,6 +4,9 @@ browse hub, role x city pages, off-campus drives table, cold email wall."""
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import logging
+import threading
+import time
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse, Response
@@ -20,6 +23,7 @@ from sonar.web.ratelimit import public_form_limit
 from sonar.web.routes_public import CITY_SLUGS, ROLE_LABELS, _list, _recent
 
 router = APIRouter()
+log = logging.getLogger("sonar.content")
 
 MD = "text/markdown; charset=utf-8"
 STORY_CATEGORIES = ["Tech", "Product", "Design", "Data", "Consulting", "Finance", "Marketing", "Startups", "Operations"]
@@ -223,8 +227,8 @@ TOP_ROLES = ["software", "data", "product", "design", "marketing", "sales", "ope
 
 @router.get("/browse")
 def browse(request: Request, s: Session = Depends(get_db), user=Depends(current_user)):
-    # Same rows as /off-campus-drives (a slow text search, kept for 10 minutes): the 12 busiest companies.
-    drives = sorted(((r[0], r[3]) for r in _drive_rows()), key=lambda t: -t[1])[:12]
+    # Never block /browse on a cold drives scan: warm in the background and show what's cached.
+    drives = sorted(((r[0], r[3]) for r in _drive_rows(wait=False)), key=lambda t: -t[1])[:12]
     from sonar.web import routes_discover
 
     return render(request, "browse.html", {
@@ -249,14 +253,21 @@ def role_city(request: Request, combo: str, s: Session = Depends(get_db), user=D
 # ---------------------------------------------------------------- off-campus drives
 
 def _drive_filter():
-    return or_(Job.raw_text.ilike("%off campus%"), Job.raw_text.ilike("%off-campus%"),
-               Job.raw_text.ilike("%2026 batch%"), Job.raw_text.ilike("%2025 batch%"),
-               Job.raw_text.ilike("%2027 batch%"), Job.raw_text.ilike("%graduate trainee%"),
-               Job.title.ilike("%trainee%"), Job.title.ilike("%graduate%"),
-               and_(Job.is_hidden.is_(False), Job.level.in_(["fresher", "intern"])))
+    """India off-campus/fresher drives using the GIN search index + non-TOAST columns
+    (never scans raw_text with ILIKE across 60k+ jobs)."""
+    return and_(
+        Job.market == "india",
+        or_(
+            Job.search.op("@@")(
+                func.to_tsquery("english", "'off' <-> 'campus' | 'trainee' | 'graduate' | 'fresher' | 'batch'")
+            ),
+            and_(Job.is_hidden.is_(False), Job.level.in_(["fresher", "intern"])),
+        ),
+    )
 
 
-_DRIVES_CACHE: dict = {"at": 0.0, "rows": None}
+_DRIVES_CACHE: dict = {"at": 0.0, "rows": None, "busy": False}
+_DRIVES_LOCK = threading.Lock()
 
 
 def _batch_year():
@@ -268,8 +279,6 @@ def _batch_year():
 
 
 def _refresh_drives() -> None:
-    import time
-
     from sonar.db import session_scope
 
     try:
@@ -281,20 +290,29 @@ def _refresh_drives() -> None:
                 .group_by(Job.company).order_by(func.max(Job.posted_at).desc()).limit(300)
             ).all()
         _DRIVES_CACHE.update(at=time.monotonic(), rows=rows)
+    except Exception:
+        log.warning("off-campus drives refresh failed", exc_info=True)
     finally:
         _DRIVES_CACHE["busy"] = False
 
 
-def _drive_rows():
-    import threading
-    import time
-
-    if _DRIVES_CACHE["rows"] is None:  # first visit since the server started: build it now
-        _refresh_drives()
+def _drive_rows(wait: bool = True):
+    if _DRIVES_CACHE["rows"] is None:
+        if wait:
+            with _DRIVES_LOCK:
+                if _DRIVES_CACHE["rows"] is None:
+                    _refresh_drives()
+        elif not _DRIVES_CACHE.get("busy"):
+            with _DRIVES_LOCK:
+                if _DRIVES_CACHE["rows"] is None and not _DRIVES_CACHE.get("busy"):
+                    _DRIVES_CACHE["busy"] = True
+                    threading.Thread(target=_refresh_drives, daemon=True).start()
     elif time.monotonic() - _DRIVES_CACHE["at"] > 600 and not _DRIVES_CACHE.get("busy"):
         # Older than 10 minutes: show what we have and rebuild in the background.
-        _DRIVES_CACHE["busy"] = True
-        threading.Thread(target=_refresh_drives, daemon=True).start()
+        with _DRIVES_LOCK:
+            if not _DRIVES_CACHE.get("busy"):
+                _DRIVES_CACHE["busy"] = True
+                threading.Thread(target=_refresh_drives, daemon=True).start()
     return _DRIVES_CACHE["rows"] or []
 
 

@@ -74,3 +74,44 @@ def test_telegram_page_lists_both_channels(client, monkeypatch):
     monkeypatch.setattr(st, "telegram_channel_general", "-1001234567890")  # numeric id: falls back to the public name
     page = client.get("/telegram").text
     assert "sonar_tech" in page and "-100123" not in page and 'href="https://t.me/hiringsonar_jobs"' in page
+
+
+def test_browse_does_not_block_on_cold_drives_and_company_slug_index_is_used(client, monkeypatch):
+    import threading
+    from sqlalchemy import text
+    from sonar.web import routes_content
+
+    # Cold /browse must return 200 immediately without waiting on _refresh_drives.
+    gate = threading.Event()
+    started = threading.Event()
+
+    def slow_refresh():
+        started.set()
+        gate.wait(timeout=2)
+        routes_content._DRIVES_CACHE["busy"] = False
+
+    routes_content._DRIVES_CACHE.update(at=0.0, rows=None, busy=False)
+    monkeypatch.setattr(routes_content, "_refresh_drives", slow_refresh)
+    try:
+        r = client.get("/browse")
+        assert r.status_code == 200 and "Browse jobs" in r.text
+        assert started.wait(timeout=1)
+    finally:
+        gate.set()
+
+    # Postgres can satisfy /hiring/{company_slug} using ix_jobs_company_slug.
+    make_job(company="Montu UK", title="Software Engineer")
+    with session_scope() as s:
+        s.execute(text("SET LOCAL enable_seqscan = off"))
+        plan = "\n".join(
+            s.execute(
+                text(
+                    "EXPLAIN SELECT id FROM jobs "
+                    "WHERE posted_at >= now() - interval '60 days' AND company != '' "
+                    "AND trim(regexp_replace(lower(company), '[^a-z0-9]+', '-', 'g'), '-') = 'montu-uk' "
+                    "ORDER BY posted_at DESC LIMIT 60"
+                )
+            ).scalars().all()
+        )
+    assert "ix_jobs_company_slug" in plan, plan
+    assert client.get("/hiring/montu-uk").status_code == 200
