@@ -1,5 +1,5 @@
 /* HiringSonar home: the working fragments. Everything reads correctly without this file;
-   it adds filtering, live ages, the email controls, day tabs, the question pane and entrances. */
+   it adds live ages, the email controls, day tabs and the question pane. Nothing is hidden waiting for JS. */
 (() => {
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const $ = (sel, root = document) => root.querySelector(sel);
@@ -10,7 +10,7 @@
     const m = Math.max(0, Math.round((Date.now() - new Date(iso)) / 60000));
     return m < 60 ? `${m}m` : m < 1440 ? `${Math.floor(m / 60)}h` : `${Math.floor(m / 1440)}d`;
   };
-  const tickAges = () => $$(".mp-age[data-posted], .ru-tag [data-posted]").forEach((el) => {
+  const tickAges = () => $$(".mp-age[data-posted], .ru-tag [data-posted], .tag-new [data-posted]").forEach((el) => {
     if (el.dataset.posted) el.textContent = ago(el.dataset.posted);
   });
   $$("[data-clock][data-posted]").forEach((el) => {
@@ -65,7 +65,7 @@
       setTimeout(() => {
         const set = (k, v) => { const el = $(`[data-${k}]`, mail); if (el) el.textContent = v; };
         set("role", b.dataset.role); set("co", b.dataset.co); set("to", b.dataset.to);
-        set("subject", `${b.dataset.role} at ${b.dataset.co}`); set("hi", `Hey ${b.dataset.hi}`);
+        set("subject", `${b.dataset.role} at ${b.dataset.co}`); set("hi", `Hi ${b.dataset.hi},`);
         mail.classList.remove("swap");
       }, reduce ? 0 : 180);
     });
@@ -303,18 +303,4 @@
     form.addEventListener("submit", (e) => { e.preventDefault(); runTry(); });
   }
 
-  /* ---------------------------------------------------------------- entrances: heading, then text, then fragment */
-  if ("IntersectionObserver" in window) {
-    document.documentElement.classList.add("anim");
-    const groups = new Map();
-    $$(".rv").forEach((el) => {
-      const sec = el.closest("section") || document.body;
-      const list = groups.get(sec) || []; list.push(el); groups.set(sec, list);
-      el.style.setProperty("--rd", `${(list.length - 1) * 80}ms`);
-    });
-    const io = new IntersectionObserver((entries) => entries.forEach((e) => {
-      if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); }
-    }), { rootMargin: "0px 0px -8% 0px" });
-    $$(".rv").forEach((el) => io.observe(el));
-  }
 })();

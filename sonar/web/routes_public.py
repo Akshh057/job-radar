@@ -205,6 +205,56 @@ def _list(request: Request, s: Session, user, *, h1: str, title: str, descriptio
 
 # ---------------------------------------------------------------- pages
 
+# Live numbers for the home page, read from the database. A number shows only once it is big
+# enough to impress; below its floor it is left off rather than shown small. Cached for 5 minutes.
+_STATS_FLOOR = {"hidden_week": 100, "companies_week": 30, "applications": 100, "seekers": 100}
+_STATS_CACHE: dict = {"at": 0.0, "data": None}
+_SENT = ("sent", "replied", "interview", "rejected", "offer")
+
+
+def _home_stats(s: Session) -> list[dict]:
+    from sonar.models import Application, User
+
+    now = time.monotonic()
+    if _STATS_CACHE["data"] is not None and now - _STATS_CACHE["at"] < 300:
+        return _STATS_CACHE["data"]
+    hidden = and_(_recent(7), Job.is_hidden.is_(True))
+    raw = {
+        "hidden_week": s.scalar(select(func.count()).select_from(Job).where(hidden)) or 0,
+        "companies_week": s.scalar(select(func.count(func.distinct(func.lower(Job.company))))
+                                   .where(hidden, Job.company != "")) or 0,
+        "applications": s.scalar(select(func.count()).select_from(Application)
+                                 .where(Application.status.in_(_SENT))) or 0,
+        "seekers": s.scalar(select(func.count()).select_from(User).where(User.role == "student")) or 0,
+    }
+    labels = {
+        "hidden_week": "hidden jobs found this week",
+        "companies_week": "companies hiring through posts this week",
+        "applications": "applications sent from job seekers’ own Gmail",
+        "seekers": "job seekers using HiringSonar",
+    }
+    data = [{"key": k, "n": v, "label": labels[k]} for k, v in raw.items() if v >= _STATS_FLOOR[k]]
+    _STATS_CACHE.update(at=now, data=data)
+    return data
+
+
+def _first_name(j: Job) -> str:
+    """The poster's first name, only when the post came from a person (never 'Hey Spiralyze')."""
+    name = (j.poster_name or "").strip()
+    if not name or not j.is_hidden or name.lower() == (j.company or "").strip().lower():
+        return ""
+    first = name.split()[0]
+    return first if first[:1].isupper() and first.isalpha() and len(first) > 1 else ""
+
+
+def _post_excerpt(text: str, limit: int = 280) -> str:
+    t = re.sub(r"\s+", " ", text or "").strip()
+    if len(t) <= limit:
+        return t
+    cut = t[:limit].rsplit(" ", 1)[0]
+    return cut.rstrip(".,;:-") + "…"
+
+
 @router.get("/")
 def home(request: Request, s: Session = Depends(get_db), user=Depends(current_user)):
     from sonar.sources.boards import load_boards
@@ -215,9 +265,16 @@ def home(request: Request, s: Session = Depends(get_db), user=Depends(current_us
 
     base = _recent(7)
     week = s.scalar(select(func.count()).select_from(Job).where(base)) or 0
-    recent = s.scalars(select(Job).where(base).order_by(Job.posted_at.desc()).limit(60)).all()
+    # The page sells hidden jobs, so it shows hidden jobs: posts on LinkedIn, X, HN and career
+    # pages, never the job-board feeds that flood the newest rows.
+    recent = s.scalars(select(Job).where(base, Job.is_hidden.is_(True))
+                       .order_by(Job.posted_at.desc()).limit(60)).all()
+    if not recent:
+        recent = s.scalars(select(Job).where(base).order_by(Job.posted_at.desc()).limit(60)).all()
     # Hero: the freshest posts that carry the poster's own words, so the panel reads like the real post.
-    hero = [j for j in recent if j.is_hidden and j.raw_text][:6] or recent[:6]
+    hero = [j for j in recent if j.raw_text][:6] or recent[:6]
+    # The post shown in full: a person's own words beat a company page.
+    story = next((j for j in hero if _first_name(j) and len(j.raw_text or "") > 80), hero[0] if hero else None)
     # This week, by day (UTC dates), newest day first; at most 8 roles shown per day.
     days: dict = {}
     for j in recent:
@@ -230,12 +287,13 @@ def home(request: Request, s: Session = Depends(get_db), user=Depends(current_us
         "date": d.strftime("%-d %b"), "jobs": items[:8], "count": len(items),
     } for d, items in sorted(days.items(), reverse=True)[:5]]
     # Three real roles with an email address, for the email the page writes live.
-    mail_jobs = [j for j in recent if j.direct_email and j.company][:3] or recent[:3]
+    mail_jobs = [j for j in recent if j.direct_email and j.company][:3] or [j for j in recent if j.company][:3]
     return render(request, "landing.html", {
         "user": user, "week": week, "hero": hero, "day_tabs": day_tabs, "mail_jobs": mail_jobs,
-        # The panel lists the hero posts first, then the rest of the week (hidden until the filter needs them).
         "panel": hero + [j for j in recent if j not in hero],
-        "boards": len(load_boards()),
+        "story": story, "story_text": _post_excerpt(story.raw_text) if story else "",
+        "hi": {j.id: _first_name(j) for j in recent},
+        "stats": _home_stats(s), "boards": len(load_boards()),
     })
 
 
