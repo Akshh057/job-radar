@@ -33,7 +33,18 @@ FRESH = 300
 STALE = 6 * 3600
 MAX_CONCURRENT_REFRESHES = 2
 MAX_PENDING_REFRESHES = 20
-DIR = os.environ.get("PAGE_CACHE_DIR", "/tmp/hiringsonar-pages")
+def _default_dir() -> str:
+    """PAGE_CACHE_DIR from the environment or .env. On a server where /tmp is held in memory,
+    point it at a disk folder such as /var/cache/hiringsonar-pages."""
+    try:
+        from sonar.settings import get_settings
+
+        return get_settings().page_cache_dir
+    except Exception:
+        return os.environ.get("PAGE_CACHE_DIR") or "/tmp/hiringsonar-pages"
+
+
+DIR = _default_dir()
 # At most this many stored pages (about 15 KB each, so roughly 100 MB). Above it the oldest go first.
 MAX_FILES = 6000
 CLEAN_EVERY = 200  # writes between clean-ups
@@ -237,8 +248,9 @@ async def middleware(request: Request, call_next):
             except OSError:
                 log.warning("could not keep a copy of %s", key, exc_info=True)
                 gz = gzip.compress(html, 6)
-            if _writes % CLEAN_EVERY == 0:
-                _clean_later()
+            else:  # only a copy that was saved counts toward the next clean-up
+                if _writes % CLEAN_EVERY == 0:
+                    _clean_later()
             return _serve(request, gz, "miss")
     finally:
         if not lock.locked():

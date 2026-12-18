@@ -135,3 +135,33 @@ def test_page_cache_clean_up_keeps_the_newest(monkeypatch, tmp_path):
 def test_pipe_lists_that_are_real_asks_stay():
     text = "Requirements:\n- Skills: Python | FastAPI | PostgreSQL\n- Degree: B.Tech | B.E. | MCA\n"
     assert requirements(text) == ["Skills: Python | FastAPI | PostgreSQL", "Degree: B.Tech | B.E. | MCA"]
+
+
+def test_failed_first_write_does_not_start_a_clean_up(monkeypatch, tmp_path):
+    from sonar.web import pagecache
+    from sonar.web.app import create_app
+
+    monkeypatch.setenv("PAGE_CACHE", "1")
+    monkeypatch.setattr(pagecache, "DIR", str(tmp_path))
+    monkeypatch.setattr(pagecache, "_writes", 0)
+
+    def fail(key, html):
+        raise OSError("disk full")
+
+    started = []
+    monkeypatch.setattr(pagecache, "_write", fail)
+    monkeypatch.setattr(pagecache, "_clean_later", lambda: started.append(1))
+    r = TestClient(create_app()).get("/jobs")
+    assert r.status_code == 200 and r.headers["x-page-cache"] == "miss" and not started
+
+
+def test_page_cache_folder_comes_from_settings(monkeypatch):
+    from sonar.settings import get_settings
+    from sonar.web import pagecache
+
+    monkeypatch.setenv("PAGE_CACHE_DIR", "/var/cache/hiringsonar-pages")
+    get_settings.cache_clear()
+    try:
+        assert pagecache._default_dir() == "/var/cache/hiringsonar-pages"
+    finally:
+        get_settings.cache_clear()
