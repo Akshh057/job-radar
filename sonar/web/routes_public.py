@@ -14,7 +14,7 @@ from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, defer
 
@@ -71,8 +71,12 @@ def _norm_company_sql(col):
 
 def _job_where(s: Session, q: str = "", market: str = "", city: str = "", job_type: str = "", role: str = "",
                level: str = "", remote: bool = False, funded: bool = False, days: int = 30,
-               extra=None, field: str = ""):
-    """The WHERE clause shared by every job list (and the counts on landing pages)."""
+               extra=None, field: str = "", city_exact: bool = False, open_to: str = ""):
+    """The WHERE clause shared by every job list (and the counts on landing pages).
+
+    city_exact: match the city only through the cities list (indexed, and what landing page counts use).
+    open_to: remote landing pages: jobs in that market plus worldwide ones, which are open to it too.
+    """
     conds = [_recent(days)]
     if field in job_fields.LABELS:
         conds.append(Job.field == field)
@@ -82,7 +86,11 @@ def _job_where(s: Session, q: str = "", market: str = "", city: str = "", job_ty
         conds.append(Job.market == market)
     if q:
         conds.append(Job.search.op("@@")(func.websearch_to_tsquery("english", q)))
-    if city:
+    if open_to:
+        conds.append(Job.market.in_((open_to, "global")))
+    if city and city_exact:
+        conds.append(Job.cities.contains([city]))
+    elif city:
         conds.append(or_(Job.cities.contains([city]), Job.location.ilike(f"%{city}%")))
     if job_type:
         conds.append(Job.job_type == job_type)
@@ -114,9 +122,10 @@ POSTED = {"24h": (1, "Last 24 hours"), "7d": (7, "Last 7 days")}
 
 def _query_jobs(s: Session, q: str = "", market: str = "", city: str = "", job_type: str = "", role: str = "",
                 level: str = "", remote: bool = False, funded: bool = False, page: int = 1, days: int = 30,
-                extra=None, field: str = "", posted: str = "", counts: Optional[dict] = None):
+                extra=None, field: str = "", posted: str = "", counts: Optional[dict] = None,
+                city_exact: bool = False, open_to: str = ""):
     where = _job_where(s, q=q, market=market, city=city, job_type=job_type, role=role, level=level, remote=remote,
-                       funded=funded, days=days, extra=extra, field=field)
+                       funded=funded, days=days, extra=extra, field=field, city_exact=city_exact, open_to=open_to)
     if counts is not None:
         # One pass gives the count for every "Date posted" choice, so each chip can show its number.
         now = datetime.now(timezone.utc)
@@ -144,7 +153,7 @@ def month_year(now: Optional[datetime] = None) -> str:
 
 
 def _list(request: Request, s: Session, user, *, h1: str, title: str, description: str, canonical: str,
-          intro: str = "", answer: str = "", related: Optional[list] = None, min_index: int = 0, h1_count: bool = False,
+          intro: str = "", answer="", related: Optional[list] = None, min_index: int = 0, h1_count: bool = False,
           **filters):
     from sonar import ai
     from sonar.services import company_intel
@@ -155,6 +164,8 @@ def _list(request: Request, s: Session, user, *, h1: str, title: str, descriptio
     posted = posted if posted in POSTED else ""
     counts: dict = {}
     jobs, total = _query_jobs(s, q=q, page=page, posted=posted, counts=counts, **filters)
+    if callable(answer):  # landing pages: the answer sentence reuses the counts just made
+        answer = answer(counts) if not q else ""
     briefs = company_intel.briefs_for_jobs(s, jobs)
     brief_badges: dict[str, str] = {}
     for j in jobs:
@@ -520,18 +531,7 @@ def funded_startups(request: Request, market: str = "", field: str = "", s: Sess
     )
 
 
-@router.get("/us-jobs")
-def us_jobs(request: Request, s: Session = Depends(get_db), user=Depends(current_user)):
-    return _list(request, s, user, h1="Jobs in the United States", title="US startup & tech jobs, posted today",
-                 description="Fresh hiring posts and career-page openings across San Francisco, New York, Seattle, Austin and US remote.",
-                 canonical="/us-jobs", market="us")
-
-
-@router.get("/europe-jobs")
-def europe_jobs(request: Request, s: Session = Depends(get_db), user=Depends(current_user)):
-    return _list(request, s, user, h1="Jobs in the UK & Europe", title="UK & Europe tech and startup jobs, posted today",
-                 description="Fresh hiring posts and career-page openings across London, Berlin, Amsterdam, Dublin, Paris and Europe remote.",
-                 canonical="/europe-jobs", market="europe")
+# /us-jobs and /europe-jobs are landing pages now (routes_discover), with the answer and related links.
 
 
 @router.get("/remote-jobs")
@@ -662,8 +662,6 @@ def job_page(request: Request, job_id: str, slug: str = "", s: Session = Depends
     from sonar.tips import tips_for
 
     job = s.get(Job, job_id) or _404()
-    if _is_human_get(request):
-        job.views_count += 1
     asks = jd.asks(job)
     posted_dt = job.posted_at or datetime.now(timezone.utc)
     ld = {
@@ -687,12 +685,7 @@ def job_page(request: Request, job_id: str, slug: str = "", s: Session = Depends
         ld["baseSalary"] = {"@type": "MonetaryAmount", "currency": "INR", "value": {
             "@type": "QuantitativeValue", "minValue": job.stipend_min, "maxValue": job.stipend_max or job.stipend_min,
             "unitText": "MONTH"}}
-    # Same kind of role, and closest first: same country, same level (intern/fresher), same job type.
-    # Newest alone put senior US roles under a Bengaluru internship.
-    similar = s.scalars(select(Job).where(Job.id != job.id, Job.role_category == job.role_category, _recent(14))
-                        .order_by((Job.market == job.market).desc(), (Job.level == (job.level or "")).desc(),
-                                  (Job.job_type == (job.job_type or "")).desc(), Job.posted_at.desc())
-                        .limit(5)).all()
+    similar = _similar(s, job)
     # Scraped text goes into a <script> block: escape HTML-significant characters so a
     # post can't close the tag or start a comment/escape sequence.
     ld_json = ld and json.dumps(ld).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
@@ -703,7 +696,7 @@ def job_page(request: Request, job_id: str, slug: str = "", s: Session = Depends
     brief = company_intel.brief_for_job(s, job)
     brief_badge = company_intel.badge_label(brief) or ("YC" if job.source == "yc" else "")
     saved = bool(user and s.get(SavedJob, (user.id, job.id)))
-    return render(request, "job_detail.html", {"user": user, "job": job, "ld": ld_json, "similar": similar,
+    resp = render(request, "job_detail.html", {"user": user, "job": job, "ld": ld_json, "similar": similar,
                                                 "tips": tips_for(job.role_category), "saved": saved,
                                                 "asks": asks,
                                                 "more_links": routes_discover.links_for_job(s, job),
@@ -712,6 +705,35 @@ def job_page(request: Request, job_id: str, slug: str = "", s: Session = Depends
                                                 "tg_channel": channel_for(job),
                                                 "bot": get_settings().telegram_bot_username,
                                                 "canonical": f"/jobs/{job.id}/{slugify(job.title + ' ' + job.company)}"})
+    if _is_human_get(request):
+        # One atomic UPDATE at the very end: the row is locked only until the request commits,
+        # not while the page's other queries run, so a busy job page can't make visitors queue.
+        s.execute(update(Job).where(Job.id == job.id).values(views_count=Job.views_count + 1)
+                  .execution_options(synchronize_session=False))
+    return resp
+
+
+_SIMILAR_COLS = (Job.id, Job.title, Job.company, Job.posted_at)
+
+
+def _similar(s: Session, job: Job, n: int = 5) -> list:
+    """Same kind of role, closest first: same country and level, then the rest of the role.
+    (Newest alone put senior US roles under a Bengaluru internship.)
+
+    Two short queries ordered by date, so Postgres walks the posted_at index and stops after n,
+    and only the four columns the page shows are read.
+    """
+    base = [Job.id != job.id, Job.role_category == job.role_category, _recent(14)]
+    tiers = [[Job.market == job.market, Job.level == job.level]] if job.level else []
+    tiers += [[Job.market == job.market], []]
+    rows: list = []
+    for extra in tiers:
+        seen = [r.id for r in rows] or [""]
+        rows += s.execute(select(*_SIMILAR_COLS).where(*base, *extra, Job.id.notin_(seen))
+                          .order_by(Job.posted_at.desc()).limit(n - len(rows))).all()
+        if len(rows) >= n:
+            break
+    return rows
 
 
 @router.get("/tools/stipend-calculator")
@@ -907,6 +929,9 @@ def sitemap(s: Session = Depends(get_db)):
     ):
         lastmod = posted_at.date().isoformat() if posted_at else ""
         urls.append((f"/jobs/{jid}/{slugify(title + ' ' + company)}", lastmod))
+    # A page listed twice (e.g. /us-jobs is fixed here and live in routes_discover) is listed once.
+    seen: set[str] = set()
+    urls = [(u, lm) for u, lm in urls if not (u in seen or seen.add(u))]
     body = "".join(
         f"<url><loc>{base}{u}</loc>{f'<lastmod>{lm}</lastmod>' if lm else ''}</url>"
         for u, lm in urls

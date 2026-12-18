@@ -6,13 +6,13 @@
 {% block robots %}{% if noindex %}<meta name="robots" content="noindex,follow">{% endif %}{% endblock %}
 {% block canonical %}<link rel="canonical" href="{{ settings().base_url }}{{ canonical }}">{% endblock %}
 {% block page_head %}
-  <h1>{% if h1_count and total and page == 1 and not q %}<span class="h1-count">{{ "{:,}".format(total) }}</span> {% endif %}{{ h1 }}</h1>
+  <h1>{% if h1_count and total and page == 1 and not q and not posted %}<span class="h1-count">{{ "{:,}".format(total) }}</span> {% endif %}{{ h1 }}</h1>
   <p class="lede">{{ answer or intro or description }}</p>
   {% if canonical == '/jobs' %}
   <nav class="tabs market-tabs" aria-label="Market">
-    <a href="/jobs{% if q %}?q={{ q|urlencode }}{% endif %}" {% if not filters.market %}aria-current="page"{% endif %}>All markets</a>
+    <a href="/jobs{% if q or posted %}?{% if q %}q={{ q|urlencode }}{% endif %}{% if q and posted %}&{% endif %}{% if posted %}posted={{ posted }}{% endif %}{% endif %}" {% if not filters.market %}aria-current="page"{% endif %}>All markets</a>
     {% for m in markets %}
-    <a href="/jobs?market={{ m }}{% if q %}&q={{ q|urlencode }}{% endif %}" {% if filters.market == m %}aria-current="page"{% endif %}>{{ market_labels[m] }}</a>
+    <a href="/jobs?market={{ m }}{% if q %}&q={{ q|urlencode }}{% endif %}{% if posted %}&posted={{ posted }}{% endif %}" {% if filters.market == m %}aria-current="page"{% endif %}>{{ market_labels[m] }}</a>
     {% endfor %}
   </nav>
   {% endif %}
@@ -26,6 +26,7 @@
   <form method="get" class="filters{% if not (filters.city or filters.role or filters.job_type) %} is-collapsed{% endif %}" role="search">
     {% if canonical == '/jobs' and filters.market %}<input type="hidden" name="market" value="{{ filters.market }}">{% endif %}
     {% if filters.field %}<input type="hidden" name="field" value="{{ filters.field }}">{% endif %}
+    {% if posted %}<input type="hidden" name="posted" value="{{ posted }}">{% endif %}
     <div class="f-q"><label for="q">Search</label><input id="q" type="search" name="q" value="{{ q }}" placeholder="engineer, analyst, figma, sql…"></div>
     {% if canonical == '/jobs' %}
     <div><label for="city">City</label>

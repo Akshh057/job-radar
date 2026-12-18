@@ -22,7 +22,7 @@
     <div class="jd-pills">
       {% if job.job_type and job.job_type != 'unknown' %}<span>{{ job.job_type.replace('_',' ')|capitalize }}</span>{% endif %}
       {% if job.level and job.level != 'unknown' %}<span>{{ job.level|capitalize }}</span>{% endif %}
-      {% if job.stipend_min %}<span class="is-pay">{{ job.stipend_min|inr }}{% if job.stipend_max and job.stipend_max != job.stipend_min %}–{{ job.stipend_max|inr }}{% endif %}/mo</span>{% elif job.salary_range %}<span class="is-pay">{{ job.salary_range }}</span>{% endif %}
+      {% if job.stipend_min %}<span class="is-pay">{{ job.stipend_min|inr }}{% if job.stipend_max and job.stipend_max != job.stipend_min %}–{{ job.stipend_max|inr }}{% endif %}/mo</span>{% elif job.salary_range %}<span class="is-pay">{{ job.salary_range|pay_range }}</span>{% endif %}
       {% if brief_badge %}<span>{{ brief_badge }}</span>{% endif %}
       {% if job.is_hidden %}<span>Posted on {{ src }}, not on any job portal</span>{% endif %}
     </div>

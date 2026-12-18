@@ -140,6 +140,16 @@ def _lines(raw_text: str) -> list[tuple[str, bool]]:
     return out
 
 
+_CRUMB_WORD = re.compile(r"\b(?:hiring|careers?|jobs?|full[- ]?time|part[- ]?time|internships?|linkedin|apply)\b", re.I)
+
+
+def _is_crumb(b: str) -> bool:
+    if " | " not in b:
+        return False
+    parts = [p.strip() for p in b.split(" | ")]
+    return any(_CRUMB_WORD.search(p) or p.endswith(("…", "...", "..")) for p in parts)
+
+
 def requirements(raw_text: str) -> list[str]:
     """Bullets of what the post requires, in its own words. [] when it doesn't say."""
     lines = _lines(raw_text)
@@ -188,7 +198,8 @@ def requirements(raw_text: str) -> list[str]:
         b = _short(b.strip())
         key = b.lower()
         # "Full-Time | Internship" or "Acme is hiring | Intern": page-title crumbs copied with the post, not asks.
-        if not b or key in seen or " | " in b:
+        # "Skills: Python | FastAPI | SQL" or "B.Tech | B.E. | MCA" are real asks and stay.
+        if not b or key in seen or _is_crumb(b):
             continue
         seen.add(key)
         bullets.append(b)

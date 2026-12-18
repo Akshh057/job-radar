@@ -15,9 +15,10 @@ Pages with fewer than MIN_JOBS jobs still load but carry noindex and are left ou
 
 from __future__ import annotations
 
+import logging
 import threading
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Request
@@ -31,6 +32,7 @@ from sonar.web.deps import current_user, slugify
 from sonar.web.routes_public import CITY_SLUGS, ROLE_LABELS, _404, _job_where, _list, _recent
 
 router = APIRouter()
+log = logging.getLogger("sonar.discover")
 
 MIN_JOBS = 3
 ROLES = [r for r in ROLE_LABELS if r != "other"]
@@ -53,20 +55,46 @@ def role_jobs(role: str) -> str:
 
 # ---------------------------------------------------------------- counts (cached)
 
-_CACHE: dict = {"at": 0.0, "data": None}
-_LOCK = threading.Lock()
+_CACHE: dict = {"at": 0.0, "data": None, "busy": False}
+_LOCK = threading.Lock()  # only one request builds the counts the first time
 TTL = 600
 
 
 def clear_cache() -> None:
-    _CACHE.update(at=0.0, data=None)
+    _CACHE.update(at=0.0, data=None, busy=False)
 
 
 def counts(s: Session) -> dict[str, int]:
-    """Path -> number of jobs in the last 30 days, for every landing page. Kept for 10 minutes."""
-    with _LOCK:
-        if _CACHE["data"] is not None and time.monotonic() - _CACHE["at"] < TTL:
-            return _CACHE["data"]
+    """Path -> number of jobs in the last 30 days, for every landing page.
+
+    Built once, then kept: after TTL seconds the old counts are still served while one background
+    thread rebuilds them, so visitors never run these two big queries and they never pile up.
+    """
+    if _CACHE["data"] is None:
+        with _LOCK:  # the first visits after a restart wait for one build instead of all running it
+            if _CACHE["data"] is None:
+                _CACHE.update(at=time.monotonic(), data=_build(s))
+    elif time.monotonic() - _CACHE["at"] > TTL and not _CACHE["busy"]:
+        with _LOCK:
+            if not _CACHE["busy"]:
+                _CACHE["busy"] = True
+                threading.Thread(target=_rebuild, daemon=True).start()
+    return _CACHE["data"]
+
+
+def _rebuild() -> None:
+    from sonar.db import session_scope
+
+    try:
+        with session_scope() as s:
+            _CACHE.update(at=time.monotonic(), data=_build(s))
+    except Exception:
+        log.warning("landing page counts rebuild failed", exc_info=True)
+    finally:
+        _CACHE["busy"] = False
+
+
+def _build(s: Session) -> dict[str, int]:
     data: dict[str, int] = {}
 
     def add(path: str, n: int) -> None:
@@ -82,8 +110,10 @@ def counts(s: Session) -> dict[str, int]:
                 add(f"/{prefix}/{role}", n)
         if remote and role in ROLES:
             add(f"/remote-jobs/{role}", n)
-            if market in REMOTE_FOR:
-                add(f"/remote-jobs/{role}/{market}", n)
+            # Worldwide remote jobs are open to people in every market too.
+            for m in (REMOTE_FOR if market == "global" else [market] if market in REMOTE_FOR else []):
+                add(f"/remote-jobs/{role}/{m}", n)
+    # Counted the same way the city pages filter (the cities list), so the numbers match.
     city = func.unnest(Job.cities).label("city")
     sub = select(city, Job.role_category.label("role")).where(_recent(30)).subquery()
     for c, role, n in s.execute(select(sub.c.city, sub.c.role, func.count()).group_by(sub.c.city, sub.c.role)).all():
@@ -91,8 +121,6 @@ def counts(s: Session) -> dict[str, int]:
             add(f"/jobs-in/{slugify(c)}", n)
             if role in ROLES:
                 add(f"/jobs-in/{slugify(c)}/{role}", n)
-    with _LOCK:
-        _CACHE.update(at=time.monotonic(), data=data)
     return data
 
 
@@ -155,14 +183,15 @@ def links_for_job(s: Session, job: Job) -> list[dict]:
 
 # ---------------------------------------------------------------- the page
 
-def _answer(s: Session, phrase: str, filters: dict) -> str:
-    """One quotable sentence: how many, how fresh, and who is hiring most."""
-    where = _job_where(s, **filters)
-    total = s.scalar(select(func.count()).select_from(Job).where(where)) or 0
+def _answer(s: Session, phrase: str, filters: dict, c: dict) -> str:
+    """One quotable sentence: how many, how fresh, and who is hiring most.
+
+    The counts come from the job list's own query (c), so only the top companies need a query here.
+    """
+    total, day = c.get("", 0), c.get("24h", 0)
     if not total:
         return f"No {phrase} were posted in the last 30 days. New posts arrive every few minutes."
-    day = s.scalar(select(func.count()).select_from(Job).where(
-        where, Job.posted_at >= datetime.now(timezone.utc) - timedelta(days=1))) or 0
+    where = _job_where(s, **filters)
     top = [co for co, _ in s.execute(
         select(Job.company, func.count()).where(where, Job.company != "")
         .group_by(Job.company).order_by(func.count().desc(), Job.company).limit(3)).all()]
@@ -178,7 +207,7 @@ def _answer(s: Session, phrase: str, filters: dict) -> str:
 def _page(request: Request, s: Session, user, *, path: str, h1: str, phrase: str, description: str,
           related: list, **filters):
     return _list(request, s, user, h1=h1, title=h1, description=description, canonical=path,
-                 answer=_answer(s, phrase, filters), related=[g for g in related if g],
+                 answer=lambda c: _answer(s, phrase, filters, c), related=[g for g in related if g],
                  min_index=MIN_JOBS, h1_count=True, **filters)
 
 
@@ -229,6 +258,16 @@ def india_role(request: Request, role: str, s: Session = Depends(get_db), user=D
     return _place_page(request, s, user, "india", role)
 
 
+@router.get("/us-jobs")
+def us_jobs(request: Request, s: Session = Depends(get_db), user=Depends(current_user)):
+    return _place_page(request, s, user, "us")
+
+
+@router.get("/europe-jobs")
+def europe_jobs(request: Request, s: Session = Depends(get_db), user=Depends(current_user)):
+    return _place_page(request, s, user, "europe")
+
+
 @router.get("/us-jobs/{role}")
 def us_role(request: Request, role: str, s: Session = Depends(get_db), user=Depends(current_user)):
     return _place_page(request, s, user, "us", role)
@@ -261,7 +300,7 @@ def remote_role(request: Request, role: str, market: str = "", s: Session = Depe
     return _page(request, s, user, path=path, h1=h1, phrase=phrase,
                  description=f"Live count of {phrase}, found in hiring posts and company career pages minutes after "
                              f"they go up.",
-                 related=related, remote=True, role=role, market=REMOTE_FOR[market][0] if market else "")
+                 related=related, remote=True, role=role, open_to=REMOTE_FOR[market][0] if market else "")
 
 
 @router.get("/jobs-in/{city_slug}")
@@ -292,7 +331,7 @@ def city_jobs(request: Request, city_slug: str, role: str = "", s: Session = Dep
     return _page(request, s, user, path=path, h1=h1, phrase=phrase,
                  description=f"Live count of {phrase}, from LinkedIn and X hiring posts and company career pages. "
                              f"Updated every few minutes.",
-                 related=related, city=city, role=role)
+                 related=related, city=city, city_exact=True, role=role)
 
 
 def browse_links(s: Session, market: str = "") -> list[dict]:

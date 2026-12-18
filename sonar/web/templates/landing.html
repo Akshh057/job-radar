@@ -3,7 +3,7 @@
 {% block title %}{{ settings().app_name }}: hidden jobs across India, US, Europe &amp; Remote, minutes after they’re posted{% endblock %}
 {% block description %}{{ settings().app_name }} watches LinkedIn, X, Hacker News and {{ boards }} company career pages across India, the US, UK/Europe and Remote, sends you roles that fit, and applies from your own Gmail.{% endblock %}
 {% block head %}
-<link rel="stylesheet" href="/static/home.css?v=18">
+<link rel="stylesheet" href="/static/home.css?v=19">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":{{ settings().app_name|tojson }},"url":{{ settings().base_url|tojson }},"potentialAction":{"@type":"SearchAction","target":{{ (settings().base_url ~ '/jobs?q={search_term_string}')|tojson }},"query-input":"required name=search_term_string"}}</script>
 {% endblock %}
 {% block body_class %}home{% endblock %}
