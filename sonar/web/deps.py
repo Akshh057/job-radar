@@ -197,6 +197,7 @@ def render(request: Request, name: str, ctx: dict | None = None, status_code: in
 
     viewer = ctx["user"]
     ctx.setdefault("see", lambda job: contact.view(job, viewer))
+    ctx.setdefault("is_pro", contact.is_pro(viewer))
     flash = request.session.pop("flash", None)
     return templates.TemplateResponse(request, name, {"flash": flash, **ctx}, status_code=status_code)
 

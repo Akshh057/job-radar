@@ -34,10 +34,10 @@ PHONE_HIDDEN = "[number: Pro]"
 POSTER = "the poster"
 
 
-def unlocked(user: Any, job: Any) -> bool:
-    """True when this person may see who posted the job and how to reach them."""
-    if not getattr(job, "is_hidden", False) or not get_settings().contact_paywall:
-        return True  # career pages and job boards: the listing is public anyway
+def is_pro(user: Any) -> bool:
+    """Pro, trial or admin: may see contacts, and may look up a hiring manager's email."""
+    if not get_settings().contact_paywall:
+        return True
     if user is None or not hasattr(user, "plan"):
         return False
     if getattr(user, "role", "") == "admin":
@@ -45,6 +45,13 @@ def unlocked(user: Any, job: Any) -> bool:
     from sonar.services import plans
 
     return plans.effective_plan(user) != "free"
+
+
+def unlocked(user: Any, job: Any) -> bool:
+    """True when this person may see who posted the job and how to reach them."""
+    if not getattr(job, "is_hidden", False):
+        return True  # career pages and job boards: the listing is public anyway
+    return is_pro(user)
 
 
 def _phone(m: re.Match) -> str:

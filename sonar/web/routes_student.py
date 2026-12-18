@@ -243,9 +243,15 @@ def find_manager(request: Request, job_id: str, user: User = Depends(require_use
     """Look up (or reuse cached) verified hiring-manager email for a link-only job."""
     from sonar.services import manager_finder
 
+    from sonar.services import contact
+
     job = s.get(Job, job_id)
     if not job:
         _404()
+    if not contact.is_pro(s.get(User, user.id)):  # a Pro feature: no lookup, nothing found is shown
+        flash(request, "Finding the hiring manager's email is part of Pro. "
+                       + ("Try Pro free from Settings." if not user.trial_used else "Get Pro from Settings."))
+        return RedirectResponse("/app/settings#plan", 303)
     app = s.scalars(select(Application).where(Application.user_id == user.id, Application.job_id == job_id)).first()
     if not app:
         app = actions.prepare_application(s, user.id, job_id)

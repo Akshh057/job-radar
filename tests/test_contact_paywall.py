@@ -131,3 +131,27 @@ def test_the_paywall_can_be_turned_off(client, monkeypatch):
         assert "kabir.m@swiggy.in" in client.get(f"/jobs/{jid}").text
     finally:
         get_settings.cache_clear()
+
+
+def test_find_hiring_manager_email_is_pro(client, monkeypatch):
+    from sonar.services import manager_finder
+
+    calls = []
+    monkeypatch.setattr(manager_finder, "find_for_job", lambda s, job, **k: calls.append(job.id))
+    uid = make_student(email="free@example.com", name="Asha Rao")
+    url = "https://boards.greenhouse.io/razorpay/jobs/1"
+    jid = make_job(url=url, title="Platform Engineer", company="Razorpay", direct_email="", is_hidden=False,
+                   source="greenhouse", apply_type="link", apply_contact=url)
+    login(client, "free@example.com", name="Asha Rao")
+    r = client.post(f"/app/jobs/{jid}/find-manager", follow_redirects=False)
+    assert r.headers["location"] == "/app/settings#plan" and calls == []  # no lookup at all on free
+    with session_scope() as s:
+        assert s.scalars(select(Application)).first() is None
+        a = Application(user_id=uid, job_id=jid, status="manual")
+        s.add(a)
+        s.flush()
+        aid = a.id
+    html = client.get(f"/app/applications/{aid}").text
+    assert "Find hiring manager email (Pro)" in html and "/find-manager" not in html
+    _pro(uid)
+    assert "/find-manager" in client.get(f"/app/applications/{aid}").text
