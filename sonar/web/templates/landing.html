@@ -5,6 +5,8 @@
 {% block head %}
 <link rel="stylesheet" href="/static/home.css?v=31">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":{{ settings().app_name|tojson }},"url":{{ settings().base_url|tojson }},"potentialAction":{"@type":"SearchAction","target":{{ (settings().base_url ~ '/jobs?q={search_term_string}')|tojson }},"query-input":"required name=search_term_string"}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Organization","name":{{ settings().app_name|tojson }},"url":{{ settings().base_url|tojson }},"logo":{{ (settings().base_url ~ '/static/icons/icon-512.png')|tojson }},"description":"Job discovery and outreach agent finding hidden roles on LinkedIn, X, Bluesky, Hacker News, and company career pages across India, the US, Europe, and Global Remote."}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":{{ settings().app_name|tojson }},"url":{{ settings().base_url|tojson }},"applicationCategory":"BusinessApplication","operatingSystem":"Web","description":"Matches your resume against live hidden hiring posts and career pages across India, the US, Europe, and Remote, then drafts tailored outreach emails from your own Gmail.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
 {% endblock %}
 {% block body_class %}home{% endblock %}
 
