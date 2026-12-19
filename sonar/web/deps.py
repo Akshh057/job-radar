@@ -123,7 +123,8 @@ def concise_reasons(reasons: Optional[list[str]], job=None, limit: int = 3) -> l
     return out
 
 
-_SOURCE_LABELS = {"linkedin": "LinkedIn post", "x": "X post", "hn": "Hacker News", "yc": "Y Combinator"}
+_SOURCE_LABELS = {"linkedin": "LinkedIn post", "x": "X post", "hn": "Hacker News", "bluesky": "Bluesky post",
+                  "yc": "Y Combinator"}
 _TYPE_LABELS = {"internship": "Internship", "full_time": "Full-time", "contract": "Contract"}
 _SAME_RANGE = re.compile(r"^\s*(.+?)\s*[-–—]\s*\1\s*$")
 
