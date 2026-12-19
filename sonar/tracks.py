@@ -66,7 +66,8 @@ LABELS = {k: label for k, (label, _) in TRACKS.items()}
 TECH_CATEGORIES = ("software", "data")
 _NOT_TECH = re.compile(
     r"recruit|sourcer|talent|\bhr\b|clinical|accountant|\bsales (executive|manager)\b|"
-    r"policy\s+analyst|housing\s+analyst|program\s+and\s+policy|government\s+of|claims\s+analyst|medical\s+billing",
+    r"policy\s+analyst|housing\s+analyst|program\s+and\s+policy|government\s+of|claims\s+analyst|medical\s+billing|"
+    r"\bteach(?:er|ing)\b|\btutor\b|\bfaculty\b|\bprofessor\b|\blecturer\b",
     re.I,
 )
 # Stricter pattern for inferring the specialist AI/ML/Data track from a person's resume

@@ -19,7 +19,8 @@ TECH, OTHER = "tech", "other"
 LABELS = {TECH: "Tech jobs", OTHER: "Sales, ops, finance & more"}
 
 # Role categories that lean tech when the title can't decide (sonar.ai.ROLE_CATEGORIES).
-_TECH_CATEGORIES = {"software", "data", "product", "design"}
+TECH_CATEGORIES = {"software", "data", "product", "design"}
+_TECH_CATEGORIES = TECH_CATEGORIES
 
 
 def _re(*parts: str) -> re.Pattern:
@@ -53,7 +54,7 @@ _NOT_TECH = _re(
     r"executive assistant", r"personal assistant", r"admin(?:istrative)? (?:assistant|executive|officer)",
     r"store manager", r"retail", r"merchandis(?:er|ing)", r"cashier", r"delivery (?:executive|partner|boy)",
     r"warehouse", r"logistics", r"supply chain", r"procurement", r"purchase", r"buyer", r"fleet",
-    r"teacher", r"tutor", r"faculty", r"professor", r"lecturer", r"counsell?or", r"trainer",
+    r"teacher", r"teaching", r"tutor", r"faculty", r"professor", r"lecturer", r"counsell?or", r"trainer",
     r"nurse", r"doctor", r"pharmac(?:ist|y)", r"medical (?:representative|officer|coding|coder)",
     r"physiotherapist", r"chef", r"cook", r"driver", r"security guard", r"housekeeping",
     r"growth (?:manager|lead|marketer|associate|hacker|specialist)", r"head of growth", r"partnerships?",
@@ -200,7 +201,12 @@ def is_tech(title: str, text: str = "", role_category: str = "") -> bool:
 
 
 def of_job(job) -> str:
-    """The stored field, or worked out now for a job saved before it was known."""
+    """The stored field, or worked out now for a job saved before it was known.
+    Re-checks unmistakable non-tech titles so stale DB rows (e.g. 'Teaching and Non-Teaching Positions'
+    stored before a classifier rule update) cannot masquerade as tech."""
+    title = _clean(job.title or "")
+    if title and (_HARD_NOT_TECH.search(title) or (_NOT_TECH.search(title) and not _STRONG_TECH.search(title))):
+        return OTHER
     return getattr(job, "field", "") or classify(job.title or "", job.raw_text or job.summary or "",
                                                  job.role_category or "")
 

@@ -263,6 +263,18 @@ def score(job: Job, p: Profile) -> Fit:
     if why_not:
         return Fit(0, blocked=why_not)
 
+    # Even when job_field isn't explicitly set, an engineering profile shouldn't match non-tech
+    # "other"/uncategorized posts (e.g. teaching, generic non-tech "Open role") that bypass the
+    # role_category and tracks.blocked checks above.
+    if (
+        not p.job_field
+        and p_tracks
+        and (not p.roles or set(p.roles) <= job_fields.TECH_CATEGORIES)
+        and (not job.role_category or job.role_category == "other")
+        and job_fields.of_job(job) != job_fields.TECH
+    ):
+        return Fit(0, blocked="not a tech role")
+
     # Data Scientist / Data Engineer / MLOps / Hadoop specialist guard: a web/mobile engineer
     # whose resume mentions "AI" or "LLM" shouldn't get Lead Data Scientist or PySpark Data Engineer.
     p_primary = cp.get("primary_track") or ""

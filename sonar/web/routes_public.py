@@ -390,16 +390,27 @@ def try_demo(
     cp = career.analyze_resume(combined)
     chosen_markets = [chosen_market] if chosen_market in MARKETS else list(MARKETS)
     skills = list(dict.fromkeys((cp.get("core_skills") or []) + (cp.get("secondary_skills") or [])))[:20]
+    inferred_roles = (cp.get("roles") or [])[:4]
+    inferred_tracks = (cp.get("tracks") or [])[:4]
+    inferred_field = ""
+    if inferred_roles:
+        if set(inferred_roles) <= job_fields.TECH_CATEGORIES:
+            inferred_field = job_fields.TECH
+        elif not (set(inferred_roles) & job_fields.TECH_CATEGORIES):
+            inferred_field = job_fields.OTHER
+    elif inferred_tracks:
+        inferred_field = job_fields.TECH
+
     p = Profile(
         user_id=0,
-        roles=(cp.get("roles") or [])[:4],
-        tracks=(cp.get("tracks") or [])[:4],
+        roles=inferred_roles,
+        tracks=inferred_tracks,
         hidden_words=[],
         markets=chosen_markets,
         cities=[],
         job_types=["internship", "full_time"],
         remote_ok=True,
-        job_field="",
+        job_field=inferred_field,
         min_stipend=0,
         skills=skills,
         experience_years=estimate_years(combined),
@@ -408,44 +419,62 @@ def try_demo(
         career_profile=cp,
     )
 
-    # Fast indexed queries (uses ix_jobs_posted, defers heavy raw_text column, filters market in SQL).
+    # Fast indexed queries (uses ix_jobs_posted, defers heavy raw_text column, filters market & field in SQL).
     market_conds = []
     if chosen_market == "global":
         market_conds.append(or_(Job.market == "global", Job.remote.is_(True)))
     elif chosen_market in MARKETS:
         market_conds.append(Job.market == chosen_market)
+    if inferred_field:
+        market_conds.append(or_(Job.field == inferred_field, Job.field == ""))
 
     email_jobs = s.scalars(
         select(Job)
         .options(defer(Job.raw_text))
         .where(_recent(14), *market_conds, Job.direct_email != "")
         .order_by(Job.posted_at.desc())
-        .limit(45)
+        .limit(120)
     ).all()
     seen_ids = {j.id for j in email_jobs}
     recent = list(email_jobs)
-    if len(recent) < 25:
+
+    strong: list[tuple[int, Job, list[str]]] = []
+    weak: list[tuple[int, Job, list[str]]] = []
+
+    def _score_batch(jobs_batch: list[Job]) -> None:
+        for j in jobs_batch:
+            fit = matching.score(j, p)
+            if fit.blocked:
+                continue
+            rank = fit.score + (15 if j.direct_email else 0) + (8 if j.is_hidden else 0)
+            entry = (rank, j, fit.reasons[:3])
+            if fit.score >= matching.MATCH_THRESHOLD:
+                strong.append(entry)
+            else:
+                weak.append(entry)
+
+    _score_batch(email_jobs)
+
+    if len(strong) < 3:
         extra = s.scalars(
             select(Job)
             .options(defer(Job.raw_text))
             .where(_recent(14), *market_conds)
             .order_by(Job.posted_at.desc())
-            .limit(45)
+            .limit(120)
         ).all()
-        recent.extend(j for j in extra if j.id not in seen_ids)
+        extra_new = [j for j in extra if j.id not in seen_ids]
+        recent.extend(extra_new)
+        _score_batch(extra_new)
 
-    scored: list[tuple[int, Job, list[str]]] = []
-    for j in recent:
-        fit = matching.score(j, p)
-        if fit.blocked:
-            continue
-        rank = fit.score + (15 if j.direct_email else 0) + (8 if j.is_hidden else 0)
-        scored.append((rank, j, fit.reasons[:3]))
-    scored.sort(key=lambda x: (x[0], x[1].posted_at or datetime.min.replace(tzinfo=timezone.utc)), reverse=True)
+    sort_key = lambda x: (x[0], x[1].posted_at or datetime.min.replace(tzinfo=timezone.utc))
+    strong.sort(key=sort_key, reverse=True)
+    weak.sort(key=sort_key, reverse=True)
 
-    picks = scored[:3]
+    picks = strong[:3] or weak[:3]
     if not picks:
-        fallback_jobs = [j for j in recent if j.market in chosen_markets][:3] or recent[:3]
+        same_field = [j for j in recent if not inferred_field or job_fields.of_job(j) == inferred_field]
+        fallback_jobs = [j for j in same_field if j.market in chosen_markets][:3] or same_field[:3]
         picks = [(60, j, ["Fresh hiring post"]) for j in fallback_jobs]
 
     if not picks:

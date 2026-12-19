@@ -182,3 +182,106 @@ def test_try_demo_rejects_missing_pdf_honeypot_non_pdf_and_enforces_rate_limit(c
     assert blocked.status_code == 429
     assert "Retry-After" in blocked.headers
     assert "Sign in free" in blocked.json()["error"]
+
+
+def test_try_demo_never_matches_teaching_or_non_tech_open_roles_for_edtech_software_engineer(client):
+    from sonar import career, matching
+    from sonar.models import Job, Profile
+
+    j_tech = make_job(
+        url="https://linkedin.com/posts/cisco-swe-1",
+        title="IT Software Engineer",
+        company="Cisco",
+        location="Bengaluru",
+        cities=["Bengaluru"],
+        role_category="software",
+        job_type="full_time",
+        level="experienced",
+        skills=["react", "node.js", "typescript"],
+        direct_email="jobs@talentjobora.com",
+        is_hidden=True,
+    )
+    j_tech_board = make_job(
+        url="https://careers.acme.in/fullstack-2",
+        title="Senior Full-Stack Engineer",
+        company="Acme Fintech",
+        location="Bengaluru",
+        cities=["Bengaluru"],
+        role_category="software",
+        job_type="full_time",
+        level="experienced",
+        skills=["typescript", "react", "golang"],
+        direct_email="",
+        is_hidden=False,
+    )
+    j_teaching = make_job(
+        url="https://linkedin.com/posts/brightpath-teaching-1",
+        title="Teaching and Non-Teaching Positions",
+        company="Bright Path Education Solution",
+        location="Delhi",
+        cities=["Delhi"],
+        field="tech",  # even a stale DB row misclassified as tech must be blocked
+        role_category="other",
+        job_type="full_time",
+        level="",
+        skills=[],
+        direct_email="hr@brightpath.in",
+        raw_text="Hiring teachers and non-teaching staff for Delhi school campus. Curriculum planning and tutoring.",
+        is_hidden=True,
+    )
+    j_open = make_job(
+        url="https://linkedin.com/posts/brightpath-open-2",
+        title="Open role",
+        company="Bright Path Education Solution",
+        location="Noida",
+        cities=["Noida"],
+        role_category="other",
+        job_type="full_time",
+        level="",
+        skills=[],
+        direct_email="careers@brightpath.in",
+        raw_text="Multiple openings at Bright Path Education Solution Noida campus. Send your CV.",
+        is_hidden=True,
+    )
+
+    resume_text = (
+        "Akshat Singh\n"
+        "Full-Stack Engineer - React, SvelteKit, TypeScript.\n"
+        "Summary: Full-stack engineer with 4+ years building fast web products in fintech, edtech and video.\n"
+        "Founding Engineer, PrepAngel (May 2022 - present): Built an exam-prep platform with SvelteKit, "
+        "React, Node.js, Golang and Postgres.\n"
+        "Skills: TypeScript, React, SvelteKit, Node.js, Golang, PostgreSQL, AWS."
+    )
+
+    # Even with job_field="" (All jobs), a tech-only profile must block non-tech "other" jobs.
+    cp = career.analyze_resume(resume_text)
+    p = Profile(
+        user_id=0,
+        roles=(cp.get("roles") or [])[:4],
+        tracks=(cp.get("tracks") or [])[:4],
+        markets=["india"],
+        job_types=["internship", "full_time"],
+        remote_ok=True,
+        job_field="",
+        skills=cp.get("core_skills") or [],
+        experience_years=4,
+        resume_text=resume_text,
+        career_profile=cp,
+    )
+    with session_scope() as s:
+        assert matching.score(s.get(Job, j_teaching), p).blocked == "not a tech role"
+        assert matching.score(s.get(Job, j_open), p).blocked == "not a tech role"
+
+    pdf = make_pdf(resume_text)
+    r = client.post(
+        "/try",
+        files={"resume": ("akshat.pdf", pdf, "application/pdf")},
+        data={"name": "Akshat", "market": "india"},
+    )
+    assert r.status_code == 200
+    match_ids = [m["id"] for m in r.json()["matches"]]
+    assert j_teaching not in match_ids
+    assert j_open not in match_ids
+    assert j_tech in match_ids
+    assert j_tech_board in match_ids
+
