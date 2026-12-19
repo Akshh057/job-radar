@@ -13,6 +13,7 @@ it runs out, well under Bluesky's limit on new sessions.
 from __future__ import annotations
 
 import logging
+import re
 import time
 from datetime import datetime, timedelta, timezone
 from typing import Optional
@@ -90,6 +91,29 @@ def _full_text(record: dict) -> str:
     return raw.decode("utf-8", "replace")
 
 
+# Bluesky has many joke and parody accounts that "hire" for made-up places.
+_FICTION = re.compile(
+    r"\b(starfleet|star\s*fleet|tranquility base|hogwarts|ministry of magic|wayne enterprises|stark industries|"
+    r"umbrella corporation|aperture science|black mesa|weyland[- ]yutani|cyberdyne|dunder mifflin|initech|hooli|"
+    r"pied piper|monsters,? inc|wonka|galactic empire|rebel alliance|death star|the shire|mordor|gotham|"
+    r"springfield nuclear|vault[- ]tec|shinra|los pollos hermanos|sterling cooper|bluth company|krusty krab)\b", re.I)
+# Job-feed bots repost real openings and stay; parody and role-play accounts go.
+_NOT_A_PERSON = re.compile(r"\b(parody|satire|satirical|fictional|joke account|shitpost(?:s|ing)?|role-?play)\b", re.I)
+
+
+def is_joke_or_bot(post: dict) -> bool:
+    """A parody or satire account, or a post about a made-up company."""
+    author = post.get("author") or {}
+    who = " ".join([author.get("displayName") or "", (author.get("handle") or "").replace(".", " "),
+                    author.get("description") or ""])
+    if _NOT_A_PERSON.search(who):
+        return True
+    labels = [lbl.get("val", "") for lbl in (author.get("labels") or []) + (post.get("labels") or [])]
+    if any(v in ("parody", "satire", "spam") for v in labels):
+        return True
+    return bool(_FICTION.search((post.get("record") or {}).get("text", "") or ""))
+
+
 def to_raw(post: dict) -> Optional[dict]:
     """One searchPosts result -> the raw post dict sonar.ingest takes."""
     uri = post.get("uri", "")
@@ -100,6 +124,8 @@ def to_raw(post: dict) -> Optional[dict]:
         return None
     if record.get("reply"):
         return None  # replies are conversation, not openings
+    if is_joke_or_bot(post):
+        return None
     rkey = uri.rsplit("/", 1)[-1]
     try:
         posted = datetime.fromisoformat((record.get("createdAt") or post.get("indexedAt") or "").replace("Z", "+00:00"))
