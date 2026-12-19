@@ -69,7 +69,7 @@ def _age(job: Job) -> str:
 
 # ---------------------------------------------------------------- alerts
 
-def notify_matches(s, user_id: int, max_items: int = 3, digest: bool = False) -> int:
+def notify_matches(s, user_id: int, max_items: int = 3, digest: bool = False, key_suffix: str = "") -> int:
     user = s.get(User, user_id)
     if not user or user.alerts_paused:
         return 0
@@ -97,16 +97,29 @@ def notify_matches(s, user_id: int, max_items: int = 3, digest: bool = False) ->
             + (f"Why you: {', '.join(m.reasons)}\n" if m.reasons else "")
             + f"\n{shown.summary[:300]}"
         )
+        base_url = get_settings().base_url
         # WhatsApp shows the first three; Telegram shows all.
-        buttons = [
-            {"label": "Apply for me", "data": f"af:{job.id}"},
-            {"label": "Apply with me", "data": f"a:{job.id}"},
-            {"label": "Get a referral", "data": f"r:{job.id}"},
-            {"label": "Skip", "data": f"s:{job.id}"},
-        ]
-        link = ({"label": "Open post", "url": shown.post_url} if shown.post_url else
-                {"label": "See the job", "url": f"{get_settings().base_url}/jobs/{job.id}"})
-        notify(s, user_id, f"match:{m.id}", text, buttons, links=[link],
+        if shown.contact_locked:
+            buttons = ([{"label": "Write application", "data": f"a:{job.id}"}] if job.has_email else []) + [
+                {"label": "Get a referral", "data": f"r:{job.id}"},
+                {"label": "Skip", "data": f"s:{job.id}"},
+            ]
+            links = [
+                {"label": "See the job", "url": f"{base_url}/jobs/{job.id}"},
+                {"label": "Unlock contact (Pro)", "url": f"{base_url}/app/settings?next=/jobs/{job.id}#plan"},
+            ]
+        else:
+            buttons = (
+                [{"label": "Apply for me", "data": f"af:{job.id}"},
+                 {"label": "Apply with me", "data": f"a:{job.id}"}] if job.direct_email else []
+            ) + [
+                {"label": "Get a referral", "data": f"r:{job.id}"},
+                {"label": "Skip", "data": f"s:{job.id}"},
+            ]
+            links = [{"label": "Open post" if job.is_hidden else "Open listing",
+                      "url": shown.post_url or f"{base_url}/jobs/{job.id}"}]
+        msg_key = f"match:{m.id}:{key_suffix}" if key_suffix else f"match:{m.id}"
+        notify(s, user_id, msg_key, text, buttons, links=links,
                template_params=[f"{job.title} at {job.company or 'a company'} ({_age(job)})"])
         m.status = "notified"
         m.notified_at = now()
@@ -123,10 +136,40 @@ def notify_matches(s, user_id: int, max_items: int = 3, digest: bool = False) ->
     return min(len(rows), max_items)
 
 
+def send_trial_nudges(s, at: Optional[datetime] = None) -> int:
+    """Remind trial users on Telegram/WhatsApp right before their trial ends, and once after it expires."""
+    at = at or now()
+    rows = s.scalars(
+        select(User).where(
+            User.plan == "trial",
+            User.plan_until.is_not(None),
+            User.alerts_paused.is_(False),
+            User.plan_until >= at - timedelta(hours=72),
+            User.plan_until <= at + timedelta(hours=24),
+        )
+    ).all()
+    sent = 0
+    for u in rows:
+        if u.plan_until > at:
+            if notify(s, u.id, f"trial-ending:{u.id}",
+                      "Your Pro trial ends tomorrow. Keep instant alerts and hidden job contacts — "
+                      "one payment, never renews.",
+                      links=[{"label": "Get Pro", "url": _dash("/settings#plan")}]):
+                sent += 1
+        else:
+            if notify(s, u.id, f"trial-ended:{u.id}",
+                      "Your Pro trial ended. Alerts are back to one daily digest and hidden contacts are locked. "
+                      "Upgrade anytime to turn instant alerts back on.",
+                      links=[{"label": "Get Pro", "url": _dash("/settings#plan")}]):
+                sent += 1
+    return sent
+
+
 def send_digests(s, at: Optional[datetime] = None) -> int:
     """Send today's digest to free users whose morning it is. Runs a few times an hour; each
     person gets one a day because last_digest_at must be 20+ hours old."""
     at = at or now()
+    send_trial_nudges(s, at=at)
     st = get_settings()
     if st.free_alerts != "digest":
         return 0

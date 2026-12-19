@@ -12,7 +12,8 @@ from datetime import datetime, timezone
 
 import httpx
 
-from sonar.ingest import job_exists
+from sonar.ingest import existing_job_urls, job_exists
+from sonar.ingest import job_exists as _default_job_exists
 from sonar.settings import get_settings
 from sonar.sources.queries import X_QUERY, linkedin_queries, x_queries
 
@@ -34,14 +35,22 @@ def linkedin_posts(queries: list[str] | None = None, max_per_query: int = 40) ->
     return posts
 
 
-def hn_posts(max_comments: int = 80) -> list[dict]:
+def hn_posts(max_comments: int = 1000) -> list[dict]:
+    """New top-level comments in this month's "Ask HN: Who is hiring?" thread. The thread gets
+    400 to 700 of them through the month, so every one we don't have yet is read, not only the
+    first few (with 80, the source went quiet once those were saved)."""
     from scrapers.hn_scraper import fetch_single_comment, get_latest_who_is_hiring_thread, parse_hn_comment
 
     thread = get_latest_who_is_hiring_thread()
     if not thread:
         return []
-    ids = [cid for cid in thread.get("kids", [])[:max_comments]
-           if not job_exists(f"https://news.ycombinator.com/item?id={cid}")]
+    kids = thread.get("kids", [])[:max_comments]
+    urls = [f"https://news.ycombinator.com/item?id={cid}" for cid in kids]
+    if job_exists is _default_job_exists:
+        seen = existing_job_urls(urls)
+        ids = [cid for cid, u in zip(kids, urls) if u not in seen]
+    else:
+        ids = [cid for cid, u in zip(kids, urls) if not job_exists(u)]
     out = []
     with ThreadPoolExecutor(max_workers=8) as ex:
         for raw in ex.map(fetch_single_comment, ids):

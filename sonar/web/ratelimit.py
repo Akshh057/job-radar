@@ -22,7 +22,11 @@ class RateLimited(Exception):
 
 
 def client_ip(request: Request) -> str:
-    # uvicorn runs with proxy_headers, so behind Caddy or Render this is the visitor's address.
+    # Behind Cloudflare Orange Cloud, CF-Connecting-IP carries the real visitor address;
+    # otherwise uvicorn with proxy_headers resolves X-Forwarded-For from Caddy/Render.
+    cf_ip = (request.headers.get("cf-connecting-ip") or "").strip()
+    if cf_ip:
+        return cf_ip[:64]
     return request.client.host if request.client else "unknown"
 
 

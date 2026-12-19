@@ -41,7 +41,7 @@
         {% if j.job_type and j.job_type != 'unknown' %}<span class="m-sep" aria-hidden="true">·</span><span>{{ j.job_type.replace('_', ' ')|capitalize }}</span>{% endif %}
         {% if j.stipend_min %}<span class="m-sep" aria-hidden="true">·</span><span class="m-pay">{{ j.stipend_min|inr }}{% if j.stipend_max and j.stipend_max != j.stipend_min %}–{{ j.stipend_max|inr }}{% endif %}/mo</span>{% elif j.salary_range %}<span class="m-sep" aria-hidden="true">·</span><span class="m-pay">{{ (j.salary_range|pay_range)[:24] }}</span>{% endif %}
         <span class="m-sep" aria-hidden="true">·</span>
-        <span>{% if j.is_hidden %}{{ {'linkedin':'LinkedIn','x':'X','hn':'HN'}.get(j.source, j.source) }}{% else %}Careers page{% endif %}</span>
+        <span>{% if j.is_hidden %}{{ {'linkedin':'LinkedIn','x':'X','hn':'HN','bluesky':'Bluesky'}.get(j.source, j.source) }}{% else %}Careers page{% endif %}</span>
       </div>
     </div>
     <div class="m-meta">
@@ -52,6 +52,7 @@
   <div class="m-foot">
     <div class="m-reasons">
       {% if j.has_email %}<span class="m-chip m-chip-gmail">Direct email</span>{% endif %}
+      {% if see(j).contact_locked %}<a class="m-chip" href="/app/settings?next=/jobs/{{ j.id }}#plan" data-ph-event="upgrade_cta_clicked" data-ph-surface="matches_chip">Contact locked · Pro</a>{% endif %}
       {% for r in clean_tags %}<span class="m-chip">{{ r }}</span>{% endfor %}
     </div>
     {{ row_actions(j, show) }}

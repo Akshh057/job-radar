@@ -94,3 +94,20 @@ Each pair of Pro buttons shows only when both of its product ids are set.
 Free users get one digest of matches a day, around 8-9am in their first market; Pro and trial
 users get each match the minute it's found. `FREE_ALERTS=instant` turns the digest off and sends
 everyone alerts instantly, as before.
+
+## Bluesky hiring posts
+
+Bluesky's search only answers signed-in requests, so HiringSonar signs in with an app
+password (not your main password):
+
+1. Create a Bluesky account for HiringSonar (or use yours).
+2. In Bluesky, open Settings > Privacy and security > App passwords and add one.
+3. Set these and restart the worker:
+
+```
+BSKY_HANDLE=yourname.bsky.social
+BSKY_APP_PASSWORD=xxxx-xxxx-xxxx-xxxx
+```
+
+The worker then searches new English posts for hiring phrases every 10 minutes. Without
+these two lines, Bluesky is skipped.

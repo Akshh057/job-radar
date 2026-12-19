@@ -1,5 +1,5 @@
 /* HiringSonar home: the working fragments. Everything reads correctly without this file;
-   it adds filtering, live ages, the email controls, day tabs, the question pane and entrances. */
+   it adds live ages, the "how it works" row, day tabs, the question pane and the resume try-out. */
 (() => {
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const $ = (sel, root = document) => root.querySelector(sel);
@@ -10,7 +10,7 @@
     const m = Math.max(0, Math.round((Date.now() - new Date(iso)) / 60000));
     return m < 60 ? `${m}m` : m < 1440 ? `${Math.floor(m / 60)}h` : `${Math.floor(m / 1440)}d`;
   };
-  const tickAges = () => $$(".mp-age[data-posted], .ru-tag [data-posted]").forEach((el) => {
+  const tickAges = () => $$(".mp-age[data-posted], .ru-tag [data-posted], .sh [data-posted]").forEach((el) => {
     if (el.dataset.posted) el.textContent = ago(el.dataset.posted);
   });
   $$("[data-clock][data-posted]").forEach((el) => {
@@ -28,49 +28,8 @@
       $("[data-acts]", liveRow).hidden = true;
       $("[data-sent]", liveRow).hidden = false;
       ui.classList.remove("is-hover"); ui.classList.add("is-done");
-      $(".state-w", liveRow).textContent = "Sent";
+      $(".state-w", liveRow).textContent = "Ready";
     }));
-  }
-
-  /* ---------------------------------------------------------------- the email, written live */
-  const mail = $("[data-mail]");
-  if (mail) {
-    const status = $("[data-status]", mail);
-    const radios = (group, onPick) => {
-      const btns = $$('[role="radio"]', group);
-      const pick = (b) => {
-        btns.forEach((x) => { x.setAttribute("aria-checked", String(x === b)); x.tabIndex = x === b ? 0 : -1; });
-        onPick(b);
-      };
-      btns.forEach((b, i) => {
-        b.tabIndex = b.getAttribute("aria-checked") === "true" ? 0 : -1;
-        b.addEventListener("click", () => pick(b));
-        b.addEventListener("keydown", (e) => {
-          const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
-          if (!step) return;
-          e.preventDefault();
-          const n = btns[(i + step + btns.length) % btns.length]; n.focus(); pick(n);
-        });
-      });
-    };
-    const modes = $('.seg[aria-label="How it sends"]');
-    if (modes) radios(modes, (b) => {
-      const check = b.dataset.mode === "check";
-      status.textContent = check ? "Waiting for you: read it, edit it, then send" : "Sending now from your Gmail";
-      status.classList.toggle("wait", check);
-    });
-    const roles = $(".seg-roles");
-    if (roles) radios(roles, (b) => {
-      mail.classList.add("swap");
-      setTimeout(() => {
-        const set = (k, v) => { const el = $(`[data-${k}]`, mail); if (el) el.textContent = v; };
-        set("role", b.dataset.role); set("co", b.dataset.co); set("to", b.dataset.to);
-        set("subject", `${b.dataset.role} at ${b.dataset.co}`); set("hi", `Hey ${b.dataset.hi}`);
-        mail.classList.remove("swap");
-      }, reduce ? 0 : 180);
-    });
-    const tog = $("[data-follow-toggle]");
-    if (tog) tog.addEventListener("change", () => { $("[data-follow]", mail).hidden = !tog.checked; });
   }
 
   /* ---------------------------------------------------------------- this week, by day */
@@ -303,18 +262,4 @@
     form.addEventListener("submit", (e) => { e.preventDefault(); runTry(); });
   }
 
-  /* ---------------------------------------------------------------- entrances: heading, then text, then fragment */
-  if ("IntersectionObserver" in window) {
-    document.documentElement.classList.add("anim");
-    const groups = new Map();
-    $$(".rv").forEach((el) => {
-      const sec = el.closest("section") || document.body;
-      const list = groups.get(sec) || []; list.push(el); groups.set(sec, list);
-      el.style.setProperty("--rd", `${(list.length - 1) * 80}ms`);
-    });
-    const io = new IntersectionObserver((entries) => entries.forEach((e) => {
-      if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); }
-    }), { rootMargin: "0px 0px -8% 0px" });
-    $$(".rv").forEach((el) => io.observe(el));
-  }
 })();

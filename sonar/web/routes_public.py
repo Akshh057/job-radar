@@ -206,6 +206,12 @@ def _list(request: Request, s: Session, user, *, h1: str, title: str, descriptio
 
 # ---------------------------------------------------------------- pages
 
+# Homepage feed sources: company career pages and Y Combinator, plus social posts (is_hidden).
+# Never the job-board feeds (Remotive, RemoteOK, Himalayas...), since those are already listed elsewhere.
+_CAREER_SOURCES = ("greenhouse", "lever", "ashby", "smartrecruiters", "yc")
+_HOME_MARKETS = ("us", "global", "europe")
+
+
 @router.get("/")
 def home(request: Request, s: Session = Depends(get_db), user=Depends(current_user)):
     from sonar.sources.boards import load_boards
@@ -214,11 +220,18 @@ def home(request: Request, s: Session = Depends(get_db), user=Depends(current_us
     if user:
         return RedirectResponse("/company" if user.role == "company" else "/app", 303)
 
-    base = _recent(7)
+    found = or_(Job.is_hidden.is_(True), Job.source.in_(_CAREER_SOURCES))
+    base = and_(_recent(7), found)
     week = s.scalar(select(func.count()).select_from(Job).where(base)) or 0
     recent = s.scalars(select(Job).where(base).order_by(Job.posted_at.desc()).limit(60)).all()
     recent = [contact.view(j, None) for j in recent]  # signed-out page: no poster contact
-    # Hero: the freshest posts that carry the poster's own words, so the panel reads like the real post.
+    # The sonar cards: remote roles open to the US, Europe or anywhere, ones with a listed salary first.
+    remote = s.scalars(select(Job).where(base, Job.remote.is_(True), Job.market.in_(_HOME_MARKETS))
+                       .order_by(Job.posted_at.desc()).limit(20)).all()
+    remote = [contact.view(j, None) for j in remote]
+    pool = list(remote) + [j for j in recent if j not in remote]
+    radar = ([j for j in pool if j.salary_range or j.stipend_max] + [j for j in pool if not (j.salary_range or j.stipend_max)])[:3]
+    # "How it works": the freshest posts that carry the poster's own words.
     hero = [j for j in recent if j.is_hidden and j.raw_text][:6] or recent[:6]
     # This week, by day (UTC dates), newest day first; at most 8 roles shown per day.
     days: dict = {}
@@ -231,11 +244,8 @@ def home(request: Request, s: Session = Depends(get_db), user=Depends(current_us
         "name": "Today" if d == today else "Yesterday" if d == today - timedelta(days=1) else d.strftime("%A"),
         "date": d.strftime("%-d %b"), "jobs": items[:8], "count": len(items),
     } for d, items in sorted(days.items(), reverse=True)[:5]]
-    # Three real roles with an email address, for the email the page writes live.
-    mail_jobs = [j for j in recent if j.has_email and j.company][:3] or recent[:3]
     return render(request, "landing.html", {
-        "user": user, "week": week, "hero": hero, "day_tabs": day_tabs, "mail_jobs": mail_jobs,
-        # The panel lists the hero posts first, then the rest of the week (hidden until the filter needs them).
+        "user": user, "week": week, "hero": hero, "day_tabs": day_tabs, "radar": radar,
         "panel": hero + [j for j in recent if j not in hero],
         "boards": len(load_boards()),
     })

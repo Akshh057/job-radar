@@ -78,6 +78,10 @@ class Settings(BaseSettings):
 
     # X (Twitter) API v2 recent search, optional paid source.
     x_bearer_token: str = ""
+    # Bluesky hiring posts (sonar.sources.bluesky): a Bluesky account's handle and an app password
+    # (Bluesky > Settings > Privacy and security > App passwords). Empty = Bluesky is skipped.
+    bsky_handle: str = ""
+    bsky_app_password: str = ""
 
     # Hiring-manager email finder (optional verification APIs; falls back to free MX + SMTP check).
     hunter_api_key: str = ""
@@ -131,7 +135,7 @@ class Settings(BaseSettings):
     digest_max_items: int = 5
     # Post-only jobs: the poster's name and how to reach them show only to Pro and trial users.
     contact_paywall: bool = True
-    trial_days: int = 7
+    trial_days: int = 3
     # Invite a friend: extra free applications a day for each invited friend who uploads a resume.
     invite_bonus_applies: int = 5
     # Hard safety cap for every plan, so a student's Gmail never looks like a spammer.

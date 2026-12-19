@@ -123,7 +123,8 @@ def concise_reasons(reasons: Optional[list[str]], job=None, limit: int = 3) -> l
     return out
 
 
-_SOURCE_LABELS = {"linkedin": "LinkedIn post", "x": "X post", "hn": "Hacker News", "yc": "Y Combinator"}
+_SOURCE_LABELS = {"linkedin": "LinkedIn post", "x": "X post", "hn": "Hacker News", "bluesky": "Bluesky post",
+                  "yc": "Y Combinator"}
 _TYPE_LABELS = {"internship": "Internship", "full_time": "Full-time", "contract": "Contract"}
 _SAME_RANGE = re.compile(r"^\s*(.+?)\s*[-–—]\s*\1\s*$")
 
@@ -199,7 +200,8 @@ def render(request: Request, name: str, ctx: dict | None = None, status_code: in
     ctx.setdefault("see", lambda job: contact.view(job, viewer))
     ctx.setdefault("is_pro", contact.is_pro(viewer))
     flash = request.session.pop("flash", None)
-    return templates.TemplateResponse(request, name, {"flash": flash, **ctx}, status_code=status_code)
+    ph_event = request.session.pop("ph_event", None)
+    return templates.TemplateResponse(request, name, {"flash": flash, "ph_event": ph_event, **ctx}, status_code=status_code)
 
 
 def flash(request: Request, msg: str) -> None:
