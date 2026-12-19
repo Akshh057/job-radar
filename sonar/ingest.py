@@ -43,6 +43,16 @@ def job_exists(post_url: str) -> bool:
         return s.scalar(select(Job.id).where(Job.id == job_id_for(post_url))) is not None
 
 
+def existing_job_urls(urls: list[str]) -> set[str]:
+    """Batch version of job_exists: one query instead of N transactions."""
+    if not urls:
+        return set()
+    by_id = {job_id_for(u): u for u in urls}
+    with session_scope() as s:
+        found = set(s.scalars(select(Job.id).where(Job.id.in_(by_id))))
+    return {u for jid, u in by_id.items() if jid in found}
+
+
 def _posted_at(post_url: str, fallback: Optional[datetime]) -> datetime:
     dt = heuristics.extract_linkedin_timestamp(post_url)
     return dt or fallback or datetime.now(timezone.utc)
@@ -56,7 +66,10 @@ def _build_job(raw: dict, max_age_days: float) -> Optional[dict]:
     if not listed:
         if raw.get("source", "linkedin") == "linkedin" and not heuristics.is_post_fresh(url, max_age_days):
             return None
-        if heuristics.is_rant_or_discussion(text) or not heuristics.is_hiring_post(text):
+        # A top-level comment in "Ask HN: Who is hiring?" is an opening by the thread's own rules, and
+        # reads "Acme | Backend Engineer | Remote | $150k" with no "we're hiring" in it; the keyword
+        # filter dropped every one of them.
+        if raw.get("source") != "hn" and (heuristics.is_rant_or_discussion(text) or not heuristics.is_hiring_post(text)):
             return None
 
     base = {
@@ -96,7 +109,7 @@ def _build_job(raw: dict, max_age_days: float) -> Optional[dict]:
     parsed = heuristics.parse_job_post(
         raw_text=text, post_url=url, poster_name=base["poster_name"],
         poster_headline=base["poster_title"], max_age_days=max_age_days,
-    ) if base["source"] in ("linkedin", "x") else raw.get("parsed")
+    ) if base["source"] in ("linkedin", "x", "bluesky") else raw.get("parsed")
     if not parsed:
         return None
     location = parsed.get("location", "")

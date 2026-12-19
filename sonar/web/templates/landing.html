@@ -22,7 +22,7 @@
 {% macro pay(f) %}{% if f.stipend_min %}{{ f.stipend_min|inr }}{% if f.stipend_max and f.stipend_max != f.stipend_min %} – {{ f.stipend_max|inr }}{% endif %}/mo{% elif f.salary_range %}{{ (f.salary_range|pay_range)[:28] }}{% endif %}{% endmacro %}
 {% macro age(f) %}{% if f.posted_at %}<span data-posted="{{ f.posted_at.isoformat() }}">{{ f.posted_at|age }}</span> ago{% else %}New{% endif %}{% endmacro %}
 
-{% set SRC = {'linkedin': 'LinkedIn post', 'x': 'X post', 'hn': 'Hacker News thread', 'yc': 'Y Combinator', 'remotive': 'Remotive', 'remoteok': 'RemoteOK', 'himalayas': 'Himalayas', 'arbeitnow': 'Arbeitnow', 'jobicy': 'Jobicy', 'wwr': 'We Work Remotely', 'greenhouse': 'Career page', 'lever': 'Career page', 'ashby': 'Career page', 'smartrecruiters': 'Career page'} %}
+{% set SRC = {'linkedin': 'LinkedIn post', 'x': 'X post', 'hn': 'Hacker News thread', 'bluesky': 'Bluesky post', 'yc': 'Y Combinator', 'remotive': 'Remotive', 'remoteok': 'RemoteOK', 'himalayas': 'Himalayas', 'arbeitnow': 'Arbeitnow', 'jobicy': 'Jobicy', 'wwr': 'We Work Remotely', 'greenhouse': 'Career page', 'lever': 'Career page', 'ashby': 'Career page', 'smartrecruiters': 'Career page'} %}
 {% macro where(f) %}{{ f.company or 'Company not named' }}{% if f.location %} · {{ f.location.split(',')[0] }}{% elif f.remote %} · Remote{% endif %}{% endmacro %}
 {% macro posted(f) %}data-posted="{{ f.posted_at.isoformat() if f.posted_at else '' }}"{% endmacro %}
 

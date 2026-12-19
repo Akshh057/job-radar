@@ -26,6 +26,7 @@ def schedule() -> list[tuple[str, int, bool]]:
         ("scrape_linkedin", 300, True),
         ("scrape_x", 900, True),  # free path through Google News; the paid X API if X_BEARER_TOKEN is set
         ("scrape_hn", 3600, True),
+        ("scrape_bluesky", 600, bool(s.bsky_handle and s.bsky_app_password)),  # official API, needs an app password
         ("scrape_feeds", 2 * 3600, True),   # Y Combinator, Remotive, RemoteOK, Himalayas, Arbeitnow, Jobicy, WWR
         ("scrape_boards", 3 * 3600, True),  # company career pages change slowly
         ("discover_funded", 12 * 3600, True),  # recently funded startups + auto-discovered ATS boards
