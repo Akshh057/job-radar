@@ -32,6 +32,34 @@
   {%- if user %}
   ph.identify({{ user.id|string|tojson }}, { role: {{ (user.role or "student")|tojson }} });
   {%- endif %}
+  {%- if ph_event %}
+  ph.capture({{ ph_event.name|tojson }}, {{ (ph_event.props or {})|tojson }});
+  {%- endif %}
+  function trackDom() {
+    d.querySelectorAll("[data-ph-view]").forEach(function (el) {
+      ph.capture(el.getAttribute("data-ph-view"), {
+        surface: el.getAttribute("data-ph-surface") || "",
+        plan: el.getAttribute("data-ph-plan") || ""
+      });
+    });
+  }
+  if (d.readyState === "loading") d.addEventListener("DOMContentLoaded", trackDom); else trackDom();
+  d.addEventListener("click", function (e) {
+    var el = e.target && e.target.closest ? e.target.closest("[data-ph-event]") : null;
+    if (!el || el.tagName === "FORM") return;
+    ph.capture(el.getAttribute("data-ph-event"), {
+      surface: el.getAttribute("data-ph-surface") || "",
+      plan: el.getAttribute("data-ph-plan") || ""
+    });
+  }, true);
+  d.addEventListener("submit", function (e) {
+    var el = e.target && e.target.closest ? e.target.closest("form[data-ph-event]") : null;
+    if (!el) return;
+    ph.capture(el.getAttribute("data-ph-event"), {
+      surface: el.getAttribute("data-ph-surface") || "",
+      plan: el.getAttribute("data-ph-plan") || ""
+    });
+  }, true);
   var loaded = false;
   function load() {
     if (loaded) return;

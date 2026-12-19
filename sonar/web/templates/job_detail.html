@@ -43,7 +43,7 @@
         {% endif %}
       </div>
       {% if job.contact_locked %}
-        <div class="jd-lock" style="border:1px dashed var(--line, #d0d0e0);border-radius:12px;padding:14px 16px;margin:4px 0 12px">
+        <div class="jd-lock" data-ph-view="paywall_viewed" data-ph-surface="job_detail" style="border:1px dashed var(--line, #d0d0e0);border-radius:12px;padding:14px 16px;margin:4px 0 12px">
           <p style="margin:0 0 6px"><strong>Who posted it, and how to reach them</strong></p>
           <ul class="small" style="margin:0 0 10px;padding-left:18px">
             <li>The poster's name and role</li>
@@ -51,12 +51,12 @@
             <li>The original post, to message them directly</li>
           </ul>
           {% if user and user.role == 'student' and not user.trial_used %}
-          <form method="post" action="/app/settings/trial"><button class="btn btn-apply-hero btn-lg" style="width:100%" type="submit">Try Pro free for {{ settings().trial_days }} days</button></form>
+          <form method="post" action="/app/settings/trial" data-ph-event="trial_started" data-ph-surface="job_detail"><input type="hidden" name="next" value="/jobs/{{ job.id }}"><button class="btn btn-apply-hero btn-lg" style="width:100%" type="submit">Try Pro free for {{ settings().trial_days }} days</button></form>
           <p class="muted small" style="margin:8px 0 0">No card. It just ends.</p>
           {% elif user and user.role == 'student' %}
-          <a class="btn btn-apply-hero btn-lg" style="width:100%" href="/app/settings#plan">Get Pro to see the contact</a>
+          <a class="btn btn-apply-hero btn-lg" style="width:100%" href="/app/settings?next=/jobs/{{ job.id }}#plan" data-ph-event="upgrade_cta_clicked" data-ph-surface="job_detail">Get Pro to see the contact</a>
           {% else %}
-          <a class="btn btn-apply-hero btn-lg" style="width:100%" rel="nofollow" href="/login?next=/jobs/{{ job.id }}&amp;ref=job-contact">Sign up free to unlock it</a>
+          <a class="btn btn-apply-hero btn-lg" style="width:100%" rel="nofollow" href="/login?next=/jobs/{{ job.id }}&amp;ref=job-contact" data-ph-event="upgrade_cta_clicked" data-ph-surface="job_detail_anon">Sign up free to unlock it</a>
           <p class="muted small" style="margin:8px 0 0">New accounts get Pro free for {{ settings().trial_days }} days. No card.</p>
           {% endif %}
         </div>

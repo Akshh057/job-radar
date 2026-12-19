@@ -52,12 +52,17 @@ def _ctx(s: Session, user: User, **kw) -> dict:
                           .group_by(Application.status)).all())
     name = (user.name or user.email or "").strip()
     initials = "".join(w[0] for w in name.replace("@", " ").split()[:2]).upper() or "?"
+    plan = plans.effective_plan(user)
+    trial_days_left = 0
+    if plan == "trial" and user.plan_until:
+        secs = (user.plan_until - datetime.now(timezone.utc)).total_seconds()
+        trial_days_left = max(1, int((secs + 86399) // 86400)) if secs > 0 else 0
     shell = {
         "initials": initials, "name": user.name or user.email.split("@")[0],
         "open": counts.get("new", 0) + counts.get("notified", 0),
         "apps": sum(apps.values()), "replies": sum(apps.get(k, 0) for k in ("replied", "interview", "offer")),
         "sent_today": actions.sent_today(s, user.id), "daily_limit": plans.daily_limit(user),
-        "plan": plans.effective_plan(user),
+        "plan": plan, "trial_days_left": trial_days_left,
     }
     return {"user": user, "nav_counts": counts, "shell": shell, **kw}
 
@@ -537,17 +542,36 @@ def interview_decline(invite_id: int, user: User = Depends(require_user), s: Ses
     return RedirectResponse("/app", 303)
 
 
+def _preferred_currency(request: Request, markets: list[str]) -> str:
+    explicit = (request.query_params.get("currency") or "").strip().upper()
+    if explicit in ("INR", "USD"):
+        return explicit
+    country = (request.headers.get("cf-ipcountry") or "").strip().upper()
+    if country == "IN":
+        return "INR"
+    if country and country != "XX":
+        return "USD"
+    return "INR" if (markets or ["india"])[0] == "india" else "USD"
+
+
+def _safe_next(path: str) -> str:
+    return path if path and path.startswith("/") and not path.startswith("//") else ""
+
+
 @router.get("/settings")
 def settings_page(request: Request, user: User = Depends(require_user), s: Session = Depends(get_db)):
     st = get_settings()
     chats = s.scalars(select(ChannelLink).where(ChannelLink.user_id == user.id)).all()
     tg_url = f"https://t.me/{st.telegram_bot_username}?start={connect_code(user.id)}" if st.telegram_bot_username else ""
     p = _profile(s, user)
+    mkts = effective_markets(p)
     return render(request, "app_settings.html", _ctx(
         s, user, chats=chats, tg_url=tg_url, gmail_ok=gmail.gmail_connected(s, user.id),
-        p=p, market_names=[MARKET_LABELS[m] for m in effective_markets(p)],
+        p=p, market_names=[MARKET_LABELS[m] for m in mkts],
         field_label=job_fields.LABELS.get(p.job_field, "All jobs"),
         plan=plans.effective_plan(user), plan_text=plans.describe(user),
+        show_currency=_preferred_currency(request, mkts),
+        upgrade_next=_safe_next(request.query_params.get("next", "")),
         sent_today=actions.sent_today(s, user.id), daily_limit=plans.daily_limit(user),
         invite_url=f"{st.base_url.rstrip('/')}/i/{invites.code_for(s, user)}", invite=invites.stats(s, user)))
 
@@ -647,14 +671,17 @@ def clear_history(request: Request, user: User = Depends(require_user), s: Sessi
 
 
 @router.post("/settings/trial")
-def start_trial(request: Request, user: User = Depends(require_user), s: Session = Depends(get_db)):
+def start_trial(request: Request, next: str = Form(""), user: User = Depends(require_user), s: Session = Depends(get_db)):
     u = s.get(User, user.id)
+    was_free = plans.effective_plan(u) == "free"
     flash(request, plans.start_trial(u))
     if plans.effective_plan(u) == "trial":  # matches waiting for the daily digest go out now
         from sonar.queue import enqueue
 
         enqueue(s, "notify_matches", {"user_id": u.id}, dedupe_key=f"notify_matches:{u.id}")
-    return RedirectResponse("/app/settings", 303)
+        if was_free:
+            request.session["ph_event"] = {"name": "trial_started", "props": {"next": _safe_next(next) or "/app/settings"}}
+    return RedirectResponse(_safe_next(next) or "/app/settings", 303)
 
 
 @router.post("/settings/delete")

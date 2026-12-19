@@ -27,10 +27,17 @@ def _return_url() -> str:
     return f"{get_settings().base_url}/payments/return"
 
 
+def _safe_next(path: str) -> str:
+    return path if path and path.startswith("/") and not path.startswith("//") else ""
+
+
 @router.post("/app/upgrade")
-def upgrade(request: Request, plan: str = Form(...), user: User = Depends(require_user), s: Session = Depends(get_db)):
+def upgrade(request: Request, plan: str = Form(...), next: str = Form(""),
+            user: User = Depends(require_user), s: Session = Depends(get_db)):
     if plan not in payments.PRO_USD + payments.PRO_INR or not payments.enabled(plan):
         raise HTTPException(404)
+    if _safe_next(next):
+        request.session["upgrade_next"] = next
     try:
         url = payments.start_checkout(s, plan, return_url=_return_url(), user=user)
     except payments.DodoError:
@@ -85,7 +92,10 @@ def payment_return(request: Request, payment_id: str = "", status: str = "", s: 
             return RedirectResponse(f"/jobs/{pay.job_id}" if pay.job_id else "/jobs", 303)
         flash(request, f"Payment received. Pro is on until {s.get(User, pay.user_id).plan_until:%d %b}." if pay.user_id
               else "Payment received.")
-        return RedirectResponse("/app/settings", 303)
+        request.session["ph_event"] = {"name": "payment_completed",
+                                       "props": {"plan": pay.kind, "currency": pay.currency}}
+        dest = _safe_next(request.session.pop("upgrade_next", "")) or "/app/settings"
+        return RedirectResponse(dest, 303)
     log.info("payment return %s not granted: %s", payment_id, reason)
     flash(request, "The payment didn't go through, so nothing was charged. You can try again."
           if status in ("failed", "cancelled") else

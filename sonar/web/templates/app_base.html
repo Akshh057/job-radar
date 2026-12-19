@@ -21,6 +21,11 @@
       <a href="/jobs?field=tech"><span>All tech jobs</span></a>
       <a href="/jobs?field=other"><span>Sales, ops &amp; more</span></a>
     </nav>
+    {% if shell.plan == 'free' %}
+    <div style="padding:10px 12px 0"><a class="btn btn-primary" style="width:100%;text-align:center" href="/app/settings#plan" data-ph-event="upgrade_cta_clicked" data-ph-surface="sidebar">Upgrade to Pro</a></div>
+    {% elif shell.plan == 'trial' and shell.trial_days_left %}
+    <div style="padding:10px 12px 0"><a class="btn" style="width:100%;text-align:center" href="/app/settings#plan" data-ph-event="upgrade_cta_clicked" data-ph-surface="sidebar_trial">Trial · {{ shell.trial_days_left }}d left</a></div>
+    {% endif %}
     <div class="app-me">
       <span class="app-av" aria-hidden="true">{{ shell.initials }}</span>
       <div class="app-me-text">
@@ -32,7 +37,13 @@
   </aside>
   <header class="app-top">
     <a class="app-mark" href="/app"><img src="/static/icons/favicon-32.png" alt="" width="24" height="24">{{ settings().app_name }}</a>
+    {% if shell.plan == 'free' %}
+    <a class="app-top-plan" href="/app/settings#plan" data-ph-event="upgrade_cta_clicked" data-ph-surface="mobile_bar">Upgrade</a>
+    {% elif shell.plan == 'trial' and shell.trial_days_left %}
+    <a class="app-top-plan" href="/app/settings#plan" data-ph-event="upgrade_cta_clicked" data-ph-surface="mobile_trial">Trial · {{ shell.trial_days_left }}d left</a>
+    {% else %}
     <a class="app-top-plan" href="/app/settings">{{ shell.sent_today }}/{{ shell.daily_limit }} today</a>
+    {% endif %}
     <form method="post" action="/logout"><button class="app-out" type="submit">Sign out</button></form>
   </header>
   <main id="app-main" class="app-content">

@@ -52,6 +52,7 @@
   <div class="m-foot">
     <div class="m-reasons">
       {% if j.has_email %}<span class="m-chip m-chip-gmail">Direct email</span>{% endif %}
+      {% if see(j).contact_locked %}<a class="m-chip" href="/app/settings?next=/jobs/{{ j.id }}#plan" data-ph-event="upgrade_cta_clicked" data-ph-surface="matches_chip">Contact locked · Pro</a>{% endif %}
       {% for r in clean_tags %}<span class="m-chip">{{ r }}</span>{% endfor %}
     </div>
     {{ row_actions(j, show) }}
