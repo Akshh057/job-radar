@@ -185,6 +185,7 @@ body.job-page > main.plain { padding-top: clamp(1rem, 2vw, 1.75rem); }
 @media (min-width: 900px) {
   .jd-grid {
     grid-template-columns: minmax(0, 1fr) 340px;
+    grid-template-rows: auto 1fr;
     grid-template-areas:
       "hero side"
       "body side";
