@@ -12,8 +12,8 @@ ExecStart=/opt/hiringsonar/.venv/bin/python -m sonar api --host 127.0.0.1 --port
 Restart=always
 RestartSec=5
 TimeoutStopSec=15
-MemoryHigh=180M
-MemoryMax=260M
+MemoryHigh=1500M
+MemoryMax=2500M
 # Makes /var/cache/hiringsonar-pages, owned by opc, for PAGE_CACHE_DIR (see .env.example).
 CacheDirectory=hiringsonar-pages
 
