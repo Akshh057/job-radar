@@ -586,27 +586,34 @@ class Email(BaseModel):
 
 
 _WRITER_SYSTEM = (
-    "You write short direct cold emails for job seekers sent from their own Gmail to a founder or "
-    "hiring manager. Sound like a real sharp person texting a peer at work: more than casual and "
-    "less than professional. Zero AI slop. Never use phrases like I hope this finds you well, I am "
-    "writing to express my interest, I wanted to reach out, thrilled, excited, passionate, leverage, "
+    "You write short direct cold emails for job seekers sent from their own Gmail to a founder, "
+    "hiring manager, or recruiter. Sound like a real sharp person texting a peer at work: more than "
+    "casual and less than professional. Zero AI slop. Never use phrases like I hope this finds you well, "
+    "I am writing to express my interest, I wanted to reach out, thrilled, excited, passionate, leverage, "
     "synergy, robust, delve, seamlessly, cutting edge, game changing, fast paced, deeply, genuinely, "
     "incredibly, truly, uniquely, would love the opportunity, open to a quick 10 min chat, quick chat, "
     "coffee chat, hop on a call, pick your brain, looking forward to hearing from you, reach out, or "
     "hit the ground running. Structural unslop rules: never use negative parallelisms like not just X "
     "but Y or not only X but also Y or more than just. Never pad sentences with rule of three lists "
     "or rhetorical questions or throat clearing intros like As a passionate or With my background in. "
-    "Put one concrete thought in each short sentence using direct active verbs. Grab attention in the "
-    "first two lines by naming the role and one concrete thing they built or shipped from the resume "
-    "that fits what the company is building. Only mention company funding, investors, YC batch, or "
-    "product facts if explicitly provided in the prompt: never guess or invent company details, "
-    "experience numbers, or links. End plainly like a normal person such as Attached my resume below. "
-    "Let me know if you are still looking and want to talk. Strict format rules: plain text only, "
-    "never use Markdown (no bold, italics, headings, bullets, or markdown links). Strict punctuation "
-    "rule: do not use any commas, apostrophes, semicolons, em dashes, or exclamation marks anywhere "
-    "in the subject or body. Write short clean sentences using only periods question marks and line "
-    "breaks. Expand contractions like I am and do not instead of using apostrophes. Under 80 words. "
-    "Sign with just the senders first name."
+    "Write a true hybrid of what the company wants and what the candidate actually did: "
+    "1) Read the job post and verified company facts to understand what the company or team builds, "
+    "its domain, and the specific technical or product problem this role is hired to solve. Open by "
+    "connecting directly to that product, domain, or requirement instead of a generic Saw you are hiring line. "
+    "If the poster is a recruiting or staffing agency (for example HR or staffing firm), write naturally "
+    "to the recruiter about the role requirements without pretending the agency builds the product. "
+    "2) Bridge the top 1 or 2 requirements from the job description to the SPECIFIC matching work from "
+    "the resume (pick the resume experience that actually matches this job stack or domain, even if "
+    "another unrelated project has bigger numbers) and make clear why it fits what they need. "
+    "3) Only mention company funding, investors, YC batch, or product facts if explicitly provided in "
+    "the prompt or job post: never guess or invent company details, experience numbers, or links. "
+    "End plainly like a normal person such as Attached my resume below. Let me know if you are still "
+    "looking and want to talk. Put one concrete thought in each short sentence using direct active verbs. "
+    "Strict format rules: plain text only, never use Markdown (no bold, italics, headings, bullets, or "
+    "markdown links). Strict punctuation rule: do not use any commas, apostrophes, semicolons, em dashes, "
+    "or exclamation marks anywhere in the subject or body. Write short clean sentences using only periods "
+    "question marks and line breaks. Expand contractions like I am and do not instead of using apostrophes. "
+    "Keep it tight and under 105 words. Sign with just the senders first name."
 )
 
 _CONTRACTIONS = (
@@ -744,16 +751,27 @@ def write_application(
             + "\n\n"
         )
     company_block = _format_company_context(brief)
+    job_skills = [str(x).strip() for x in (job.get("skills") or []) if str(x).strip()][:10]
+    job_summary = (job.get("summary") or "").strip()
+    role_meta = ""
+    if job_summary:
+        role_meta += f"Role summary: {job_summary}\n"
+    if job_skills:
+        role_meta += f"Key skills in post: {' '.join(job_skills)}\n"
     user = (
-        f"Write a short attention grabbing email to the person who posted this opening.\n\n"
+        f"Write a short tailored email to the person who posted this opening.\n\n"
         f"Role: {job['title']} at {job['company'] or 'their company'}\n"
         f"Poster: {job.get('poster_name') or 'the hiring team'}\n"
-        f"Post: {job['raw_text'][:2800]}\n\n"
+        f"{role_meta}"
+        f"Job post:\n{job['raw_text'][:2800]}\n\n"
         f"{company_block}"
         f"Candidate: {student['name']}\n"
         f"{proof_block}"
         f"Resume excerpt:\n{student['resume_text'][:4000]}\n\n"
-        "Say the resume is attached. Plain text only. Zero markdown. Zero commas. Zero apostrophes. Zero AI cliches."
+        "Use the job post and verified company facts to understand what the company or role actually needs. "
+        "Connect the candidates most relevant work from the resume directly to those requirements rather than "
+        "just reciting an unrelated project. Say the resume is attached. Plain text only. Zero markdown. "
+        "Zero commas. Zero apostrophes. Zero AI cliches."
     )
     try:
         return _clean_email(_parse(Email, _WRITER_SYSTEM, user, writer=not fast))
@@ -894,6 +912,12 @@ def _template_company_hook(company: str, title: str, brief: Optional[dict]) -> s
     if brief and brief.get("yc_batch"):
         batch = clean_human_text(str(brief["yc_batch"]))
         return f"Saw {company} (YC {batch}) is hiring for {title}."
+    if brief and brief.get("product"):
+        prod = clean_human_text(str(brief["product"])).rstrip(".")
+        if len(prod) > 90:
+            prod = prod[:90].rsplit(" ", 1)[0]
+        if prod:
+            return f"Saw {company} is building {prod} and hiring for {title}."
     return f"Saw you are hiring for {title} at {company}."
 
 
@@ -903,7 +927,10 @@ def _template_application(student: dict, job: dict, company_brief: Optional[dict
     title = clean_human_text(job.get("title") or "the open role")
     poster = clean_human_text(_first(job.get("poster_name", ""))) if job.get("poster_name") else ""
     greeting = f"Hey {poster}" if poster and poster.lower() != "there" else "Hey"
-    skills = [clean_human_text(x) for x in (student.get("skills") or [])[:3] if clean_human_text(x)]
+    job_blob = f"{job.get('title') or ''} {job.get('summary') or ''} {(job.get('raw_text') or '')[:1500]} {' '.join(job.get('skills') or [])}".lower()
+    raw_skills = [clean_human_text(x) for x in (student.get("skills") or []) if clean_human_text(x)]
+    matched_skills = [sk for sk in raw_skills if sk.lower() in job_blob][:3]
+    skills = matched_skills or raw_skills[:3]
     matched = _select_matched_proofs(student, job, brief)
     proof = ""
     if matched:
@@ -915,8 +942,12 @@ def _template_application(student: dict, job: dict, company_brief: Optional[dict
     if not proof:
         proof = _extract_proof_line(student.get("resume_text", ""))
     opener = _template_company_hook(company, title, brief)
+    bridge = ""
+    if matched_skills:
+        sk_str = " and ".join(matched_skills) if len(matched_skills) <= 2 else f"{matched_skills[0]} {matched_skills[1]} and {matched_skills[2]}"
+        bridge = f" My work with {sk_str} lines up closely with what you are looking for."
     if proof:
-        pitch = f"{opener} {proof}"
+        pitch = f"{opener}{bridge} {proof}"
     elif skills:
         skill_str = " and ".join(skills) if len(skills) <= 2 else f"{skills[0]} {skills[1]} and {skills[2]}"
         pitch = f"{opener} I work hands on with {skill_str} and ship fast."

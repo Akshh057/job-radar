@@ -492,7 +492,9 @@ def try_demo(
     }
 
     target_primary = next((j for j in pick_jobs if j.id == job_id), pick_jobs[0])
-    emails_by_id: dict[str, dict] = {}
+    from concurrent.futures import ThreadPoolExecutor
+
+    draft_inputs: list[tuple[Job, object, dict, Optional[dict]]] = []
     for j in pick_jobs:
         brief_dict = company_intel.brief_to_dict(briefs_map.get(ai.normalise_company(j.company)))
         shown = contact.view(j, None)  # signed-out preview: no poster contact in the draft
@@ -504,14 +506,23 @@ def try_demo(
             "poster_name": shown.poster_name, "post_url": shown.post_url, "direct_email": shown.direct_email,
             "apply_contact": shown.apply_contact,
         }
-        if j.id == target_primary.id:
-            # At most 1 fast AI call per preview with a strict 3.0s cap; falls back instantly to proof-point template.
-            with ai.time_limit(3.0):
-                draft = ai.write_application(student, jdict, company_brief=brief_dict, fast=True)
-        else:
-            # Instant (<1ms) proof-point + verified-company-hook draft so switching roles is 0ms with 0 extra AI cost.
-            draft = ai._template_application(student, jdict, company_brief=brief_dict)
-        emails_by_id[j.id] = _format_try_email(shown, draft, _mask_email(j.direct_email))
+        draft_inputs.append((j, shown, jdict, brief_dict))
+
+    def _draft_one(item: tuple[Job, object, dict, Optional[dict]]) -> tuple[str, dict]:
+        j, shown, jdict, brief_dict = item
+        with ai.time_limit(5.5):
+            draft = ai.write_application(student, jdict, company_brief=brief_dict, fast=True)
+        return j.id, _format_try_email(shown, draft, _mask_email(j.direct_email))
+
+    emails_by_id: dict[str, dict] = {}
+    if len(draft_inputs) <= 1:
+        for item in draft_inputs:
+            jid, formatted = _draft_one(item)
+            emails_by_id[jid] = formatted
+    else:
+        with ThreadPoolExecutor(max_workers=len(draft_inputs)) as pool:
+            for jid, formatted in pool.map(_draft_one, draft_inputs):
+                emails_by_id[jid] = formatted
 
     matches_out = [{
         "id": j.id,

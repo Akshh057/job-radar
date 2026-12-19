@@ -6,10 +6,12 @@
    load event. In prod it comes through our own /relay path (see deploy/oracle/Caddyfile). Only our internal user id is sent, never name or email. */
 (function (w, d) {
   var nav = w.navigator || {}, ua = nav.userAgent || "";
-  if (nav.webdriver) return;
-  if (/bot|crawl|spider|slurp|meta-webindexer|meta-external|exasearch|hatchfeed|headless|phantom|playwright|puppeteer/i.test(ua)) return;
+  if (nav.webdriver || w._phantom || w.__nightmare || w.callPhantom || w.Cypress || w.__playwright__binding__ || w.__pwInitScripts) return;
+  if (/bot|crawl|spider|slurp|meta-webindexer|meta-external|exasearch|hatchfeed|headless|phantom|playwright|puppeteer|bytespider|claudebot|gptbot|oai-searchbot|perplexity|amazonbot|applebot|facebookexternalhit|linkedinbot|twitterbot|whatsapp|telegram|discordbot|slackbot|bingpreview|googleother|google-inspectiontool|lighthouse|pagespeed|gtmetrix|pingdom|uptimerobot|datadog|newrelic|semrush|ahrefs|mj12bot|dotbot|yandex|petalbot|sogou|duckduck|archive\.org|curl|wget|python-requests|go-http-client|axios|node-fetch/i.test(ua)) return;
   if (/iPhone OS (?:1[0-7])_.*Version\/2\d\./i.test(ua)) return;
+  if (nav.languages && nav.languages.length === 0) return;
   if (w.innerWidth === 0 || w.innerHeight === 0 || d.visibilityState === "prerender") return;
+  if (w.screen && (w.screen.width < 100 || w.screen.height < 100)) return;
   var ph = w.posthog = w.posthog || [];
   if (ph.__SV) return;
   ph.__SV = 1; ph._i = [];
@@ -61,20 +63,27 @@
     });
   }, true);
   var loaded = false;
-  function load() {
+  var mustLoad = {{ 'true' if (user or ph_event) else 'false' }};
+  function load(ev) {
     if (loaded) return;
+    if (ev && ev.isTrusted === false) return;
+    if (!mustLoad && d.visibilityState && d.visibilityState !== "visible") return;
     loaded = true;
     var s = d.createElement("script");
     s.async = true; s.crossOrigin = "anonymous";
     s.src = host.replace(".i.posthog.com", "-assets.i.posthog.com") + "/static/array.js";
     d.head.appendChild(s);
   }
-  // Short-lived headless scrapers (~100ms) exit before 1.5s; real visitors trigger immediately on interaction or after 1.5s.
-  ["pointerdown", "keydown", "scroll"].forEach(function (ev) {
-    w.addEventListener(ev, load, { once: true, passive: true });
-  });
-  function later() { setTimeout(load, 1500); }
-  if (d.readyState === "complete") later(); else w.addEventListener("load", later);
+  // Anonymous traffic: require a real trusted human interaction (mouse move, touch, scroll, click, key)
+  // so headless bots/crawlers/previewers that sit idle for 2-5s never inflate pageviews or bounce rate.
+  // Signed-in users and explicit server-side conversion events always load immediately.
+  if (mustLoad) {
+    if (d.readyState === "complete") load(); else w.addEventListener("load", function () { load(); });
+  } else {
+    ["pointerdown", "pointermove", "touchstart", "keydown", "scroll", "wheel"].forEach(function (ev) {
+      w.addEventListener(ev, load, { once: true, passive: true });
+    });
+  }
 })(window, document);
 </script>
 {%- endif %}

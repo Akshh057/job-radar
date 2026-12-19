@@ -16,8 +16,11 @@ def test_analytics_snippet_filters_bots_and_defers_load(monkeypatch):
         html = TestClient(create_app()).get("/").text
         assert "nav.webdriver" in html
         assert "meta-webindexer" in html
-        assert "setTimeout(load, 1500)" in html
-        assert "pointerdown" in html
+        assert "bytespider" in html
+        assert "isTrusted === false" in html
+        assert "pointermove" in html
+        assert "touchstart" in html
+        assert "setTimeout(load, 1500)" not in html
     finally:
         get_settings.cache_clear()
 
