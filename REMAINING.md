@@ -1,5 +1,57 @@
 # HiringSonar: what's left, and what I'd do next
 
+## Status & Learnings (19 Dec 2026)
+
+### Infrastructure & Server (Live)
+- **Migrated from 500 MB Micro VM (`130.210.84.116`) → 12 GB Always Free Oracle A1 ARM VM (`130.210.84.193`)** in Mumbai (`ap-mumbai-1`, `hiringsonar-a1`, Oracle Linux 9.8 aarch64, 2 OCPUs, 12 GB RAM, `\$0/mo` under Always Free limits).
+  - **Root cause of earlier 503s / slow loads:** Postgres database had grown to ~350 MB with 78.9k jobs, thrashing swap on the 500 MB Micro VM. On `hiringsonar-a1`, Postgres 16 is tuned with `shared_buffers = 2GB`, `effective_cache_size = 6GB`, `work_mem = 32MB` (~9.2 GiB RAM free, 0 B swap used).
+  - **Oracle PAYG safety net:** Account upgraded to Pay-As-You-Go to unlock A1 capacity in Mumbai; `always-free-guard` monthly budget alert (`SG$1`, emails `akshh057@gmail.com`) is active. Keep total usage ≤ 4 A1 OCPUs, ≤ 24 GB RAM, ≤ 200 GB boot volumes so monthly bill stays `\$0`.
+  - **Old VM (`130.210.84.116`):** `hiringsonar-worker` is stopped so no duplicate alerts/scrapes run; safe to terminate after 2–3 days.
+  - **Deploys:** `deploy/oracle/update.sh` and `deploy/oracle/hiringsonar-api.service` (raised to `MemoryHigh=1500M` / `MemoryMax=2500M`) point to `130.210.84.193`.
+- **Cloudflare Proxy (Orange Cloud) enabled on `hiringsonar.com` & `www`:**
+  - **SSL/TLS:** `Full (strict)`.
+  - **WAF Custom Rule (`Challenge scraper farm`):** Active (`Managed Challenge` for China + Huawei Cloud `AS136907` + Tencent Cloud `AS45090`, `AS132203`, explicitly excluding `/webhooks/*`, `/.well-known/*`, and verified bots).
+  - **AI Crawlers:** All 36 AI crawlers (ChatGPT, `OAI-SearchBot`, PerplexityBot, ClaudeBot, Google) remain **Allowed** (AI Labyrinth & Bot Fight Mode OFF).
+  - **Headers:** `sonar/web/ratelimit.py` reads `CF-Connecting-IP`; `/app/settings` reads `CF-IPCountry` for automatic India (INR) vs. International (USD) pricing.
+
+### Payments, Paywall & Upgrade Funnel (Live)
+- **Dodo Payments Live Mode configured (`DODO_ENVIRONMENT=live_mode`):**
+  - All 5 live one-time products created and verified via live checkout:
+    - USD: `pro_month_usd` (`\$19` / 30d), `pro_year_usd` (`\$99` / 1yr)
+    - INR: `pro_week` (`₹99` / 7d), `pro_month` (`₹299` / 30d), `boost` (`₹2,499` / 30d)
+  - Live webhook: `https://hiringsonar.com/webhooks/dodo` (`payment.succeeded`).
+- **Monetization architecture shipped (PRs #2, #3, #4, #6, #8, #9, #10 + funnel upgrades):**
+  - **Free plan:** 1 daily morning digest (top 5 matches), poster contact/email/post URL locked on hidden jobs (`CONTACT_PAYWALL=true`), `find-manager` gated to Pro.
+  - **Pro / Trial:** Instant alerts, unlocked hidden job contacts, unlimited tailored applications, `find-manager`. Default Pro trial tightened to **3 days** (`TRIAL_DAYS=3`) with automatic Telegram/WhatsApp nudges `<24h` before expiry and after expiry.
+  - **Upgrade UX fixes:** `?next=` returns users right back to the locked job/draft after starting trial or paying; persistent **Upgrade to Pro** / **`Trial · Xd left`** CTA in sidebar & mobile header; `Contact locked · Pro` chip on `/app` Matches; single-currency regional pricing (no `₹99` shown next to `\$19`).
+  - **Paywall leak audit closed:** Patched contact leaks in `/app/settings/export`, Telegram/WhatsApp `apply_now`/`sa:`/`request_followup`, web flash messages, cold referral kit, and dotted Bluesky handles.
+  - **Positioning split:** Removed unapproved Gmail auto-send promises from Homepage, Pricing, Settings, Dodo, and Telegram welcome; kept Gmail mention in `llms.txt` for AI search indexing.
+
+### Sources & Matching (Live)
+- **Matching fixes (PR #3):** Worldwide remote no longer pulls US-only/citizenship/UK-only jobs; seniority title thresholds enforced (tightened to avoid blocking fellowships, lead gen, staff accountant, chief of staff); jobs with zero skill/theme overlap capped below match bar.
+- **Hacker News (PR #8):** Skips `"we're hiring"` keyword filter for `source="hn"`, reads up to 1,000 comments/month with batched `existing_job_urls()` (1 DB query instead of 1,000).
+- **Bluesky (PR #8, #9, #10):** Live every 10 minutes with app password (`BSKY_HANDLE=akshh40.bsky.social`), skips parody/satire/fictional accounts, labels `"Bluesky post"`, stops loop on HTTP `429`, and unplaced Bluesky/HN posts no longer default to `"india"`.
+- **Telegram fixes:** `/jobs` now resends matches (unique idempotency suffix), contextual match card buttons (`Unlock contact (Pro)` / `Open listing`, no broken `Apply for me` on link-only/locked jobs).
+- **Job detail UI fix:** Added `grid-template-rows: auto 1fr` to `.jd-grid` (`site-c.css?v=23`) to eliminate the giant white gap caused by the taller Pro lock card.
+
+### Analytics & Real Metrics Snapshot (19 Dec 2026)
+- **PostHog Direct traffic mystery solved:** ~70% of the 7-day "Direct" spike (2,041 visitors) was a headless browser scraper farm from China/Singapore/HK/France/Mexico (116ms avg duration, 100% bounce, 12 rotated Chrome UAs + impossible iOS UAs).
+  - **Fixed:** `_analytics.html` now skips `navigator.webdriver`, bot/impossible UAs, and defers PostHog load by 1.5s (or first real user interaction) so 116ms scrapers never fire pageviews; Cloudflare WAF challenges them at the edge.
+- **PostHog funnel events now live:** `paywall_viewed`, `upgrade_cta_clicked`, `trial_started`, `checkout_started`, `payment_completed`.
+- **First-touch attribution (`sonar/web/app.py`):** Now captures `?ref=`, `?utm_source=`, and external `Referer` domains into `users.ref_source` (already catching `job-contact`, `utm:chatgpt.com`, `ref:l.meta.ai`).
+- **Live baseline (19 Dec):** **271 total users**, **78,906 jobs**, **17,002 matches**.
+  - **What's working:** AI search (`ChatGPT` / `Perplexity` / `Meta AI`) is the #1 real human channel (~704 visitors/week, 3m 3s avg duration, 28% bounce). The new Contact Paywall drove **11 of 15 signups today (73%)** and **4 active Pro trials** on Day 1.
+  - **Biggest leak to fix next:** Only **~10% of signups upload a resume** (26 of 258) and **~2.3% link Telegram** (6 of 258).
+
+### Next Priorities (In Order)
+1. **Auto-ping IndexNow (Bing / ChatGPT Search):** Ping IndexNow on new hidden jobs and high-value company/city pages so Bing & ChatGPT index them in minutes instead of weeks.
+2. **Global AI-SEO / GEO expansion:** Add comparison pages (*HiringSonar vs Wellfound / LinkedIn / Jobright / Backdoor*), expand hiring reports to US/UK/Global Remote, and launch the auto-updating GitHub repo (`deploy/github-repo`) for off-site LLM authority.
+3. **Fix 90% post-signup drop-off:** Audit `/app/onboarding` / `/app/profile` to get far more `job-contact` signups to upload a resume and connect Telegram.
+4. **Watch the PostHog paywall funnel** over the next 3–7 days as the first wave of 3-day trials expires and nudges fire.
+5. **Retire old 500 MB VM (`130.210.84.116`)** in 2–3 days once `hiringsonar-a1` is battle-tested; set up nightly `backup.sh` cron on `130.210.84.193`.
+
+---
+
 ## Launch: the two things to finish first (written 7 Dec 2026)
 
 ### A. Auto-apply by Gmail ✅ fixed 7 Dec 2026
