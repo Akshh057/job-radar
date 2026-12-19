@@ -147,3 +147,40 @@ def test_contact_redact_hides_dotted_bluesky_handles_and_bsky_links():
     out = contact.redact("DM @maya.bsky.social or check bsky.app/profile/maya.acme.co for details.")
     assert "maya.bsky.social" not in out and "bsky.app" not in out
     assert contact.HANDLE_HIDDEN in out and contact.LINK_HIDDEN in out
+
+
+# ---------------------------------------------------------------- joke posts and the country of unplaced posts
+
+def test_joke_and_parody_posts_are_skipped():
+    starfleet = _post(text="Starfleet is hiring a Junior Interaction Prototyper for Starfleet Medical at "
+                           "Tranquility Base. Apply now!")
+    assert bluesky.to_raw(starfleet) is None
+    parody = _post(text="We're hiring a backend engineer, remote.")
+    parody["author"]["description"] = "Parody account. Not affiliated with anyone."
+    assert bluesky.to_raw(parody) is None
+    labelled = _post(text="We're hiring a backend engineer, remote.")
+    labelled["author"]["labels"] = [{"val": "satire"}]
+    assert bluesky.to_raw(labelled) is None
+    # A job-feed bot reposting real openings stays.
+    feed = _post(text="ClickHouse is hiring a Solutions Architect. Remote, US.")
+    feed["author"]["description"] = "Bot posting remote tech jobs every hour."
+    assert bluesky.to_raw(feed) is not None
+
+
+def test_bluesky_and_hn_posts_without_a_place_are_not_india():
+    from sonar.ingest import _unplaced_market
+
+    assert _unplaced_market("bluesky", "We're hiring a designer. Apply by email.", False, "india") == "other"
+    assert _unplaced_market("bluesky", "We're hiring, fully remote, anywhere.", True, "india") == "global"
+    assert _unplaced_market("bluesky", "Hiring in Austin, TX for our platform team.", False, "india") == "us"
+    assert _unplaced_market("hn", "Engineer, Bengaluru office.", False, "india") == "india"
+    assert _unplaced_market("bluesky", "Join us in Berlin.", False, "india") == "europe"
+    # LinkedIn and X keep their old default.
+    assert _unplaced_market("linkedin", "We're hiring a designer.", False, "india") == "india"
+
+
+def test_unplaced_bluesky_job_gets_the_right_market():
+    raw = bluesky.to_raw(_post(text="We're hiring a Backend Engineer at Acme. Email maya@acme.co"))
+    raw["posted_at"] = raw["posted_at"].isoformat()
+    job = _build_job(raw, 2.0)
+    assert job is not None and job["market"] != "india"

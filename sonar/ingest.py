@@ -18,7 +18,8 @@ from sqlalchemy.dialects.postgresql import insert
 
 from sonar import ai, career
 from sonar.markets import (
-    ALL_CITIES, CITY_ALIASES, INDIAN_CITIES, canonical_city, detect_market, extract_cities,
+    ALL_CITIES, CITY_ALIASES, EUROPE_RE, FOREIGN_COUNTRY_RE, INDIA_RE, INDIAN_CITIES, US_RE, canonical_city,
+    detect_market, extract_cities,
 )
 from sonar.scam import scam_reasons
 from sonar.db import session_scope
@@ -116,7 +117,8 @@ def _build_job(raw: dict, max_age_days: float) -> Optional[dict]:
     cities = extract_cities(location)
     remote = "remote" in location.lower()
     level = parsed.get("experience_level", "").lower()
-    market = detect_market(location, cities, remote) if (location or cities) else parsed.get("market", "india")
+    market = detect_market(location, cities, remote) if (location or cities) else \
+        _unplaced_market(base["source"], text, remote, parsed.get("market", "india"))
     title_clean = clean_title(parsed["title"], parsed.get("company", "") or "", guess_role(parsed["title"]) or "")
     role_cat = guess_role(parsed["title"]) or guess_role(text[:600]) or "other"
     skill_list = [t.lower() for t in parsed.get("tags", [])]
@@ -400,6 +402,29 @@ def clean_title(title: str, company: str = "", role_category: str = "") -> str:
     return f"{word} role" if word else "Open role"
 
 
+# Sources whose posts come from everywhere. LinkedIn and X posts without a place stay "india"
+# (nearly all of them are); a Bluesky or Hacker News post without one is not Indian by default.
+_WORLD_SOURCES = ("bluesky", "hn")
+
+
+def _unplaced_market(source: str, text: str, remote: bool, default: str) -> str:
+    """The market of a post whose location field is empty: read the post's own words.
+    India, US or Europe when the post names a place there; "global" for a remote role;
+    "other" when nothing says where it is, so it is never shown as Indian or worldwide."""
+    if source not in _WORLD_SOURCES:
+        return default
+    head = (text or "")[:2000]
+    if INDIA_RE.search(head):
+        return "india"
+    if US_RE.search(head):
+        return "us"
+    if EUROPE_RE.search(head):
+        return "europe"
+    if FOREIGN_COUNTRY_RE.search(head):
+        return "other"
+    return "global" if remote else "other"
+
+
 def ai_fields(fields, text: str, poster_name: str, url: str, raw: dict, listed: bool) -> dict:
     """Job columns from a Gemini extraction (everything except the post's identity fields)."""
     cities = [canonical_city(c) for c in fields.cities][:6]
@@ -409,7 +434,8 @@ def ai_fields(fields, text: str, poster_name: str, url: str, raw: dict, listed: 
     email = "" if listed else (fields.apply_email or heuristics.extract_direct_email(text))
     company = (raw.get("company") if listed else fields.company or poster_name)[:200]
     location = ", ".join(cities) or (raw.get("location", "") if listed else "") or ("Remote" if fields.remote else "")
-    market = detect_market(location or raw.get("location", ""), cities, fields.remote) if (cities or location) else "india"
+    market = detect_market(location or raw.get("location", ""), cities, fields.remote) if (cities or location) else \
+        _unplaced_market(raw.get("source", ""), text, fields.remote, "india")
     final_title = raw["title"][:300] if listed else clean_title(fields.title, company, fields.role_category)
     skill_list = [s.lower() for s in fields.skills][:8]
     return {
