@@ -1,13 +1,18 @@
 {% extends "base.html" %}
 {% from "_macros.html" import job_row %}
-{% set where = city or 'India' %}
-{% block title %}Fresher hiring in {{ where }}: last 30 days · {{ settings().app_name }}{% endblock %}
-{% block description %}Which roles{% if not city %}, cities{% endif %} and companies are hiring freshers and interns in {{ where }} right now, counted from {{ total }} public hiring posts.{% endblock %}
+{% set m_name = market_name or 'India' %}
+{% set r_head = report_heading or 'Fresher hiring' %}
+{% set r_base = report_base or '/reports/fresher-hiring' %}
+{% set j_base = jobs_base or '/fresher-jobs' %}
+{% set j_url = json_url or '/reports/fresher-hiring.json' %}
+{% set where = city or m_name %}
+{% block title %}{{ r_head }} in {{ where }}: last 30 days · {{ settings().app_name }}{% endblock %}
+{% block description %}Which roles{% if not city %}, cities{% endif %} and companies are hiring in {{ where }} right now, counted from {{ total }} public hiring posts.{% endblock %}
 {% block canonical %}<link rel="canonical" href="{{ settings().base_url }}{{ canonical }}">{% endblock %}
 {% block page_head %}
-  <h1>Fresher hiring in {{ where }}</h1>
+  <h1>{{ r_head }} in {{ where }}</h1>
   <p class="lede">Counted from {{ total }} hiring post{{ 's' if total != 1 }} our scanners found{% if city %} in {{ city }}{% endif %} in the last 30 days. Updated live, {{ generated.strftime('%d %b %Y') }}.</p>
-  {% if city %}<p class="ph-meta"><a href="/reports/fresher-hiring">All of India</a> · <a href="/fresher-jobs/{{ city|slug }}">Fresher jobs in {{ city }}</a> · <a href="/internships/{{ city|slug }}">Internships in {{ city }}</a></p>{% endif %}
+  {% if city %}<p class="ph-meta"><a href="{{ r_base }}">All of {{ m_name }}</a> · <a href="{{ j_base }}/{{ city|slug }}">Entry-level jobs in {{ city }}</a>{% if market != 'us' %} · <a href="/internships/{{ city|slug }}">Internships in {{ city }}</a>{% endif %}</p>{% endif %}
 {% endblock %}
 {% block main %}
 <div class="wrap">
@@ -27,7 +32,7 @@
     {% if by_city %}
     <div class="card"><h2>By city</h2>
       {% set topc = by_city[0][1] if by_city else 1 %}
-      <ul class="bars">{% for c_name, c in by_city %}<li><span><a href="/reports/fresher-hiring/{{ c_name|slug }}">{{ c_name }}</a></span><span class="track"><span class="fill" style="width:{{ (100*c/topc)|round|int }}%;display:block"></span></span><span>{{ c }}</span></li>{% endfor %}</ul>
+      <ul class="bars">{% for c_name, c in by_city %}<li><span><a href="{{ r_base }}/{{ c_name|slug }}">{{ c_name }}</a></span><span class="track"><span class="fill" style="width:{{ (100*c/topc)|round|int }}%;display:block"></span></span><span>{{ c }}</span></li>{% endfor %}</ul>
     </div>
     {% elif companies %}
     <div class="card"><h2>Companies posting most often</h2>
@@ -44,15 +49,15 @@
   {% if latest %}
   <h2 class="sec-title" style="margin-top:3rem">Newest in {{ city }}</h2>
   <ul class="feed">{% for j in latest %}{{ job_row(j) }}{% endfor %}</ul>
-  <p style="margin-top:1rem"><a class="btn" href="/fresher-jobs/{{ city|slug }}">All fresher jobs in {{ city }}</a></p>
+  <p style="margin-top:1rem"><a class="btn" href="{{ j_base }}/{{ city|slug }}">All entry-level jobs in {{ city }}</a></p>
   {% endif %}
-  <p class="small muted" style="margin-top:1rem">Method: a post counts once, by the city and role our extractor read from it. Median stipend uses internships that state a monthly figure. This shows where hiring is announced publicly, not total hiring. The India-wide numbers are open data: <a href="/reports/fresher-hiring.json">JSON</a>, CC-BY-4.0.</p>
+  <p class="small muted" style="margin-top:1rem">Method: a post counts once, by the city and role our extractor read from it. This shows where hiring is announced publicly, not total hiring. The {{ m_name }} numbers are open data: <a href="{{ j_url }}">JSON</a>, CC-BY-4.0.</p>
   {% else %}
   <div class="card"><p class="muted" style="margin:0">No posts{% if city %} in {{ city }}{% endif %} in the last 30 days yet. The report fills in as the scanners find them.</p></div>
   {% endif %}
   {% if city_links %}
   <h2 class="sec-title" style="margin-top:3rem;font-size:var(--t-sub)">Reports by city</h2>
-  <p class="links">{% for c_name in city_links %}<a href="/reports/fresher-hiring/{{ c_name|slug }}">{{ c_name }}</a>{% endfor %}</p>
+  <p class="links">{% for c_name in city_links %}<a href="{{ r_base }}/{{ c_name|slug }}">{{ c_name }}</a>{% endfor %}</p>
   {% endif %}
 </div>
 {% endblock %}

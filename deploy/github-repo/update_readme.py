@@ -15,15 +15,16 @@ FEED_URL = os.environ.get("HIRINGSONAR_FEED_URL", "https://hiringsonar.com/api/h
 SITE_URL = os.environ.get("HIRINGSONAR_SITE_URL", "https://hiringsonar.com")
 
 SECTIONS = [
-    ("india", "🇮🇳 India — Fresh Hidden Tech & Startup Roles"),
-    ("us", "🇺🇸 United States — Fresh Hidden Startup & Tech Roles"),
-    ("europe", "🇪🇺 UK & Europe — Fresh Hidden Tech Roles"),
+    ("us", "🇺🇸 United States — Fresh Hidden Startup, New Grad & Tech Roles"),
     ("global", "🌍 Global Remote — Work From Anywhere"),
+    ("europe", "🇪🇺 UK & Europe — Fresh Hidden Tech Roles"),
+    ("india", "🇮🇳 India — Fresh Hidden Tech & Startup Roles"),
 ]
 
 SOURCE_LABEL = {
     "linkedin": "LinkedIn post",
     "x": "X post",
+    "bluesky": "Bluesky post",
     "hn": "Hacker News",
     "yc": "Y Combinator",
 }
@@ -45,9 +46,9 @@ def render_markdown(payload: dict) -> str:
     lines = [
         "# ⚡ Hidden Tech & Startup Jobs (Updated Every 2 Hours)",
         "",
-        "Fresh hiring posts shared directly by founders, engineering managers, and team leads on **LinkedIn, X, and Hacker News** — before they hit crowded job portals.",
+        "Fresh hiring posts shared directly by founders, engineering managers, and team leads on **LinkedIn, X, Bluesky, and Hacker News** — before they hit crowded job portals.",
         "",
-        f"⭐ **Star this repo** to bookmark it · 🔔 **[Get instant Telegram alerts + 1-tap Gmail apply on HiringSonar]({SITE_URL}/?ref=github-repo)** · 🧪 **[Try matching your resume with zero signup]({SITE_URL}/#try)**",
+        f"⭐ **Star this repo** to bookmark it · 🇺🇸 **[US Hidden Jobs]({SITE_URL}/us-hidden-jobs?ref=github-repo)** · 🎓 **[US New Grad Jobs]({SITE_URL}/new-grad-jobs?ref=github-repo)** · 🔔 **[Get instant Telegram alerts on HiringSonar]({SITE_URL}/?ref=github-repo)** · 🧪 **[Try matching your resume with zero signup]({SITE_URL}/#try)**",
         "",
         f"_Last updated: **{now_str}** · Showing **{len(jobs)}** fresh posts from the last 72 hours._",
         "",

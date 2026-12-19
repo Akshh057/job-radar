@@ -7,7 +7,9 @@ restricted to linkedin.com/posts.
 
 INDIA_CITIES = ["bengaluru OR bangalore", "mumbai", "delhi OR gurgaon OR noida", "hyderabad", "pune", "chennai"]
 CITIES = INDIA_CITIES  # kept for callers expecting CITIES
-US_HUBS = ["\"san francisco\" OR \"bay area\"", "\"new york\" OR nyc", "seattle OR austin OR boston"]
+# Single-phrase US hubs (avoid ORing multiple quoted phrases so Google News honors when:).
+US_HUBS = ["\"san francisco\"", "\"bay area\"", "\"new york\"", "nyc", "seattle", "austin", "boston", "chicago", "\"los angeles\""]
+US_EMAIL_PHRASES = ['"email me"', '"send your resume"', '"dm me"', '"founders@"', '"jobs@"']
 EUROPE_HUBS = ["london", "berlin OR munich", "amsterdam OR dublin OR paris"]
 
 ROLE_GROUPS = [
@@ -63,7 +65,18 @@ def linkedin_queries(window: str = "1d") -> list[str]:
     qs += email_queries("site:linkedin.com/posts", window)
     # United States & UK/Europe & Global Remote
     for hub in US_HUBS:
-        qs.append(f"site:linkedin.com/posts \"we're hiring\" ({hub}) (engineer OR product OR design OR data) when:{window}")
+        qs.append(f"site:linkedin.com/posts \"we're hiring\" {hub} (engineer OR product OR design OR data) when:{window}")
+    for hub in ("\"san francisco\"", "nyc", "seattle", "austin", "boston"):
+        qs.append(f"site:linkedin.com/posts hiring {hub} \"send your resume\" when:{window}")
+    for phrase in US_EMAIL_PHRASES:
+        qs.append(f"site:linkedin.com/posts hiring {phrase} (usa OR nyc OR seattle OR austin OR boston) when:{window}")
+    qs += [
+        f"site:linkedin.com/posts hiring \"new grad\" (engineer OR software OR data OR product) when:{window}",
+        f"site:linkedin.com/posts hiring \"founding engineer\" (\"san francisco\" OR nyc OR remote) when:{window}",
+        f"site:linkedin.com/posts hiring \"entry level\" (software OR data OR product) usa when:{window}",
+        f"site:linkedin.com/posts hiring \"y combinator\" (engineer OR designer OR product) when:{window}",
+        f"site:linkedin.com/posts hiring \"seed stage\" (engineer OR designer OR growth) when:{window}",
+    ]
     for hub in EUROPE_HUBS:
         qs.append(f"site:linkedin.com/posts \"we're hiring\" ({hub}) (engineer OR product OR design OR data) when:{window}")
     for roles in GLOBAL_ROLES:
@@ -85,6 +98,7 @@ def x_queries(window: str = "2d") -> list[str]:
     long OR lists make Google ignore the when: window."""
     site = "site:x.com"
     qs = email_queries(site, window)
+    # India
     qs += [f"{site} hiring ({city}) when:{window}" for city in INDIA_CITIES]
     qs += [
         f"{site} hiring (developer OR engineer) india when:{window}",
@@ -92,6 +106,21 @@ def x_queries(window: str = "2d") -> list[str]:
         f"{site} hiring fresher india when:{window}",
         f"{site} hiring (designer OR \"product manager\") india when:{window}",
         f"{site} hiring (marketing OR sales) india when:{window}",
+    ]
+    # United States & YC / founder direct-email posts
+    qs += [
+        f'{site} hiring "san francisco" when:{window}',
+        f'{site} hiring "new york" when:{window}',
+        f"{site} hiring nyc when:{window}",
+        f"{site} hiring seattle when:{window}",
+        f"{site} hiring austin when:{window}",
+        f"{site} hiring boston when:{window}",
+        f'{site} hiring "founding engineer" when:{window}',
+        f'{site} hiring "new grad" when:{window}',
+        f'{site} hiring "email me" engineer when:{window}',
+        f'{site} hiring "dm me" engineer when:{window}',
+        f'{site} "we\'re hiring" (startup OR yc OR seed) engineer when:{window}',
+        f'{site} "we\'re hiring" "us remote" when:{window}',
     ]
     return qs
 

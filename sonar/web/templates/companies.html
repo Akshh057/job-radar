@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% block title %}Companies hiring freshers in India right now · {{ settings().app_name }}{% endblock %}
-{% block description %}Every company that posted a fresher or intern opening in the last 60 days, with how many and how recently.{% endblock %}
+{% block title %}Companies hiring right now (US, India, Europe & Remote) · {{ settings().app_name }}{% endblock %}
+{% block description %}Every company that posted openings across the United States, India, Europe, and Global Remote in the last 60 days, with how many and how recently.{% endblock %}
 {% block canonical %}<link rel="canonical" href="{{ settings().base_url }}/hiring">{% endblock %}
 {% block page_head %}
-  <h1>Companies hiring freshers</h1>
-  <p class="lede">{{ rows|length }} compan{{ 'ies' if rows|length != 1 else 'y' }} posted fresher or intern openings in the last 60 days. Most posted first.</p>
+  <h1>Companies hiring right now</h1>
+  <p class="lede">{{ rows|length }} compan{{ 'ies' if rows|length != 1 else 'y' }} posted openings across the US, India, Europe, and Global Remote in the last 60 days. Most active first.</p>
 {% endblock %}
 {% block main %}
 <div class="wrap">

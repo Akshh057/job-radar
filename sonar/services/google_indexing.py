@@ -168,3 +168,26 @@ def index_recent_jobs(limit: int = 100) -> dict[str, int]:
     g_ok = sum(1 for u in urls if google_notify(u)) if _load_sa() else 0
     in_ok = len(urls) if indexnow_notify(urls) else 0
     return {"total": len(urls), "google": g_ok, "indexnow": in_ok}
+
+
+def index_seo_pages() -> dict[str, int]:
+    """Submit high-value US & Global SEO/GEO landing pages and blog guides to IndexNow."""
+    from sonar import content
+    from sonar.markets import US_CITIES
+    from sonar.web.deps import slugify
+
+    base = get_settings().base_url.rstrip("/")
+    paths = [
+        "/", "/jobs", "/us-jobs", "/us-hidden-jobs", "/new-grad-jobs",
+        "/europe-jobs", "/remote-jobs", "/hidden-jobs", "/funded-startups",
+        "/hiring", "/reports/us-new-grad-hiring", "/reports/us-new-grad-hiring.json",
+        "/reports/fresher-hiring", "/reports/fresher-hiring.json",
+        "/pricing", "/blog", "/llms.txt", "/agents.md",
+    ]
+    paths += [f"/new-grad-jobs/{slugify(c)}" for c in sorted(US_CITIES)]
+    paths += [f"/reports/us-new-grad-hiring/{slugify(c)}" for c in sorted(US_CITIES)]
+    paths += [f"/us-jobs/{r}" for r in ("software", "data", "product", "design", "marketing", "sales", "finance", "operations")]
+    paths += [f"/blog/{p.slug}" for p in content.posts()]
+    urls = [f"{base}{p}" for p in dict.fromkeys(paths)]
+    ok = len(urls) if indexnow_notify(urls) else 0
+    return {"total": len(urls), "indexnow": ok}

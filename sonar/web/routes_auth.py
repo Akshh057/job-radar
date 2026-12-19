@@ -120,12 +120,15 @@ def google_callback(request: Request, code: str = "", state: str = "", error: st
         raise HTTPException(400, "Google email not verified")
     user = s.scalars(select(User).where(User.google_sub == info["sub"])).first() \
         or s.scalars(select(User).where(User.email == info["email"].lower())).first()
+    cc = (request.headers.get("cf-ipcountry") or "").strip().upper()[:8]
     if not user:
         user = User(email=info["email"].lower(), name=info.get("name", ""), role=_safe_role(flow.get("role")),
-                    ref_source=request.session.get("ref", ""))
+                    ref_source=request.session.get("ref", ""), country=cc)
         s.add(user)
         s.flush()
         invites.link_new_user(s, user, request.session.get("invite"))
+    elif cc and not user.country:
+        user.country = cc
     user.google_sub = info["sub"]
     s.flush()
     if flow.get("gmail") or "gmail.send" in tok.get("scope", ""):
@@ -161,13 +164,16 @@ def dev_login(request: Request, email: str = Form(...), name: str = Form(""), ro
         raise HTTPException(404)
     email = email.strip().lower()
     user = s.scalars(select(User).where(User.email == email)).first()
+    cc = (request.headers.get("cf-ipcountry") or "").strip().upper()[:8]
     if not user:
         user = User(email=email, name=name.strip() or email.split("@")[0].title(),
                     role=role if role in ("student", "company") else "student",
-                    ref_source=request.session.get("ref", ""))
+                    ref_source=request.session.get("ref", ""), country=cc)
         s.add(user)
         s.flush()
         invites.link_new_user(s, user, request.session.get("invite"))
+    elif cc and not user.country:
+        user.country = cc
     _link_pending_chat(request, s, user, request.session.get("chat_link"))
     request.session.clear()
     request.session["uid"] = user.id

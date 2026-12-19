@@ -121,10 +121,25 @@ def _job_where(s: Session, q: str = "", market: str = "", city: str = "", job_ty
 POSTED = {"24h": (1, "Last 24 hours"), "7d": (7, "Last 7 days")}
 
 
+_EU_ISO = {"GB", "IE", "DE", "FR", "NL", "ES", "SE", "PL", "CH", "IT", "PT", "AT", "BE", "DK", "NO", "FI", "CZ"}
+
+
+def _visitor_market(request: Request) -> str:
+    """Map Cloudflare's CF-IPCountry header to a HiringSonar market, or '' for crawlers/unknown."""
+    cc = (request.headers.get("cf-ipcountry") or "").strip().upper()
+    if cc == "IN":
+        return "india"
+    if cc == "US":
+        return "us"
+    if cc in _EU_ISO:
+        return "europe"
+    return ""
+
+
 def _query_jobs(s: Session, q: str = "", market: str = "", city: str = "", job_type: str = "", role: str = "",
                 level: str = "", remote: bool = False, funded: bool = False, page: int = 1, days: int = 30,
                 extra=None, field: str = "", posted: str = "", counts: Optional[dict] = None,
-                city_exact: bool = False, open_to: str = ""):
+                city_exact: bool = False, open_to: str = "", prefer_market: str = ""):
     where = _job_where(s, q=q, market=market, city=city, job_type=job_type, role=role, level=level, remote=remote,
                        funded=funded, days=days, extra=extra, field=field, city_exact=city_exact, open_to=open_to)
     if counts is not None:
@@ -141,9 +156,10 @@ def _query_jobs(s: Session, q: str = "", market: str = "", city: str = "", job_t
     else:
         total = s.scalar(select(func.count()).select_from(Job).where(where)) or 0
     order = [Job.is_featured.desc(), Job.posted_at.desc()]
-    if not market:  # all markets: within each day, India first (most visitors are in India), then the rest
-        order = [Job.is_featured.desc(), func.date_trunc("day", Job.posted_at).desc(), (Job.market == "india").desc(),
-                 Job.posted_at.desc()]
+    if not market and prefer_market in MARKETS:
+        # Show the visitor's own market first within each day; crawlers (no CF-IPCountry) see all markets chronologically.
+        order = [Job.is_featured.desc(), func.date_trunc("day", Job.posted_at).desc(),
+                 (Job.market == prefer_market).desc(), Job.posted_at.desc()]
     jobs = s.scalars(select(Job).where(where).order_by(*order).offset((page - 1) * PAGE).limit(PAGE)).all()
     return jobs, total
 
@@ -164,7 +180,8 @@ def _list(request: Request, s: Session, user, *, h1: str, title: str, descriptio
     posted = request.query_params.get("posted", "")
     posted = posted if posted in POSTED else ""
     counts: dict = {}
-    jobs, total = _query_jobs(s, q=q, page=page, posted=posted, counts=counts, **filters)
+    jobs, total = _query_jobs(s, q=q, page=page, posted=posted, counts=counts,
+                              prefer_market=_visitor_market(request), **filters)
     if callable(answer):  # landing pages: the answer sentence reuses the counts just made
         answer = answer(counts) if not q else ""
     briefs = company_intel.briefs_for_jobs(s, jobs)
@@ -626,11 +643,35 @@ def fresher_jobs(request: Request, city_slug: Optional[str] = None, s: Session =
 @router.get("/hidden-jobs")
 def hidden_jobs(request: Request, s: Session = Depends(get_db), user=Depends(current_user)):
     return _list(request, s, user, h1="Hidden jobs", title="Hidden jobs: roles never posted on job portals",
-                 description="Openings shared only as LinkedIn or X posts by founders and hiring managers.",
+                 description="Openings shared only as LinkedIn, X, Bluesky, or Hacker News posts by founders and hiring managers.",
                  canonical="/hidden-jobs",
                  intro="Most good roles are announced as a post by someone on the team, never listed on a job portal. "
                        "These are the ones we found in the last 30 days.",
                  extra=Job.is_hidden.is_(True))
+
+
+@router.get("/us-hidden-jobs")
+def us_hidden_jobs(request: Request, s: Session = Depends(get_db), user=Depends(current_user)):
+    return _list(request, s, user, h1="US hidden startup & tech jobs",
+                 title="US hidden jobs: founder & hiring-manager posts with direct contact",
+                 description="Unadvertised US startup and tech openings shared directly by founders and engineering managers on LinkedIn, X, Bluesky, and Hacker News.",
+                 canonical="/us-hidden-jobs",
+                 intro="Hiring posts shared directly by US founders, CTOs, and hiring managers — often with a direct email and under 30 early applicants.",
+                 market="us", extra=Job.is_hidden.is_(True))
+
+
+@router.get("/new-grad-jobs")
+@router.get("/new-grad-jobs/{city_slug}")
+def new_grad_jobs(request: Request, city_slug: Optional[str] = None, s: Session = Depends(get_db), user=Depends(current_user)):
+    city = (CITY_SLUGS.get(city_slug) or _404()) if city_slug else ""
+    if city and city not in US_CITIES:
+        _404()
+    where = f" in {city}" if city else " in the United States"
+    return _list(request, s, user, h1=f"New grad & entry-level jobs{where}",
+                 title=f"US new grad jobs{where}: entry-level & 2026/2027 roles",
+                 description=f"Fresh new grad, entry-level, and early-career openings{where} from founder posts, Hacker News, and startup career pages.",
+                 canonical=f"/new-grad-jobs/{city_slug}" if city_slug else "/new-grad-jobs",
+                 market="us", city=city, job_type="full_time", level="fresher,intern,")
 
 
 # Google Jobs needs a place for every posting: a jobLocation, or for remote roles the
@@ -806,17 +847,31 @@ def stipend_calc(request: Request, s: Session = Depends(get_db), user=Depends(cu
 
 @router.get("/reports/fresher-hiring")
 def report(request: Request, s: Session = Depends(get_db), user=Depends(current_user)):
-    return _report(request, s, user, city="")
+    return _report(request, s, user, city="", market="india")
 
 
 @router.get("/reports/fresher-hiring/{city_slug}")
 def report_city(request: Request, city_slug: str, s: Session = Depends(get_db), user=Depends(current_user)):
     city = CITY_SLUGS.get(city_slug) or _404()
-    return _report(request, s, user, city=city)
+    return _report(request, s, user, city=city, market="india")
 
 
-def _report(request: Request, s: Session, user, city: str):
-    base = and_(_recent(30), Job.market == "india")
+@router.get("/reports/us-new-grad-hiring")
+def report_us(request: Request, s: Session = Depends(get_db), user=Depends(current_user)):
+    return _report(request, s, user, city="", market="us")
+
+
+@router.get("/reports/us-new-grad-hiring/{city_slug}")
+def report_us_city(request: Request, city_slug: str, s: Session = Depends(get_db), user=Depends(current_user)):
+    city = CITY_SLUGS.get(city_slug) or _404()
+    if city not in US_CITIES:
+        _404()
+    return _report(request, s, user, city=city, market="us")
+
+
+def _report(request: Request, s: Session, user, city: str, market: str = "india"):
+    is_us = market == "us"
+    base = and_(_recent(30), Job.market == market)
     if city:
         base = and_(base, Job.cities.contains([city]))
     total = s.scalar(select(func.count()).select_from(Job).where(base)) or 0
@@ -827,21 +882,29 @@ def _report(request: Request, s: Session, user, city: str):
     by_type = dict(s.execute(select(Job.job_type, func.count()).where(base).group_by(Job.job_type)).all())
     companies = s.execute(select(Job.company, func.count()).where(base, Job.company != "")
                           .group_by(Job.company).having(func.count() >= 2).order_by(func.count().desc()).limit(15)).all()
-    with_pay = s.scalar(select(func.count()).select_from(Job).where(base, Job.stipend_min.isnot(None))) or 0
+    with_pay = s.scalar(select(func.count()).select_from(Job).where(
+        base, or_(Job.stipend_min.isnot(None), Job.salary_range != ""))) or 0
     with_email = s.scalar(select(func.count()).select_from(Job).where(base, Job.direct_email != "")) or 0
-    stipends = [v for (v,) in s.execute(select(Job.stipend_min).where(base, Job.job_type == "internship",
-                                                                       Job.stipend_min.isnot(None)))]
-    median_stipend = int(statistics.median(stipends)) if len(stipends) >= 3 else None
+    median_stipend = None
+    if not is_us:
+        stipends = [v for (v,) in s.execute(select(Job.stipend_min).where(base, Job.job_type == "internship",
+                                                                           Job.stipend_min.isnot(None)))]
+        median_stipend = int(statistics.median(stipends)) if len(stipends) >= 3 else None
     latest = s.scalars(select(Job).where(base).order_by(Job.posted_at.desc()).limit(6)).all() if city else []
-    # Cities with enough posts to be worth a page, for the links at the bottom.
     city_links = [c for c, n in s.execute(select(func.unnest(Job.cities).label("c"), func.count())
-                                          .where(_recent(30), Job.market == "india").group_by("c")
+                                          .where(_recent(30), Job.market == market).group_by("c")
                                           .order_by(func.count().desc()).limit(24)).all() if n >= 1 and c != city]
+    report_base = "/reports/us-new-grad-hiring" if is_us else "/reports/fresher-hiring"
+    jobs_base = "/new-grad-jobs" if is_us else "/fresher-jobs"
     return render(request, "report.html", {
         "user": user, "total": total, "by_role": by_role, "by_city": city_rows, "by_type": by_type,
         "companies": companies, "with_pay": with_pay, "with_email": with_email, "roles": ROLE_LABELS,
         "median_stipend": median_stipend, "city": city, "latest": latest, "city_links": city_links,
-        "canonical": f"/reports/fresher-hiring/{slugify(city)}" if city else "/reports/fresher-hiring",
+        "market": market, "market_name": "the United States" if is_us else "India",
+        "report_heading": "US new grad & startup hiring" if is_us else "Fresher hiring",
+        "report_base": report_base, "jobs_base": jobs_base,
+        "json_url": f"{report_base}.json",
+        "canonical": f"{report_base}/{slugify(city)}" if city else report_base,
         "generated": datetime.now(timezone.utc)})
 
 
@@ -854,7 +917,7 @@ def _company_slug():
 @router.get("/hiring")
 def companies_hiring(request: Request, s: Session = Depends(get_db), user=Depends(current_user)):
     rows = s.execute(select(Job.company, func.count(), func.max(Job.posted_at))
-                     .where(_recent(60), Job.company != "", Job.market == "india")
+                     .where(_recent(60), Job.company != "")
                      .group_by(Job.company).order_by(func.count().desc(), func.max(Job.posted_at).desc()).limit(300)).all()
     return render(request, "companies.html", {"user": user, "rows": rows})
 
@@ -966,9 +1029,11 @@ def sitemap(s: Session = Depends(get_db)):
     base = get_settings().base_url
     urls: list[tuple[str, str]] = [
         (u, "") for u in (
-            "/", "/jobs", "/funded-startups", "/us-jobs", "/europe-jobs", "/remote-jobs", "/hidden-jobs", "/fresher-jobs",
+            "/", "/jobs", "/funded-startups", "/us-jobs", "/us-hidden-jobs", "/new-grad-jobs",
+            "/europe-jobs", "/remote-jobs", "/hidden-jobs", "/fresher-jobs",
             "/remote-internships", "/off-campus-drives", "/telegram",
-            "/tools/stipend-calculator", "/reports/fresher-hiring", "/for-companies", "/browse", "/blog",
+            "/tools/stipend-calculator", "/reports/fresher-hiring", "/reports/us-new-grad-hiring",
+            "/for-companies", "/browse", "/blog",
             "/cold-emails", "/about", "/help", "/pricing", "/contact", "/privacy", "/terms", "/docs",
         )
     ]
@@ -978,10 +1043,13 @@ def sitemap(s: Session = Depends(get_db)):
     urls += [(f"/roles/{r}-jobs-in-{slugify(c)}", "") for r in TOP_ROLES for c in TOP_CITIES]
     urls += [(f"/internships/{slugify(c)}", "") for c in sorted(INDIAN_CITIES)]
     urls += [(f"/fresher-jobs/{slugify(c)}", "") for c in sorted(INDIAN_CITIES)]
+    urls += [(f"/new-grad-jobs/{slugify(c)}", "") for c in sorted(US_CITIES)]
     from sonar.web import routes_discover
 
     urls += [(p, "") for p in sorted(routes_discover.live_pages(s))]
-    urls += [("/hiring", ""), ("/changelog", "")] + [(f"/reports/fresher-hiring/{slugify(c)}", "") for c in sorted(INDIAN_CITIES)]
+    urls += [("/hiring", ""), ("/changelog", "")]
+    urls += [(f"/reports/fresher-hiring/{slugify(c)}", "") for c in sorted(INDIAN_CITIES)]
+    urls += [(f"/reports/us-new-grad-hiring/{slugify(c)}", "") for c in sorted(US_CITIES)]
     urls += [(f"/hiring/{slugify(c)}", "") for (c,) in s.execute(
         select(Job.company).where(_recent(60), Job.company != "").group_by(Job.company)
         .having(func.count() >= 3).order_by(func.count().desc()).limit(500))]

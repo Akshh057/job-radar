@@ -94,6 +94,7 @@ def main() -> None:
     df.add_argument("--limit", type=int, default=20)
     ix = sub.add_parser("index-jobs", help="ping Google Indexing API and IndexNow with the freshest job URLs")
     ix.add_argument("--limit", type=int, default=100)
+    sub.add_parser("index-seo", help="ping IndexNow with US & Global SEO/GEO landing pages and blog posts")
     args = parser.parse_args()
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -188,6 +189,11 @@ def main() -> None:
 
         res = index_recent_jobs(args.limit)
         print(f"submitted {res['total']} jobs (google={res['google']}, indexnow={res['indexnow']})")
+    elif args.cmd == "index-seo":
+        from sonar.services.google_indexing import index_seo_pages
+
+        res = index_seo_pages()
+        print(f"submitted {res['total']} SEO pages (indexnow={res['indexnow']})")
 
 
 if __name__ == "__main__":

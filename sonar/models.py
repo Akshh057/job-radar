@@ -58,6 +58,8 @@ class User(Base):
     last_digest_at: Mapped[Optional[datetime]] = mapped_column(TS)
     # Which page or campaign brought them in (?ref=...), for growth reporting.
     ref_source: Mapped[str] = mapped_column(String(100), default="")
+    # Two-letter ISO country code from Cloudflare CF-IPCountry at signup (e.g. 'US', 'IN', 'GB').
+    country: Mapped[str] = mapped_column(String(8), default="")
     # Invite a friend: this student's share code (/i/<code>), who invited them, whether the
     # inviter has been rewarded for them yet, and the extra daily applications earned so far.
     invite_code: Mapped[Optional[str]] = mapped_column(String(16), unique=True)
