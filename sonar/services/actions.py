@@ -69,7 +69,7 @@ def _age(job: Job) -> str:
 
 # ---------------------------------------------------------------- alerts
 
-def notify_matches(s, user_id: int, max_items: int = 3, digest: bool = False) -> int:
+def notify_matches(s, user_id: int, max_items: int = 3, digest: bool = False, key_suffix: str = "") -> int:
     user = s.get(User, user_id)
     if not user or user.alerts_paused:
         return 0
@@ -97,16 +97,29 @@ def notify_matches(s, user_id: int, max_items: int = 3, digest: bool = False) ->
             + (f"Why you: {', '.join(m.reasons)}\n" if m.reasons else "")
             + f"\n{shown.summary[:300]}"
         )
+        base_url = get_settings().base_url
         # WhatsApp shows the first three; Telegram shows all.
-        buttons = [
-            {"label": "Apply for me", "data": f"af:{job.id}"},
-            {"label": "Apply with me", "data": f"a:{job.id}"},
-            {"label": "Get a referral", "data": f"r:{job.id}"},
-            {"label": "Skip", "data": f"s:{job.id}"},
-        ]
-        link = ({"label": "Open post", "url": shown.post_url} if shown.post_url else
-                {"label": "See the job", "url": f"{get_settings().base_url}/jobs/{job.id}"})
-        notify(s, user_id, f"match:{m.id}", text, buttons, links=[link],
+        if shown.contact_locked:
+            buttons = ([{"label": "Write application", "data": f"a:{job.id}"}] if job.has_email else []) + [
+                {"label": "Get a referral", "data": f"r:{job.id}"},
+                {"label": "Skip", "data": f"s:{job.id}"},
+            ]
+            links = [
+                {"label": "See the job", "url": f"{base_url}/jobs/{job.id}"},
+                {"label": "Unlock contact (Pro)", "url": f"{base_url}/app/settings?next=/jobs/{job.id}#plan"},
+            ]
+        else:
+            buttons = (
+                [{"label": "Apply for me", "data": f"af:{job.id}"},
+                 {"label": "Apply with me", "data": f"a:{job.id}"}] if job.direct_email else []
+            ) + [
+                {"label": "Get a referral", "data": f"r:{job.id}"},
+                {"label": "Skip", "data": f"s:{job.id}"},
+            ]
+            links = [{"label": "Open post" if job.is_hidden else "Open listing",
+                      "url": shown.post_url or f"{base_url}/jobs/{job.id}"}]
+        msg_key = f"match:{m.id}:{key_suffix}" if key_suffix else f"match:{m.id}"
+        notify(s, user_id, msg_key, text, buttons, links=links,
                template_params=[f"{job.title} at {job.company or 'a company'} ({_age(job)})"])
         m.status = "notified"
         m.notified_at = now()

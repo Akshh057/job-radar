@@ -160,7 +160,7 @@ def _parse_resume(payload: dict) -> None:
 @handler("notify_matches")
 def _notify(payload: dict) -> None:
     with session_scope() as s:
-        actions.notify_matches(s, payload["user_id"])
+        actions.notify_matches(s, payload["user_id"], key_suffix=payload.get("key_suffix", ""))
 
 
 @handler("deliver")

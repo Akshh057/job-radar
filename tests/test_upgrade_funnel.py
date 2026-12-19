@@ -126,3 +126,46 @@ def test_trial_ending_and_trial_ended_nudges_fire_once(sent_telegram):
     by_chat = {m["to"]: m["text"] for m in sent_telegram}
     assert "ends tomorrow" in by_chat["2001"]
     assert "Pro trial ended" in by_chat["2002"]
+
+
+def test_telegram_jobs_command_resends_and_buttons_are_contextual(sent_telegram):
+    from sonar.channels import bot
+    from sonar.channels.base import Inbound
+
+    # 1. Welcome message does not promise Gmail sending
+    bot.handle(Inbound("telegram", "9001", "Asha", text="/start"))
+    drain()
+    assert "gmail" not in sent_telegram[-1]["text"].lower()
+
+    # 2. Free user gets clean locked buttons + Unlock contact link, and /jobs actually resends
+    uid = make_student(email="tg@example.com", chat="9002")
+    jid = make_job(url="https://www.linkedin.com/posts/tg-1", direct_email="hr@acme.com", is_hidden=True)
+    board_jid = make_job(url="https://boards.greenhouse.io/acme/jobs/1", direct_email="", is_hidden=False, source="greenhouse")
+    with session_scope() as s:
+        s.add(Match(user_id=uid, job_id=jid, score=90, reasons=["python"], status="new"))
+        s.add(Match(user_id=uid, job_id=board_jid, score=80, reasons=["python"], status="new"))
+    with session_scope() as s:
+        actions.notify_matches(s, uid)
+    drain()
+    first_batch = [m for m in sent_telegram if m["to"] == "9002"]
+    assert len(first_batch) == 2
+    locked_msg, board_msg = first_batch[0], first_batch[1]
+    assert [b["label"] for b in locked_msg["buttons"]] == ["Write application", "Get a referral", "Skip"]
+    assert any("Unlock contact (Pro)" == l["label"] for l in locked_msg["links"])
+    assert [b["label"] for b in board_msg["buttons"]] == ["Get a referral", "Skip"]
+    assert board_msg["links"][0]["label"] == "Open listing"
+
+    # Typing /jobs must resend the matches instead of being dropped by outbox idempotency
+    before = len(sent_telegram)
+    bot.handle(Inbound("telegram", "9002", text="/jobs"))
+    drain()
+    resent = [m for m in sent_telegram[before:] if m["to"] == "9002" and "is hiring:" in m["text"]]
+    assert len(resent) == 2
+
+
+def test_ratelimit_client_ip_prefers_cf_connecting_ip():
+    from types import SimpleNamespace
+    from sonar.web.ratelimit import client_ip
+
+    req = SimpleNamespace(headers={"cf-connecting-ip": "203.0.113.42"}, client=SimpleNamespace(host="172.70.0.1"))
+    assert client_ip(req) == "203.0.113.42"

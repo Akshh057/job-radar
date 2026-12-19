@@ -130,7 +130,7 @@ def process(payload: dict) -> None:
             url = f"{base}/start?t={link_token(channel, ext)}"
             _reply(s, link, key,
                    f"Hi {payload.get('name') or 'there'}! I find hidden jobs and internships minutes after "
-                   "they're posted, apply for you from your own Gmail, and get you referrals.\n\n"
+                   "they're posted, write tailored applications for you, and find referrals.\n\n"
                    "Takes a minute to set up: sign in with Google and upload your resume.",
                    links=[{"label": "Set up", "url": url}])
             return
@@ -217,7 +217,7 @@ def _handle_text(s, link, uid: int, text: str, key: str) -> None:
         for m in s.scalars(select(Match).where(Match.user_id == uid, Match.status.in_(["new", "notified"]))
                            .order_by(Match.created_at.desc()).limit(3)):
             m.status = "new"
-        enqueue(s, "notify_matches", {"user_id": uid}, dedupe_key=f"notify_matches:{uid}")
+        enqueue(s, "notify_matches", {"user_id": uid, "key_suffix": key}, dedupe_key=f"notify_matches:{uid}:{key}")
         _reply(s, link, key, "Pulling your latest matches…")
     elif text in ("status", "/status", "tracker"):
         counts = dict(s.execute(select(Application.status, func.count()).where(Application.user_id == uid)
