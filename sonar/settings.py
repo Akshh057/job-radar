@@ -123,6 +123,9 @@ class Settings(BaseSettings):
 
     # Comma-separated emails that can open /admin (signups, sends, failures, job supply).
     admin_emails: str = ""
+    # Message the admins (their linked Telegram/WhatsApp) when no new LinkedIn hiring post has
+    # been saved for this many hours (X gets twice as long). 0 turns it off.
+    stall_alert_hours: float = 4
 
     # Plans. Free students get this many applications a day; trial/unlimited lift it.
     free_applies_per_day: int = 10

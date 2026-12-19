@@ -65,6 +65,15 @@ def run(tick: float = 10.0) -> None:
                 last["channel_posts"] = now
             except Exception:
                 log.exception("could not post to the channels")
+        if now - last.get("supply_watch", -1e9) >= 1800:  # hiring posts still coming in? quick SQL
+            try:
+                from sonar.services import supply_watch
+
+                with session_scope() as s:
+                    supply_watch.check(s)
+                last["supply_watch"] = now
+            except Exception:
+                log.exception("could not check hiring post supply")
         if now - last.get("expire_boosts", -1e9) >= 3600:  # quick SQL, no worker needed
             try:
                 with session_scope() as s:
