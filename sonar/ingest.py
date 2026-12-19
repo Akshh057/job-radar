@@ -43,6 +43,16 @@ def job_exists(post_url: str) -> bool:
         return s.scalar(select(Job.id).where(Job.id == job_id_for(post_url))) is not None
 
 
+def existing_job_urls(urls: list[str]) -> set[str]:
+    """Batch version of job_exists: one query instead of N transactions."""
+    if not urls:
+        return set()
+    by_id = {job_id_for(u): u for u in urls}
+    with session_scope() as s:
+        found = set(s.scalars(select(Job.id).where(Job.id.in_(by_id))))
+    return {u for jid, u in by_id.items() if jid in found}
+
+
 def _posted_at(post_url: str, fallback: Optional[datetime]) -> datetime:
     dt = heuristics.extract_linkedin_timestamp(post_url)
     return dt or fallback or datetime.now(timezone.utc)

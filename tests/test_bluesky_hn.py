@@ -118,3 +118,32 @@ def test_bluesky_post_is_a_hidden_job_behind_the_paywall():
     j = J()
     j.__dict__.update(job)
     assert contact.view(j, None).direct_email == "" and contact.view(j, None).poster_name == ""
+
+
+def test_bluesky_rate_limit_stops_remaining_queries(monkeypatch):
+    monkeypatch.setenv("BSKY_HANDLE", "hiringsonar.bsky.social")
+    monkeypatch.setenv("BSKY_APP_PASSWORD", "abcd-efgh-ijkl-mnop")
+    get_settings.cache_clear()
+    bluesky._session.clear()
+    searches = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        if req.url.path.endswith("createSession"):
+            return httpx.Response(200, json={"accessJwt": "jwt1", "refreshJwt": "r1"})
+        searches.append(req.url.params["q"])
+        return httpx.Response(429, text="rate limited")
+
+    real = httpx.Client
+    monkeypatch.setattr(bluesky.httpx, "Client", lambda *a, **k: real(transport=httpx.MockTransport(handler)))
+    try:
+        assert bluesky.bluesky_posts() == []
+        assert len(searches) == 1  # stopped after the first 429 instead of firing all queries
+    finally:
+        get_settings.cache_clear()
+        bluesky._session.clear()
+
+
+def test_contact_redact_hides_dotted_bluesky_handles_and_bsky_links():
+    out = contact.redact("DM @maya.bsky.social or check bsky.app/profile/maya.acme.co for details.")
+    assert "maya.bsky.social" not in out and "bsky.app" not in out
+    assert contact.HANDLE_HIDDEN in out and contact.LINK_HIDDEN in out

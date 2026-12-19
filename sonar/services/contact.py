@@ -22,9 +22,9 @@ from sonar.settings import get_settings
 LOCKED = ("poster_name", "poster_title", "poster_url", "direct_email", "apply_contact", "post_url")
 
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
-_URL = re.compile(r"(?:https?://|www\.)\S+|\b(?:linkedin\.com|lnkd\.in|x\.com|twitter\.com|t\.me|wa\.me|"
+_URL = re.compile(r"(?:https?://|www\.)\S+|\b(?:linkedin\.com|lnkd\.in|x\.com|twitter\.com|bsky\.app|t\.me|wa\.me|"
                   r"calendly\.com|forms\.gle|bit\.ly)/\S*", re.I)
-_HANDLE = re.compile(r"(?<![\w.])@[A-Za-z0-9_]{2,30}\b")
+_HANDLE = re.compile(r"(?<![\w.])@[A-Za-z0-9_]{2,30}(?:\.[A-Za-z0-9_-]{2,30})*\b")
 _PHONE = re.compile(r"(?<![\w])\+?\d[\d\s().-]{8,}\d(?![\w])")
 
 EMAIL_HIDDEN = "[email: Pro]"

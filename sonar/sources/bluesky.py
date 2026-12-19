@@ -57,7 +57,7 @@ def _token(client: httpx.Client, fresh: bool = False) -> str:
     return _login(client)
 
 
-def _search(client: httpx.Client, q: str, since: datetime) -> list[dict]:
+def _search(client: httpx.Client, q: str, since: datetime) -> Optional[list[dict]]:
     params = {"q": q, "sort": "latest", "lang": "en", "limit": 100, "since": since.strftime("%Y-%m-%dT%H:%M:%SZ")}
     for attempt in range(2):
         r = client.get(f"{PDS}/app.bsky.feed.searchPosts", params=params, timeout=TIMEOUT,
@@ -66,7 +66,7 @@ def _search(client: httpx.Client, q: str, since: datetime) -> list[dict]:
             continue  # the session ran out: sign in again once
         if r.status_code == 429:
             log.warning("Bluesky rate limit on %r; stopping this run", q)
-            return []
+            return None
         if r.status_code >= 400:
             raise BlueskyError(f"Bluesky search {q!r} -> {r.status_code}: {r.text[:200]}")
         return r.json().get("posts", [])
@@ -129,6 +129,8 @@ def bluesky_posts(now: Optional[datetime] = None) -> list[dict]:
                 posts = _search(client, q, since)
             except BlueskyError:
                 log.exception("Bluesky search failed")
+                break
+            if posts is None:  # rate-limited: stop the run instead of hammering remaining queries
                 break
             for p in posts:
                 raw = to_raw(p)
