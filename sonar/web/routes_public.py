@@ -787,20 +787,34 @@ def job_page(request: Request, job_id: str, slug: str = "", s: Session = Depends
     # post can't close the tag or start a comment/escape sequence.
     ld_json = ld and json.dumps(ld).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
 
+    from sonar.channels.bot import connect_code
+    from sonar.models import ChannelLink, Profile
     from sonar.services import company_intel
     from sonar.web import routes_discover
 
     brief = company_intel.brief_for_job(s, job)
     brief_badge = company_intel.badge_label(brief) or ("YC" if job.source == "yc" else "")
     saved = bool(user and s.get(SavedJob, (user.id, job.id)))
+    has_resume = False
+    has_chat = False
+    tg_connect_url = ""
+    bot_user = get_settings().telegram_bot_username
+    if user:
+        prof = s.get(Profile, user.id)
+        has_resume = bool(prof and prof.resume_text)
+        has_chat = bool(s.scalar(select(func.count()).select_from(ChannelLink).where(ChannelLink.user_id == user.id)))
+        if bot_user and not has_chat:
+            tg_connect_url = f"https://t.me/{bot_user}?start={connect_code(user.id)}"
     resp = render(request, "job_detail.html", {"user": user, "job": shown, "ld": ld_json, "similar": similar,
                                                 "tips": tips_for(job.role_category), "saved": saved,
+                                                "has_resume": has_resume, "has_chat": has_chat,
+                                                "tg_connect_url": tg_connect_url,
                                                 "asks": asks,
                                                 "more_links": routes_discover.links_for_job(s, job),
                                                 "brief": brief,
                                                 "brief_badge": brief_badge,
                                                 "tg_channel": channel_for(job),
-                                                "bot": get_settings().telegram_bot_username,
+                                                "bot": bot_user,
                                                 "canonical": f"/jobs/{job.id}/{slugify(job.title + ' ' + job.company)}"})
     if _is_human_get(request):
         # One atomic UPDATE at the very end: the row is locked only until the request commits,
@@ -1080,7 +1094,7 @@ def indexnow_key_file(key: str):
 
 
 @router.get("/api/hidden-jobs.json")
-def api_hidden_jobs(limit: int = 100, days: int = 7, field: str = "", s: Session = Depends(get_db)):
+def api_hidden_jobs(limit: int = 100, days: int = 7, field: str = "", market: str = "", s: Session = Depends(get_db)):
     """Public read-only feed of fresh hidden hiring posts (for auto-updating GitHub repos and tools).
     Never exposes raw email addresses; every entry links back to HiringSonar."""
     from sonar.markets import is_foreign_regional_remote
@@ -1089,6 +1103,8 @@ def api_hidden_jobs(limit: int = 100, days: int = 7, field: str = "", s: Session
     win = max(1, min(days, 14))
     base = get_settings().base_url.rstrip("/")
     conds = [_recent(win), Job.is_hidden.is_(True)]
+    if market in MARKETS:
+        conds.append(Job.market == market)
     if field in job_fields.LABELS:
         conds.append(Job.field == field)
     if field == job_fields.TECH:
@@ -1102,6 +1118,8 @@ def api_hidden_jobs(limit: int = 100, days: int = 7, field: str = "", s: Session
     rows = [j for j in rows if not is_foreign_regional_remote(j.location or "")][:lim]
     if not rows:
         fallback_conds = [_recent(win)]
+        if market in MARKETS:
+            fallback_conds.append(Job.market == market)
         if field in job_fields.LABELS:
             fallback_conds.append(Job.field == field)
         rows = s.scalars(select(Job).where(*fallback_conds).order_by(Job.posted_at.desc()).limit(lim)).all()

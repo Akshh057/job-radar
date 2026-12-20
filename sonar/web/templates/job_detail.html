@@ -110,6 +110,17 @@
       {% if tg_channel %}<a class="btn" style="width:100%;margin-top:8px" href="https://t.me/{{ tg_channel|replace('@', '') }}" rel="noopener" target="_blank">Join the free {{ 'tech ' if tg_channel == settings().telegram_channel else '' }}jobs channel</a>{% endif %}
       <a class="btn" style="width:100%;margin-top:8px" rel="nofollow" href="/login?ref=job-alerts">Sign up free</a>
     </div>
+    {% elif not has_resume %}
+    <div class="card card-dark"><h2>Get roles like this automatically</h2>
+      <p>Upload your resume once (30 seconds) and we'll match you to hidden roles like this daily — and draft tailored emails from your real projects.</p>
+      <a class="btn btn-primary" style="width:100%" href="/app/profile#resume">Upload resume &amp; get matches</a>
+      {% if tg_connect_url %}<a class="btn" style="width:100%;margin-top:8px" href="{{ tg_connect_url }}" target="_blank" rel="noopener">Connect Telegram alerts (1 tap)</a>{% endif %}
+    </div>
+    {% elif not has_chat and tg_connect_url %}
+    <div class="card card-dark"><h2>Get instant alerts on Telegram</h2>
+      <p>Fresh hidden roles matching your resume land in your Telegram the minute they're posted. Reply stop any time.</p>
+      <a class="btn btn-primary" style="width:100%" href="{{ tg_connect_url }}" target="_blank" rel="noopener">Connect Telegram (1 tap)</a>
+    </div>
     {% endif %}
     {% if similar %}
     <div class="card"><h2>Similar, this fortnight</h2>

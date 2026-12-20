@@ -102,11 +102,12 @@
     <div class="notice"><span><strong>{{ sc.opening.company.name }}</strong> wants to interview you for {{ sc.opening.title }}{% if sc.stage == 'task_sent' %}: you passed, one task left{% elif sc.stage == 'interviewing' %}: you're part way through{% endif %}.</span><a class="btn btn-primary" href="/screen/{{ sc.token }}">{% if sc.stage == 'invited' %}Start{% else %}Continue{% endif %}</a></div>
   {% endfor %}
   {# One setup nudge at a time, most useful first, so the jobs stay near the top on a phone. #}
-  {% if p.apply_mode == 'auto' and not gmail_ok %}
+  {% if not has_chat and tg_connect_url %}
+  <div class="notice"><span><strong>Get instant Telegram alerts</strong> the minute a hidden job matches your resume{% if plan in ('trial', 'unlimited') %} (included in your Pro access){% endif %}.</span><a class="btn btn-primary" href="{{ tg_connect_url }}" target="_blank" rel="noopener">Connect Telegram (1 tap)</a></div>
+  {% elif p.apply_mode == 'auto' and not gmail_ok %}
   <div class="notice"><span><strong>Auto-apply is paused: connect Gmail.</strong> It sends from your own address, so nothing goes out until Gmail is connected.</span><a class="btn btn-primary" href="/auth/gmail?next=/app">Connect Gmail</a></div>
   {% elif p and p.resume_text and p.experience_years is none %}
   <div class="notice"><span>How many years have you worked full time? We couldn't read it from your resume.</span><a class="btn btn-primary" href="/app/profile#about">Set experience</a></div>
-  {% elif not gmail_ok %}<div class="notice rail-fallback"><span>Connect Gmail so Apply for me can send from your own address.</span><a class="btn" href="/auth/gmail">Connect Gmail</a></div>
   {% elif not has_chat and (settings().telegram_bot_username or settings().whatsapp_phone_number_id) %}<div class="notice rail-fallback"><span>Get matches on your phone the minute they're posted.</span><a class="btn" href="/app/settings">Connect WhatsApp or Telegram</a></div>
   {% endif %}
   {% set q_extra = ('&sort=' ~ sort if sort != 'newest' else '') ~ ('&email_only=true' if email_only else '') %}

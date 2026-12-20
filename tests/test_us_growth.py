@@ -118,3 +118,28 @@ def test_signup_stores_cf_ipcountry(client):
     with session_scope() as s:
         u = s.scalars(select(User).where(User.email == "us-student@example.com")).one()
         assert u.country == "US"
+
+
+def test_job_page_shows_resume_cta_to_signed_in_user_without_resume(client):
+    jid = make_job(url="https://x.com/founder/status/act1", title="Founding Engineer",
+                   company="StartupX", market="us", cities=["San Francisco"],
+                   is_hidden=True, direct_email="founders@startupx.com")
+    client.post("/auth/dev", data={"email": "no-resume@example.com", "name": "Sam"},
+                headers={"CF-IPCountry": "US"}, follow_redirects=False)
+    html = client.get(f"/jobs/{jid}").text
+    assert "Get roles like this automatically" in html
+    assert "/app/profile#resume" in html
+
+
+def test_hidden_jobs_api_supports_market_filter(client):
+    make_job(url="https://x.com/founder/status/m_us", title="US Backend Engineer",
+             company="USCo", market="us", cities=["New York"], field="tech",
+             is_hidden=True, direct_email="hiring@usco.com", role_category="software")
+    make_job(url="https://x.com/founder/status/m_in", title="India Backend Engineer",
+             company="INCo", market="india", cities=["Bengaluru"], field="tech",
+             is_hidden=True, direct_email="hiring@inco.com", role_category="software")
+    res = client.get("/api/hidden-jobs.json?market=us&field=tech&days=7")
+    assert res.status_code == 200
+    jobs = res.json()["jobs"]
+    assert jobs and all(j["market"] == "us" for j in jobs)
+

@@ -91,8 +91,26 @@ def render_markdown(payload: dict) -> str:
     return "\n".join(lines)
 
 
+def fetch_all_markets() -> dict:
+    """Fetch per-market slices so US, Global Remote, Europe, and India each get a full table."""
+    seen: set[str] = set()
+    jobs: list[dict] = []
+    for market, lim in (("us", 35), ("global", 35), ("europe", 20), ("india", 25)):
+        sep = "&" if "?" in FEED_URL else "?"
+        try:
+            payload = fetch_jobs(f"{FEED_URL}{sep}market={market}&limit={lim}")
+        except Exception:
+            continue
+        for j in payload.get("jobs") or []:
+            jid = j.get("id") or j.get("url")
+            if jid and jid not in seen:
+                seen.add(jid)
+                jobs.append(j)
+    return {"jobs": jobs}
+
+
 def main() -> None:
-    payload = fetch_jobs(FEED_URL)
+    payload = fetch_all_markets()
     md = render_markdown(payload)
     with open("README.md", "w", encoding="utf-8") as f:
         f.write(md)

@@ -109,17 +109,37 @@ def matches(request: Request, show: str = "open", sort: str = "newest", email_on
     screenings = s.scalars(select(Screening).where(Screening.user_id == user.id,
                                                    Screening.stage.in_(["invited", "interviewing", "task_sent"]))).all()
     has_chat = s.scalar(select(func.count()).select_from(ChannelLink).where(ChannelLink.user_id == user.id))
+    st = get_settings()
+    tg_connect_url = (f"https://t.me/{st.telegram_bot_username}?start={connect_code(user.id)}"
+                      if st.telegram_bot_username and not has_chat else "")
     new_today = s.scalar(select(func.count()).select_from(Match).where(
         Match.user_id == user.id, Match.created_at >= datetime.now(timezone.utc) - timedelta(hours=24))) or 0
     # Never a blank or near-blank page: with few open matches, show what the filters removed and the closest posts.
     why = matching.explain(s, p, exclude={j.id for _, j in rows}) if show == "open" and not email_only and len(rows) < 5 else None
     return render(request, "app_matches.html", _ctx(
         s, user, rows=rows, show=show, sort=sort, email_only=email_only, limit=limit, invites=invites,
-        screenings=screenings, has_chat=bool(has_chat), saved_ids=saved_ids,
+        screenings=screenings, has_chat=bool(has_chat), tg_connect_url=tg_connect_url, saved_ids=saved_ids,
         gmail_ok=gmail.gmail_connected(s, user.id), why=why, p=p, backfill_days=matching.BACKFILL_DAYS,
         auto_today=actions.auto_sent_today(s, user.id) if p.apply_mode == "auto" else None,
         sent_today=actions.sent_today(s, user.id), daily_limit=plans.daily_limit(user), plan=plans.effective_plan(user),
         new_today=new_today, field_label=job_fields.LABELS.get(p.job_field, ""), market_names=[MARKET_LABELS[m] for m in effective_markets(p)]))
+
+
+_EU_ISO = {"GB", "IE", "DE", "FR", "NL", "ES", "SE", "PL", "CH", "IT", "PT", "AT", "BE", "DK", "NO", "FI", "CZ"}
+
+
+def _default_markets_for(request: Request, user: User, p: Profile) -> list[str]:
+    """Use the user's saved markets if set; otherwise pre-select based on CF-IPCountry / user.country."""
+    if p.markets:
+        return effective_markets(p)
+    cc = ((request.headers.get("cf-ipcountry") or "").strip().upper() or (user.country or "").strip().upper())
+    if cc == "US":
+        return ["us", "global"]
+    if cc in _EU_ISO:
+        return ["europe", "global"]
+    if cc == "IN":
+        return ["india"]
+    return effective_markets(p)
 
 
 @router.get("/profile")
@@ -131,7 +151,7 @@ def onboarding(request: Request, user: User = Depends(require_user), s: Session 
     cp = career.profile_for(p)
     return render(request, "onboarding.html", _ctx(
         s, user, p=p, cp=cp, roles=ROLE_CATEGORIES, markets=MARKETS, market_labels=MARKET_LABELS,
-        picked_markets=effective_markets(p), cities_by_market=CITIES_BY_MARKET,
+        picked_markets=_default_markets_for(request, user, p), cities_by_market=CITIES_BY_MARKET,
         skill_choices=skill_list.choices(s), track_labels=kinds.LABELS, field_labels=job_fields.LABELS,
         resume_uploaded_at=resume_file.uploaded_at if resume_file else None,
         gmail_ok=gmail.gmail_connected(s, user.id),
@@ -192,7 +212,7 @@ def onboarding_save(
     p.roles = [r for r in roles if r in ROLE_CATEGORIES]
     p.tracks = [t for t in tracks if t in kinds.TRACKS]  # empty: worked out from the resume again
     p.hidden_words = [w.strip().lower() for w in hidden_words.split(",") if w.strip()][:30]
-    p.markets = [m for m in markets if m in MARKETS]
+    p.markets = [m for m in markets if m in MARKETS] or _default_markets_for(request, user, p)
     p.cities = [c for c in cities if c in ALL_CITIES]
     p.job_types = [j for j in job_types if j in ("internship", "full_time")] or ["internship", "full_time"]
     p.remote_ok = remote_ok
