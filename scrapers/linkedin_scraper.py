@@ -55,8 +55,21 @@ def get_linkedin_post_age_days(url: str) -> Optional[float]:
     except Exception:
         return None
 
+# Google News answers 429 once we ask too often; asking again only extends it (227 refusals
+# on 20 Dec, all in a row within each run). After one, every query waits out the pause.
+RSS_PAUSE_SECONDS = 20 * 60
+_rss_paused_until = 0.0
+
+
+def rss_paused() -> bool:
+    return time.monotonic() < _rss_paused_until
+
+
 def fetch_rss_feed_items(query: str, max_items: int = 40) -> List[Dict[str, str]]:
     """Query Google News RSS for freshly indexed LinkedIn posts."""
+    global _rss_paused_until
+    if rss_paused():
+        return []
     # Ensure time window is always appended if not already present
     if "when:" not in query:
         query = f"{query} when:1d"
@@ -66,6 +79,10 @@ def fetch_rss_feed_items(query: str, max_items: int = 40) -> List[Dict[str, str]
     
     try:
         resp = requests.get(url, headers=get_headers(), proxies=get_proxies(), timeout=(5, 8))
+        if resp.status_code == 429:
+            _rss_paused_until = time.monotonic() + RSS_PAUSE_SECONDS
+            print(f"[Scraper] Google RSS returned 429; pausing RSS queries for {RSS_PAUSE_SECONDS // 60} min")
+            return []
         if resp.status_code != 200:
             print(f"[Scraper] Warning: Google RSS returned status {resp.status_code}")
             return []
@@ -213,7 +230,12 @@ def discover_new_posts(
     discovered_posts = []
     seen_urls_in_batch = set()
     
-    for query in queries:
+    for i, query in enumerate(queries):
+        if rss_paused():
+            print(f"[Scraper] RSS paused after a 429; skipping {len(queries) - i} queries this run")
+            break
+        if i:
+            time.sleep(random.uniform(0.5, 1.2))  # spread queries out instead of a burst
         print(f"[Scraper] Checking query: {query}")
         items = fetch_rss_feed_items(query, max_items=max_per_query)
         

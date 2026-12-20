@@ -265,3 +265,35 @@ def test_slow_ai_in_a_web_request_falls_back_to_the_template(ai_on, monkeypatch)
     ai.set_client(FakeClient(RuntimeError("overloaded")))
     with pytest.raises(RuntimeError):
         ai.write_application(student, job)
+
+
+class DailyQuota(Exception):
+    code = 429
+
+
+def test_background_reading_stops_at_its_share_of_the_day(groq_on, monkeypatch):
+    """Scraped posts may use only part of a model's day; drafts for people on the site get the rest."""
+    monkeypatch.setattr(get_settings(), "groq_api_key", "")
+    monkeypatch.setattr(get_settings(), "ai_daily_limits", f"{get_settings().ai_model_fast}=10")
+    monkeypatch.setattr(get_settings(), "ai_background_share", 0.5)
+    fake = FakeClient(fields())
+    ai.set_client(fake)
+    for _ in range(5):
+        ai.extract_job(POST)
+    with pytest.raises(RuntimeError, match="background share"):
+        ai.extract_job(POST)
+    assert len(fake.calls) == 5
+    # A person's request still gets the reserved half.
+    ai._parse(ai.JobFields, "s", "u")
+    assert len(fake.calls) == 6
+
+
+def test_daily_quota_429_benches_the_model_for_every_process(groq_on):
+    gemini = FakeClient(DailyQuota("429 RESOURCE_EXHAUSTED. Generate content requests per day limit exceeded"))
+    ai.set_client(gemini)
+    ai.set_groq_http(FakeGroq({"openai/gpt-oss-120b": fields().model_dump_json()}))
+    ai.extract_job(POST)
+    ai._resting.clear()  # another process has no memory of the 429; the table tells it
+    ai.extract_job(POST)
+    assert len(gemini.calls) == 1
+    assert ai._budget("gemini", get_settings().ai_model_fast)[1] is True

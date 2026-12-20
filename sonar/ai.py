@@ -22,6 +22,8 @@ import re
 import threading
 import time
 from collections import deque
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 from contextlib import contextmanager
 from typing import Literal, Optional, get_args
@@ -170,6 +172,88 @@ def _rest_for(e: Exception) -> float:
     return QUOTA_COOLDOWN
 
 
+def _error_text(e: Exception) -> str:
+    """The exception plus the provider's response body (Groq puts "requests per day" there)."""
+    out = str(e)
+    resp = getattr(e, "response", None)
+    if resp is not None:
+        try:
+            out += " " + resp.text[:400]
+        except Exception:
+            pass
+    return out
+
+
+def _is_daily_quota(e: Exception) -> bool:
+    msg = _error_text(e).lower()
+    return _code(e) == 429 and any(k in msg for k in ("per day", "perday", "(rpd)", "(tpd)"))
+
+
+# ---- daily budget, shared by the web and worker processes through the rate_limits table.
+# On 20 Dec the worker spent Gemini's whole day (500 requests) reading scraped posts within
+# hours of the midnight-Pacific reset, then every Groq model's 100, so drafts and tailoring
+# for people on the site fell back to templates. Background calls now stop at a share of
+# each model's day, and a "daily quota exceeded" answer benches the model in every process.
+
+def _day_start(provider: str, now: Optional[datetime] = None) -> datetime:
+    """Start of the provider's quota day, in UTC: Gemini resets at midnight Pacific, Groq UTC."""
+    now = now or datetime.now(timezone.utc)
+    if provider == "gemini":
+        local = now.astimezone(ZoneInfo("America/Los_Angeles"))
+        return local.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
+    return now.replace(hour=0, minute=0, second=0, microsecond=0)
+
+
+def _budget(provider: str, model: str) -> tuple[int, bool]:
+    """(requests counted today, benched for the day). Never raises: no database, no budget."""
+    try:
+        from sqlalchemy import text
+
+        from sonar.db import session_scope
+
+        key = f"ai_day:{provider}:{model}"
+        with session_scope() as s:
+            rows = dict(s.execute(text(
+                "SELECT key, count FROM rate_limits WHERE key IN (:k, :o) AND window_start = :w"
+            ), {"k": key, "o": key + ":out", "w": _day_start(provider)}).all())
+        return rows.get(key, 0), bool(rows.get(key + ":out"))
+    except Exception:
+        log.debug("AI budget read failed", exc_info=True)
+        return 0, False
+
+
+def _budget_add(provider: str, model: str, out: bool = False) -> None:
+    try:
+        from sqlalchemy import text
+
+        from sonar.db import session_scope
+
+        key = f"ai_day:{provider}:{model}" + (":out" if out else "")
+        with session_scope() as s:
+            s.execute(text(
+                "INSERT INTO rate_limits (key, window_start, count) VALUES (:k, :w, 1) "
+                "ON CONFLICT (key, window_start) DO UPDATE SET count = rate_limits.count + 1"
+            ), {"k": key, "w": _day_start(provider)})
+    except Exception:
+        log.debug("AI budget write failed", exc_info=True)
+
+
+def _over_budget(provider: str, model: str, background: bool) -> bool:
+    used, out = _budget(provider, model)
+    if out:
+        return True
+    limit = get_settings().ai_daily_limit_map.get(model)
+    if not limit:
+        return False
+    cap = int(limit * get_settings().ai_background_share) if background else limit
+    return used >= cap
+
+
+def _until_next_day(provider: str) -> float:
+    now = datetime.now(timezone.utc)
+    return max(60.0, (_day_start(provider, now + timedelta(days=1)) - now).total_seconds())
+
+
 def _chain(writer: bool) -> list[tuple[str, str]]:
     """(provider, model) to try in order: Gemini first, then each Groq model."""
     s = get_settings()
@@ -205,9 +289,11 @@ def _remaining() -> float | None:
     return None if until is None else until - time.monotonic()
 
 
-def _parse(schema: type[BaseModel], system: str, user: str, writer: bool = False):
+def _parse(schema: type[BaseModel], system: str, user: str, writer: bool = False,
+           background: bool = False):
     """One structured call. Tries Gemini, then each Groq model, skipping any that recently
-    ran out of quota. `writer` starts with the better (slower) Gemini model. If every model
+    ran out of quota. `writer` starts with the better (slower) Gemini model. `background`
+    work (nobody waiting on it) only uses its share of each model's day. If every model
     fails, the last error is raised so the task queue retries later."""
     temperature = 0.6 if writer else 0.2
     last: Exception | None = None
@@ -216,6 +302,9 @@ def _parse(schema: type[BaseModel], system: str, user: str, writer: bool = False
         key = f"{provider}:{model}"
         if _resting.get(key, 0) > now:
             continue
+        if _over_budget(provider, model, background):
+            last = last or RuntimeError(f"no AI model available ({key} daily {'background share' if background else 'quota'} used)")
+            continue
         left = _remaining()
         if left is not None and left < 1:
             last = last or TimeoutError("the AI models took too long")
@@ -223,9 +312,13 @@ def _parse(schema: type[BaseModel], system: str, user: str, writer: bool = False
         try:
             call = _gemini if provider == "gemini" else _groq
             if left is None:
-                return call(model, schema, system, user, temperature)
-            step = min(left, WEB_MODEL_TIMEOUT)
-            return _pool.submit(call, model, schema, system, user, temperature, max(0.2, step - 0.5)).result(timeout=step)
+                out = call(model, schema, system, user, temperature)
+            else:
+                step = min(left, WEB_MODEL_TIMEOUT)
+                out = _pool.submit(call, model, schema, system, user, temperature,
+                                   max(0.2, step - 0.5)).result(timeout=step)
+            _budget_add(provider, model)
+            return out
         except (FutureTimeout, TimeoutError):
             last = TimeoutError(f"{key} took longer than the time limit")
             _resting[key] = time.monotonic() + TIMEOUT_COOLDOWN
@@ -233,7 +326,11 @@ def _parse(schema: type[BaseModel], system: str, user: str, writer: bool = False
             continue
         except Exception as e:
             last = e
-            if _code(e) in BUSY_CODES:
+            if _is_daily_quota(e):
+                # Out for the day: bench it here and, through the table, in every process.
+                _resting[key] = time.monotonic() + _until_next_day(provider)
+                _budget_add(provider, model, out=True)
+            elif _code(e) in BUSY_CODES:
                 _resting[key] = time.monotonic() + _rest_for(e)
             detail = _code(e) or e
             resp = getattr(e, "response", None)
@@ -393,7 +490,7 @@ def extract_job(raw_text: str, poster_name: str = "", poster_headline: str = "",
     if not get_settings().ai_enabled:
         return None
     user = f"Poster: {poster_name}\nPoster headline: {poster_headline}\nURL: {url}\n\nPost:\n{raw_text[:3500]}"
-    return _parse(JobFields, _JOB_SYSTEM, user)
+    return _parse(JobFields, _JOB_SYSTEM, user, background=True)
 
 
 # ---------------------------------------------------------------- resumes
@@ -1021,7 +1118,7 @@ def extract_funding_news(company: str, articles: list[dict]) -> Optional[Funding
     )
     user = f"Company: {company}\n\nArticles:\n" + "\n\n".join(lines)
     try:
-        res = _parse(FundingIntel, system, user)
+        res = _parse(FundingIntel, system, user, background=True)
     except Exception:
         log.debug("extract_funding_news failed for %s", company, exc_info=True)
         return None

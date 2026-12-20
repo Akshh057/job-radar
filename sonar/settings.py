@@ -51,6 +51,14 @@ class Settings(BaseSettings):
     groq_api_key: str = ""
     groq_models: str = "openai/gpt-oss-120b,openai/gpt-oss-20b,qwen/qwen3.8-27b"
     groq_rpm: int = 25  # free tier allows 30 a minute per model
+    # Requests a day each model allows on the free tier (Gemini resets at midnight Pacific,
+    # Groq per UTC day), as the providers reported them in Dec 2026. Models not listed are
+    # only benched for the day once they answer "daily quota exceeded".
+    ai_daily_limits: str = ("gemini-3.5-flash-lite=500,openai/gpt-oss-120b=100,"
+                            "openai/gpt-oss-20b=100,qwen/qwen3.8-27b=100")
+    # Background work (reading scraped posts, funding news) may use this share of each model's
+    # day; the rest stays for drafts, tailoring and resume reads for people using the site.
+    ai_background_share: float = 0.7
 
     # Google OAuth (sign-in + Gmail send)
     google_client_id: str = ""
@@ -158,6 +166,15 @@ class Settings(BaseSettings):
     @property
     def ai_enabled(self) -> bool:
         return bool(self.gemini_api_key or self.groq_api_key)
+
+    @property
+    def ai_daily_limit_map(self) -> dict[str, int]:
+        out = {}
+        for part in self.ai_daily_limits.split(","):
+            name, _, n = part.strip().rpartition("=")
+            if name and n.strip().isdigit():
+                out[name.strip()] = int(n)
+        return out
 
     @property
     def groq_model_list(self) -> list[str]:
