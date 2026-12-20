@@ -19,7 +19,7 @@
       <p class="small">Alerts: <strong>instant</strong>. You hear about each match the minute it's found.</p>
     {% endif %}
     {% if plan == 'free' and not user.trial_used %}
-      <form method="post" action="/app/settings/trial" data-ph-event="trial_started" data-ph-surface="settings_plan">{% if upgrade_next %}<input type="hidden" name="next" value="{{ upgrade_next }}">{% endif %}<button class="btn btn-primary" type="submit">Try Pro free for {{ settings().trial_days }} days</button></form>
+      <form method="post" action="/app/settings/trial" data-ph-event="trial_started" data-ph-surface="settings_plan">{% if upgrade_next %}<input type="hidden" name="next" value="{{ upgrade_next }}">{% endif %}<button class="btn btn-primary" type="submit">Try Pro free for {{ '24 hours' if settings().trial_days == 1 else settings().trial_days ~ ' days' }}</button></form>
       <p class="small muted" style="margin-top:8px">No card. It just ends; nothing renews.</p>
     {% elif plan == 'free' %}
       <p class="small muted">Everything else stays free: search, matches, referrals, tailoring and the tracker.</p>

@@ -51,13 +51,13 @@
             <li>The original post, to message them directly</li>
           </ul>
           {% if user and user.role == 'student' and not user.trial_used %}
-          <form method="post" action="/app/settings/trial" data-ph-event="trial_started" data-ph-surface="job_detail"><input type="hidden" name="next" value="/jobs/{{ job.id }}"><button class="btn btn-apply-hero btn-lg" style="width:100%" type="submit">Try Pro free for {{ settings().trial_days }} days</button></form>
+          <form method="post" action="/app/settings/trial" data-ph-event="trial_started" data-ph-surface="job_detail"><input type="hidden" name="next" value="/jobs/{{ job.id }}"><button class="btn btn-apply-hero btn-lg" style="width:100%" type="submit">Try Pro free for {{ '24 hours' if settings().trial_days == 1 else settings().trial_days ~ ' days' }}</button></form>
           <p class="muted small" style="margin:8px 0 0">No card. It just ends.</p>
           {% elif user and user.role == 'student' %}
           <a class="btn btn-apply-hero btn-lg" style="width:100%" href="/app/settings?next=/jobs/{{ job.id }}#plan" data-ph-event="upgrade_cta_clicked" data-ph-surface="job_detail">Get Pro to see the contact</a>
           {% else %}
           <a class="btn btn-apply-hero btn-lg" style="width:100%" rel="nofollow" href="/login?next=/jobs/{{ job.id }}&amp;ref=job-contact" data-ph-event="upgrade_cta_clicked" data-ph-surface="job_detail_anon">Sign up free to unlock it</a>
-          <p class="muted small" style="margin:8px 0 0">New accounts get Pro free for {{ settings().trial_days }} days. No card.</p>
+          <p class="muted small" style="margin:8px 0 0">New accounts get Pro free for {{ '24 hours' if settings().trial_days == 1 else settings().trial_days ~ ' days' }}. No card.</p>
           {% endif %}
         </div>
         {% if user and user.role == 'student' %}

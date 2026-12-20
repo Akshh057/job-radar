@@ -104,7 +104,7 @@ def test_sidebar_upgrade_cta_trial_countdown_and_matches_lock_chip():
     # Starting trial switches sidebar CTA to a countdown
     client.post("/app/settings/trial", follow_redirects=False)
     html_trial = client.get("/app").text
-    assert "Trial · 3d left" in html_trial
+    assert "Trial · 1d left" in html_trial
     assert "Upgrade to Pro" not in html_trial
 
 

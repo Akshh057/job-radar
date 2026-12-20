@@ -20,7 +20,7 @@ The catch: when tens of thousands of applicants use autofill extensions on the e
 | **Direct hiring-manager contact** | Extracts poster email/profile from the post + hiring-manager lookup | Mostly ATS portal apply links |
 | **Tailored outreach** | Drafts a concise, JD-specific email from your resume (no generic fluff) | Tailors resume bullets / autofills form fields |
 | **Alert speed** | Instant alerts on Telegram & web minutes after posting (Pro) | Feed refresh / email alerts |
-| **Pricing (US)** | Free daily digest; 3-day free trial; $19/mo or $99/yr | Freemium; paid tiers typically $20–$40/mo |
+| **Pricing (US)** | Free daily digest; 24-hour free trial; $19/mo or $99/yr | Freemium; paid tiers typically $20–$40/mo |
 
 ## Use both — or pick based on your bottleneck
 
