@@ -247,6 +247,58 @@ def onboarding_save(
     return RedirectResponse("/app", 303)
 
 
+@router.post("/resume/upload")
+def resume_upload(request: Request, resume: UploadFile = File(...), next: str = Form(""), app_id: int = Form(0),
+                  user: User = Depends(require_user), s: Session = Depends(get_db)):
+    """Add the resume from wherever the person is (a draft, a job), without the full profile form.
+    With app_id, that draft is rewritten from the resume, so the email is about them."""
+    back = _safe_next(next) or "/app"
+    data = resume.file.read(MAX_BYTES + 1)
+    try:
+        path = store(s, user.id, data)
+        text = pdf_text(data)
+    except ValueError as e:
+        flash(request, str(e))
+        return RedirectResponse(back, 303)
+    except Exception:  # a broken PDF the reader can't open
+        flash(request, "Couldn't open that PDF. Export it again from Word or Google Docs and try again.")
+        return RedirectResponse(back, 303)
+    if len(text) < 80:
+        flash(request, "Couldn't read text from that PDF. Export it from Word/Google Docs (not a scan) and try again.")
+        return RedirectResponse(back, 303)
+    p = _profile(s, user)
+    p.resume_path, p.resume_text = path, text
+    p.resume_summary = ""
+    p.career_profile = career.analyze_resume(text)
+    p.resume_review, p.resume_reviewed_at = {}, None
+    if not p.markets:
+        p.markets = _default_markets_for(request, user, p)
+    if not p.job_types:
+        p.job_types = ["internship", "full_time"]
+    invites.reward_inviter(s, user)
+    s.flush()
+    matching.match_user(s, user.id)
+    enqueue(s, "parse_resume", {"user_id": user.id}, dedupe_key=f"parse_resume:{user.id}", max_attempts=12)
+    rewrote = False
+    app = s.get(Application, app_id) if app_id else None
+    if app and app.user_id == user.id and app.status in ("draft", "failed") and app.job and app.to_email:
+        try:
+            from sonar.services import company_intel
+
+            brief = company_intel.brief_for_job(s, app.job)
+            with ai.time_limit(WEB_AI_SECONDS):
+                email = ai.write_application(actions._student(s, user.id), actions._job(app.job), company_brief=brief)
+            app.subject, app.body = email.subject[:300], email.body
+            rewrote = True
+        except Exception:
+            import logging
+
+            logging.getLogger("sonar.web").warning("draft rewrite after resume upload failed", exc_info=True)
+    flash(request, "Resume added. Your email is rewritten from it." if rewrote else
+          "Resume added. Your matches are ready under Matches.")
+    return RedirectResponse(back, 303)
+
+
 @router.post("/jobs/{job_id}/apply")
 def apply(request: Request, job_id: str, send: bool = Form(False), user: User = Depends(require_user), s: Session = Depends(get_db)):
     if not s.get(Job, job_id):

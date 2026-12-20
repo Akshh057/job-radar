@@ -108,3 +108,78 @@ def test_writer_skips_the_ai_without_a_resume(monkeypatch):
     job = {"title": "Sales Intern", "company": "Acme", "raw_text": "We are hiring", "skills": []}
     out = ai.write_application({"name": "Asha", "resume_text": "  ", "skills": []}, job)
     assert "Acme" in out.body
+
+
+# ---------------------------------------------------------------- contact hint and resume on the draft
+
+from sonar.models import Application, Profile  # noqa: E402
+from sonar.services import contact  # noqa: E402
+from tests.test_web import make_pdf  # noqa: E402
+
+RESUME = ("Asha Kapoor. B.Com 2026. Sales intern at Zomato: closed 40 restaurant partners in 8 weeks. "
+          "Ran campus ambassador drive for 300 students. Skills: Excel, cold calling, CRM.")
+
+
+def test_email_hint_shows_proof_not_the_address():
+    assert contact.email_hint("kabir.m@swiggy.in") == "k•••••@swiggy.in"
+    assert contact.email_hint("not an email") == "" and contact.email_hint("") == ""
+
+
+def test_locked_job_shows_the_hint_and_never_the_address(dodo, client):
+    jid = _hidden_job()
+    html = client.get(f"/jobs/{jid}").text
+    assert "k•••••@swiggy.in" in html and "kabir.m@swiggy.in" not in html
+
+
+def test_resume_upload_from_a_draft_rewrites_it(dodo, client):
+    uid = make_student(email="up@example.com", chat=None, resume_text="", skills=[])
+    jid = make_job(url="https://www.linkedin.com/posts/up-1", direct_email="hr@acme.com")
+    login(client, "up@example.com")
+    client.post(f"/app/jobs/{jid}/apply")
+    with session_scope() as s:
+        app = s.query(Application).filter_by(user_id=uid).one()
+        app_id, before = app.id, app.body
+    assert "Happy to send my resume" in before
+    page = client.get(f"/app/applications/{app_id}").text
+    assert 'action="/app/resume/upload"' in page
+    r = client.post("/app/resume/upload", data={"next": f"/app/applications/{app_id}", "app_id": str(app_id)},
+                    files={"resume": ("cv.pdf", make_pdf(RESUME), "application/pdf")}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == f"/app/applications/{app_id}"
+    with session_scope() as s:
+        p = s.get(Profile, uid)
+        assert "Zomato" in p.resume_text and p.job_types and p.markets
+        after = s.get(Application, app_id).body
+    assert "Attached my resume" in after and after != before
+    page = client.get(f"/app/applications/{app_id}").text
+    assert "your resume is attached" in page and 'action="/app/resume/upload"' not in page
+    assert client.get("/app", follow_redirects=False).status_code == 200  # no longer sent to the profile form
+
+
+def test_resume_upload_rejects_non_pdf_and_scans(dodo, client):
+    uid = make_student(email="bad@example.com", chat=None, resume_text="", skills=[])
+    login(client, "bad@example.com")
+    r = client.post("/app/resume/upload", data={"next": "/app/applications"},
+                    files={"resume": ("cv.docx", b"PK\x03\x04 not a pdf", "application/octet-stream")},
+                    follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/app/applications"
+    r = client.post("/app/resume/upload", data={"next": "//evil.example"},
+                    files={"resume": ("cv.pdf", make_pdf("hi"), "application/pdf")}, follow_redirects=False)
+    assert r.headers["location"] == "/app"
+    with session_scope() as s:
+        assert not s.get(Profile, uid).resume_text
+
+
+def test_resume_upload_cannot_touch_someone_elses_draft(dodo, client):
+    other = make_student(email="other@example.com", chat=None, resume_text="", skills=[])
+    jid = make_job(url="https://www.linkedin.com/posts/other-1", direct_email="hr@acme.com")
+    with session_scope() as s:
+        s.add(Application(user_id=other, job_id=jid, status="draft", to_email="hr@acme.com",
+                          subject="s", body="untouched"))
+    make_student(email="me@example.com", chat=None, resume_text="", skills=[])
+    login(client, "me@example.com")
+    with session_scope() as s:
+        aid = s.query(Application).filter_by(user_id=other).one().id
+    client.post("/app/resume/upload", data={"app_id": str(aid)},
+                files={"resume": ("cv.pdf", make_pdf(RESUME), "application/pdf")})
+    with session_scope() as s:
+        assert s.get(Application, aid).body == "untouched"

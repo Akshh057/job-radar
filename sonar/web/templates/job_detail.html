@@ -47,7 +47,7 @@
           <p style="margin:0 0 6px"><strong>Who posted it, and how to reach them</strong></p>
           <ul class="small" style="margin:0 0 10px;padding-left:18px">
             <li>The poster's name and role</li>
-            {% if job.has_email %}<li>Their email, straight from the post</li>{% endif %}
+            {% if job.has_email %}<li>Their email, straight from the post{% if job.email_hint %}: <strong style="overflow-wrap:anywhere">{{ job.email_hint }}</strong>{% endif %}</li>{% endif %}
             <li>The original post, to message them directly</li>
           </ul>
           {% set quick = pay_quick(request) if user and user.role == 'student' else None %}

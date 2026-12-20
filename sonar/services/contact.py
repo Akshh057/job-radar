@@ -75,6 +75,14 @@ def redact(text: str, poster_name: str = "") -> str:
     return out
 
 
+def email_hint(email: str) -> str:
+    """Proof a real address is there, without giving it away: k•••••@swiggy.in."""
+    m = re.fullmatch(r"\s*([^@\s]+)@([\w-]+(?:\.[\w-]+)+)\s*", email or "")
+    if not m:
+        return ""
+    return f"{m.group(1)[0].lower()}•••••@{m.group(2).lower()}"
+
+
 class LockedJob:
     """A job with its contact taken out. Reads like the Job it wraps for everything else."""
 
@@ -91,6 +99,8 @@ class LockedJob:
             return redact(getattr(job, name) or "", job.poster_name or "")
         if name == "has_email":
             return bool(job.direct_email)
+        if name == "email_hint":
+            return email_hint(job.direct_email or "")
         return getattr(job, name)
 
     def __setattr__(self, name: str, value: Any) -> None:

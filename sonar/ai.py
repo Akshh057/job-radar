@@ -1051,7 +1051,7 @@ def _template_application(student: dict, job: dict, company_brief: Optional[dict
         skill_str = " and ".join(skills) if len(skills) <= 2 else f"{skills[0]} {skills[1]} and {skills[2]}"
         pitch = f"{opener} I work hands on with {skill_str} and ship fast."
     elif has_resume:
-        pitch = f"{opener} I build and ship in this exact area."
+        pitch = f"{opener} My background lines up with what you described and my resume has the details."
     else:
         pitch = f"{opener} I would love to be considered for it."
     sender = clean_human_text(_first(student.get("name", "")))

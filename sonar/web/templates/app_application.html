@@ -24,13 +24,24 @@
       </div>
     {% elif app.status in ('draft', 'failed') %}
       <form method="post" action="/app/applications/{{ app.id }}/edit" class="card" id="draft-form">
-        <p class="small muted">To: {% if locked %}the poster (<a href="/app/settings?next=/app/applications/{{ app.id }}#plan" data-ph-event="upgrade_cta_clicked" data-ph-surface="application_draft">Pro shows the address</a>){% else %}<strong>{{ app.to_email }}</strong>{% endif %} · {% if has_resume %}your resume is attached{% else %}no resume attached yet. <a href="/app/profile#resume" data-ph-event="resume_cta_clicked" data-ph-surface="application_draft">Add your resume</a> so this email is about you{% endif %}</p>
+        <p class="small muted">To: {% if locked %}{% if aj.email_hint %}<strong style="overflow-wrap:anywhere">{{ aj.email_hint }}</strong>{% else %}the poster{% endif %} (<a href="/app/settings?next=/app/applications/{{ app.id }}#plan" data-ph-event="upgrade_cta_clicked" data-ph-surface="application_draft">Pro shows the address</a>){% else %}<strong>{{ app.to_email }}</strong>{% endif %} · {% if has_resume %}your resume is attached{% else %}no resume attached yet. <a href="/app/profile#resume" data-ph-event="resume_cta_clicked" data-ph-surface="application_draft">Add your resume</a> so this email is about you{% endif %}</p>
         <div class="field"><label for="subject">Subject</label><input id="subject" name="subject" type="text" value="{{ app.subject }}" required></div>
         <div class="field"><label for="body">Email</label><textarea id="body" name="body" required>{{ app.body }}</textarea></div>
         {% if gmail_ok %}<button class="btn btn-primary" name="action" value="send" type="submit">Send from my Gmail</button>{% endif %}
         <button class="btn" name="action" value="save" type="submit">Save draft</button>
         <a class="btn btn-ghost" href="/app/jobs/{{ app.job.id }}/tailor">Tailor my resume</a>
       </form>
+      {% if not has_resume %}
+      <form method="post" action="/app/resume/upload" enctype="multipart/form-data" class="card" id="add-resume" style="min-width:0" data-ph-view="resume_prompt_viewed" data-ph-surface="application_draft">
+        <h2>Make this email about you</h2>
+        <p class="muted">Right now it's a generic note. Add your resume and we rewrite it from your real work, then attach it when you send.</p>
+        <input type="hidden" name="next" value="/app/applications/{{ app.id }}">
+        <input type="hidden" name="app_id" value="{{ app.id }}">
+        <div class="field"><label for="resume-file">Resume (PDF)</label><input id="resume-file" name="resume" type="file" accept=".pdf,application/pdf" required style="width:100%;max-width:100%;min-width:0"></div>
+        <p class="small muted">On a phone? Pick it from Files, Downloads or Google Drive. Under 5 MB.</p>
+        <button class="btn btn-primary" type="submit" data-ph-event="resume_uploaded" data-ph-surface="application_draft">Add resume and rewrite</button>
+      </form>
+      {% endif %}
       {% if not gmail_ok and locked %}
       <div class="card" id="send-yourself" data-ph-view="paywall_viewed" data-ph-surface="application_draft">
         <h2>Your email is ready</h2>

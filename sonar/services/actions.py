@@ -623,7 +623,7 @@ def cold_referral_kit(student: dict, job: Job) -> dict:
     elif skills:
         proof_line = f"I work hands on with {' '.join(skills)}."
     else:
-        proof_line = "I build and ship in this exact area."
+        proof_line = "My background lines up with this role."
     role_link = f" and the role link ({job.post_url})" if job.post_url else ""
     dm = ai.clean_human_text(
         f"Hey\n\n"
