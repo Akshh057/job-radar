@@ -24,7 +24,7 @@
       </div>
     {% elif app.status in ('draft', 'failed') %}
       <form method="post" action="/app/applications/{{ app.id }}/edit" class="card" id="draft-form">
-        <p class="small muted">To: {% if locked %}the poster (<a href="/app/settings?next=/app/applications/{{ app.id }}#plan" data-ph-event="upgrade_cta_clicked" data-ph-surface="application_draft">Pro shows the address</a>){% else %}<strong>{{ app.to_email }}</strong>{% endif %} · your resume is attached</p>
+        <p class="small muted">To: {% if locked %}the poster (<a href="/app/settings?next=/app/applications/{{ app.id }}#plan" data-ph-event="upgrade_cta_clicked" data-ph-surface="application_draft">Pro shows the address</a>){% else %}<strong>{{ app.to_email }}</strong>{% endif %} · {% if has_resume %}your resume is attached{% else %}no resume attached yet. <a href="/app/profile#resume" data-ph-event="resume_cta_clicked" data-ph-surface="application_draft">Add your resume</a> so this email is about you{% endif %}</p>
         <div class="field"><label for="subject">Subject</label><input id="subject" name="subject" type="text" value="{{ app.subject }}" required></div>
         <div class="field"><label for="body">Email</label><textarea id="body" name="body" required>{{ app.body }}</textarea></div>
         {% if gmail_ok %}<button class="btn btn-primary" name="action" value="send" type="submit">Send from my Gmail</button>{% endif %}
@@ -35,14 +35,18 @@
       <div class="card" id="send-yourself" data-ph-view="paywall_viewed" data-ph-surface="application_draft">
         <h2>Your email is ready</h2>
         <p class="muted">Pro shows the poster's address, so you can send it from your own inbox with your resume attached.</p>
-        {% if not user.trial_used %}<form method="post" action="/app/settings/trial" data-ph-event="trial_started" data-ph-surface="application_draft"><input type="hidden" name="next" value="/app/applications/{{ app.id }}"><button class="btn btn-primary" type="submit">Try Pro free for {{ '24 hours' if settings().trial_days == 1 else settings().trial_days ~ ' days' }}</button></form>
+        {% set quick = pay_quick(request) %}
+        {% if quick %}<form method="post" action="/app/upgrade" data-ph-event="checkout_started" data-ph-surface="application_draft" data-ph-plan="{{ quick.plan }}"><input type="hidden" name="plan" value="{{ quick.plan }}"><input type="hidden" name="next" value="/app/applications/{{ app.id }}"><button class="btn btn-primary" type="submit">See the address · {{ quick.price }} for {{ quick.period }}</button></form>
+        <p class="small muted" style="margin-top:8px">One payment, never renews.</p>
+        {% if not user.trial_used %}<form method="post" action="/app/settings/trial" data-ph-event="trial_started" data-ph-surface="application_draft"><input type="hidden" name="next" value="/app/applications/{{ app.id }}"><button class="btn btn-ghost" type="submit">Or try it free for {{ '24 hours' if settings().trial_days == 1 else settings().trial_days ~ ' days' }}</button></form>{% endif %}
+        {% elif not user.trial_used %}<form method="post" action="/app/settings/trial" data-ph-event="trial_started" data-ph-surface="application_draft"><input type="hidden" name="next" value="/app/applications/{{ app.id }}"><button class="btn btn-primary" type="submit">Try Pro free for {{ '24 hours' if settings().trial_days == 1 else settings().trial_days ~ ' days' }}</button></form>
         {% else %}<a class="btn btn-primary" href="/app/settings?next=/app/applications/{{ app.id }}#plan" data-ph-event="upgrade_cta_clicked" data-ph-surface="application_draft">Get Pro</a>{% endif %}
       </div>
       {% elif not gmail_ok %}
       <div class="card" id="send-yourself">
         <h2>Send it yourself, in a minute</h2>
         <ol>
-          <li><a href="/app/resume/file">Download your resume</a> (PDF).</li>
+          {% if has_resume %}<li><a href="/app/resume/file">Download your resume</a> (PDF).</li>{% else %}<li><a href="/app/profile#resume">Add your resume</a> (PDF) first, so you have it to attach.</li>{% endif %}
           <li><a class="btn btn-primary" id="open-gmail" href="https://mail.google.com/mail/?view=cm&amp;fs=1&amp;to={{ app.to_email|urlencode }}&amp;su={{ app.subject|urlencode }}&amp;body={{ app.body|urlencode }}" target="_blank" rel="noopener">Open in Gmail</a> <a class="small" id="open-mail" href="mailto:{{ app.to_email }}?subject={{ app.subject|urlencode }}&amp;body={{ app.body|urlencode }}">or another mail app</a>. The email is filled in for you.</li>
           <li>Attach the resume and press Send.</li>
           <li><form class="inline" method="post" action="/app/applications/{{ app.id }}/sent-myself" id="sent-form"><input type="hidden" name="subject"><input type="hidden" name="body"><button class="btn" type="submit">I sent it</button></form> so your tracker stays right.</li>

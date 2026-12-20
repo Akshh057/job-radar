@@ -402,8 +402,10 @@ def application_detail(request: Request, app_id: int, user: User = Depends(requi
     app = s.get(Application, app_id)
     if not app or app.user_id != user.id:
         _404()
+    has_resume = bool((_profile(s, user).resume_text or "").strip())
     return render(request, "app_application.html", _ctx(
-        s, user, app=app, gmail_ok=gmail.gmail_connected(s, user.id), states=TRACKER_STATES))
+        s, user, app=app, gmail_ok=gmail.gmail_connected(s, user.id), states=TRACKER_STATES,
+        has_resume=has_resume))
 
 
 @router.get("/applications/{app_id}/status")
@@ -563,15 +565,9 @@ def interview_decline(invite_id: int, user: User = Depends(require_user), s: Ses
 
 
 def _preferred_currency(request: Request, markets: list[str]) -> str:
-    explicit = (request.query_params.get("currency") or "").strip().upper()
-    if explicit in ("INR", "USD"):
-        return explicit
-    country = (request.headers.get("cf-ipcountry") or "").strip().upper()
-    if country == "IN":
-        return "INR"
-    if country and country != "XX":
-        return "USD"
-    return "INR" if (markets or ["india"])[0] == "india" else "USD"
+    from sonar import payments
+
+    return payments.preferred_currency(request, markets)
 
 
 def _safe_next(path: str) -> str:

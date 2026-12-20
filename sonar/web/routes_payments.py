@@ -20,7 +20,8 @@ from sonar.web.ratelimit import public_form_limit
 router = APIRouter()
 log = logging.getLogger("sonar.web.payments")
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
-templates.env.globals.update(pay_enabled=payments.enabled, pay_price=payments.price)
+templates.env.globals.update(pay_enabled=payments.enabled, pay_price=payments.price,
+                             pay_quick=payments.quick_offer)
 
 
 def _return_url() -> str:

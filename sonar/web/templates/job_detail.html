@@ -50,7 +50,14 @@
             {% if job.has_email %}<li>Their email, straight from the post</li>{% endif %}
             <li>The original post, to message them directly</li>
           </ul>
-          {% if user and user.role == 'student' and not user.trial_used %}
+          {% set quick = pay_quick(request) if user and user.role == 'student' else None %}
+          {% if quick %}
+          <form method="post" action="/app/upgrade" data-ph-event="checkout_started" data-ph-surface="job_detail" data-ph-plan="{{ quick.plan }}"><input type="hidden" name="plan" value="{{ quick.plan }}"><input type="hidden" name="next" value="/jobs/{{ job.id }}"><button class="btn btn-apply-hero btn-lg" style="width:100%" type="submit">See the contact · {{ quick.price }} for {{ quick.period }}</button></form>
+          <p class="muted small" style="margin:8px 0 0">One payment, never renews. Unlocks every hidden job's contact, instant alerts and unlimited applications.</p>
+          {% if not user.trial_used %}
+          <form method="post" action="/app/settings/trial" data-ph-event="trial_started" data-ph-surface="job_detail" style="margin-top:6px"><input type="hidden" name="next" value="/jobs/{{ job.id }}"><button class="btn btn-quiet-jd" style="width:100%" type="submit">Or try it free for {{ '24 hours' if settings().trial_days == 1 else settings().trial_days ~ ' days' }}</button></form>
+          {% endif %}
+          {% elif user and user.role == 'student' and not user.trial_used %}
           <form method="post" action="/app/settings/trial" data-ph-event="trial_started" data-ph-surface="job_detail"><input type="hidden" name="next" value="/jobs/{{ job.id }}"><button class="btn btn-apply-hero btn-lg" style="width:100%" type="submit">Try Pro free for {{ '24 hours' if settings().trial_days == 1 else settings().trial_days ~ ' days' }}</button></form>
           <p class="muted small" style="margin:8px 0 0">No card. It just ends.</p>
           {% elif user and user.role == 'student' %}

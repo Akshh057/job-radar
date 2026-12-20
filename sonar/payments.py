@@ -91,6 +91,37 @@ def price(key: str) -> str:
 rupees = price  # older name
 
 
+def preferred_currency(request: Any, markets: Optional[list[str]] = None) -> str:
+    """INR for India, USD elsewhere: ?currency= first, then Cloudflare's country, then the first market."""
+    explicit = (request.query_params.get("currency") or "").strip().upper()
+    if explicit in ("INR", "USD"):
+        return explicit
+    country = (request.headers.get("cf-ipcountry") or "").strip().upper()
+    if country == "IN":
+        return "INR"
+    if country and country != "XX":
+        return "USD"
+    return "INR" if (markets or ["india"])[0] == "india" else "USD"
+
+
+# The one plan offered right at the paywall: the cheapest way in, in the buyer's currency.
+QUICK_PLAN = {"INR": "pro_week", "USD": "pro_month_usd"}
+
+
+def quick_offer(request: Any) -> Optional[dict]:
+    """The plan for a one-tap 'pay now' button, or None when checkout isn't set up for it."""
+    cur = preferred_currency(request)
+    key = QUICK_PLAN[cur]
+    if not enabled(key):
+        other = QUICK_PLAN["USD" if cur == "INR" else "INR"]
+        if not enabled(other):
+            return None
+        key = other
+    prod = PRODUCTS[key]
+    return {"plan": key, "price": price(key), "days": prod.days,
+            "period": f"{prod.days} days"}
+
+
 class Payment(Base):
     __tablename__ = "payments"
 

@@ -833,7 +833,8 @@ def write_application(
     fast: bool = False,
 ) -> Email:
     brief = company_brief or job.get("company_brief")
-    if not get_settings().ai_enabled:
+    # No resume: the AI has nothing true to say about the person and would invent a background.
+    if not get_settings().ai_enabled or not (student.get("resume_text") or "").strip():
         return _template_application(student, job, brief)
     proofs = _select_matched_proofs(student, job, brief)
     proof_block = ""
@@ -1020,6 +1021,7 @@ def _template_company_hook(company: str, title: str, brief: Optional[dict]) -> s
 
 def _template_application(student: dict, job: dict, company_brief: Optional[dict] = None) -> Email:
     brief = company_brief or job.get("company_brief")
+    has_resume = bool((student.get("resume_text") or "").strip())
     company = clean_human_text(job.get("company") or "your team")
     title = clean_human_text(job.get("title") or "the open role")
     poster = clean_human_text(_first(job.get("poster_name", ""))) if job.get("poster_name") else ""
@@ -1048,14 +1050,18 @@ def _template_application(student: dict, job: dict, company_brief: Optional[dict
     elif skills:
         skill_str = " and ".join(skills) if len(skills) <= 2 else f"{skills[0]} {skills[1]} and {skills[2]}"
         pitch = f"{opener} I work hands on with {skill_str} and ship fast."
-    else:
+    elif has_resume:
         pitch = f"{opener} I build and ship in this exact area."
+    else:
+        pitch = f"{opener} I would love to be considered for it."
     sender = clean_human_text(_first(student.get("name", "")))
     signoff = sender if sender and sender.lower() != "there" else "Best"
+    close = ("Attached my resume below." if has_resume
+             else "Happy to send my resume right away.")
     body = (
         f"{greeting}\n\n"
         f"{pitch}\n\n"
-        f"Attached my resume below. Let me know if you are still looking and want to talk\n\n"
+        f"{close} Let me know if you are still looking and want to talk\n\n"
         f"{signoff}"
     )
     return _clean_email(Email(subject=f"{title} at {company}", body=body))
