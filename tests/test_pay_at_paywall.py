@@ -38,7 +38,7 @@ def test_job_page_offers_paying_and_no_trial_at_the_lock(dodo, client):
     login(client, "pay@example.com")
     html = client.get(f"/jobs/{jid}", headers={"cf-ipcountry": "IN"}).text
     assert 'action="/app/upgrade"' in html and 'value="pro_week"' in html
-    assert "See the contact · ₹99 for 7 days" in html
+    assert "See the contact ·</span><span style=\"white-space:nowrap\">₹99 for 7 days</span>" in html
     assert "Or try it free" not in html and 'action="/app/settings/trial"' not in html
     assert f'name="next" value="/jobs/{jid}"' in html
 
@@ -56,8 +56,8 @@ def test_trial_at_the_lock_comes_back_with_the_setting(dodo, client, monkeypatch
 def test_signed_out_visitors_see_the_real_price(dodo, client):
     jid = _hidden_job()
     html = client.get(f"/jobs/{jid}", headers={"cf-ipcountry": "IN"}).text
-    assert "Sign up to see the contact" in html
-    assert "The contact is part of Pro: ₹99 for 7 days" in html
+    assert 'action="/pay/guest"' in html and "See the contact ·</span><span style=\"white-space:nowrap\">₹99 for 7 days</span>" in html
+    assert "No account needed to pay" in html and "Or sign up free first" in html
     assert "New accounts get Pro free" not in html
 
 

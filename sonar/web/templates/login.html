@@ -8,6 +8,9 @@
     {% if role == 'company' %}
       <h1>Hire the right people, directly.</h1>
       <p class="lede">Sign in with your work Google account, describe a role, and get a ranked shortlist of AI-interviewed candidates.</p>
+    {% elif paid_email %}
+      <h1>Paid. Now sign in to see it.</h1>
+      <p class="lede">Your Pro is saved for <strong style="overflow-wrap:anywhere">{{ paid_email }}</strong>. Sign in with that same email and the contact opens{% if job %} on this job{% endif %}.</p>
     {% elif job %}
       <h1>Sign in to apply</h1>
       <div class="card signin-job" style="margin-top:16px">
@@ -22,14 +25,14 @@
     {% endif %}
   </div>
   <div class="card signin">
-    <a class="btn btn-primary btn-lg" style="width:100%" rel="nofollow" href="/auth/google?next={{ next|urlencode }}&role={{ role }}">{% if job %}Continue with Google and apply{% else %}Continue with Google{% endif %}</a>
+    <a class="btn btn-primary btn-lg" style="width:100%" rel="nofollow" href="/auth/google?next={{ next|urlencode }}&role={{ role }}">{% if job and not paid_email %}Continue with Google and apply{% else %}Continue with Google{% endif %}</a>
     <p class="small muted">Signing in shares only your name and email. Sending mail from Gmail is a separate step you choose later.</p>
     {% if email_login_on() %}
     <div class="signin-or small muted" style="display:flex;align-items:center;gap:10px;margin:14px 0"><span style="flex:1;border-top:1px solid var(--line,#e3e3ee)"></span>or<span style="flex:1;border-top:1px solid var(--line,#e3e3ee)"></span></div>
     <form method="post" action="/auth/email" data-ph-event="email_code_requested">
       <input type="hidden" name="next" value="{{ next }}"><input type="hidden" name="role" value="{{ role }}">
       <label class="small" for="signin-email" style="display:block;margin-bottom:6px">Sign in with your email</label>
-      <input id="signin-email" type="email" name="email" required autocomplete="email" inputmode="email" placeholder="you@example.com" style="width:100%;max-width:100%;box-sizing:border-box;margin-bottom:8px">
+      <input id="signin-email" type="email" name="email" required autocomplete="email" inputmode="email" placeholder="you@example.com"{% if paid_email %} value="{{ paid_email }}"{% endif %} style="width:100%;max-width:100%;box-sizing:border-box;margin-bottom:8px">
       <button class="btn" style="width:100%" type="submit">Email me a code</button>
     </form>
     {% endif %}

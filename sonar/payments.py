@@ -224,14 +224,19 @@ def confirm(s: Session, p: dict) -> tuple[Optional[Payment], str]:
 
     pay.status, pay.dodo_payment_id, pay.amount_paid, pay.paid_at = "paid", pid, int(p["total_amount"]), _now()
     prod = PRODUCTS[pay.kind]
+    if pay.kind.startswith("pro") and not pay.user_id:
+        # Paid before signing up: the Pro waits for whoever signs in with the email Dodo took.
+        # Paying never signs anyone in; signing in (Google, or a code sent to that email) claims it.
+        paid_email = str(((p.get("customer") or {}).get("email")) or "").strip().lower()
+        if paid_email and not pay.email:
+            pay.email = paid_email[:320]
+        owner = s.scalar(select(User).where(func.lower(User.email) == pay.email.lower())) if pay.email else None
+        if owner:
+            pay.user_id = owner.id
     if pay.kind.startswith("pro") and pay.user_id:
         user = s.get(User, pay.user_id)
         if user:
-            start = user.plan_until if user.plan in ("trial", "unlimited") and user.plan_until and user.plan_until > _now() else _now()
-            user.plan, user.plan_until = "unlimited", start + timedelta(days=prod.days)
-            from sonar.queue import enqueue
-
-            enqueue(s, "notify_matches", {"user_id": user.id}, dedupe_key=f"notify_matches:{user.id}")
+            _grant_pro(s, user, prod.days)
     elif pay.kind == "boost" and pay.job_id:
         job = s.get(Job, pay.job_id)
         if job:
@@ -242,6 +247,31 @@ def confirm(s: Session, p: dict) -> tuple[Optional[Payment], str]:
             pagecache.drop(f"/jobs/{job.id}")
     log.info("payment %s (%s) granted", pay.id, pay.kind)
     return pay, ""
+
+
+def _grant_pro(s: Session, user: User, days: int) -> None:
+    start = user.plan_until if user.plan in ("trial", "unlimited") and user.plan_until and user.plan_until > _now() else _now()
+    user.plan, user.plan_until = "unlimited", start + timedelta(days=days)
+    from sonar.queue import enqueue
+
+    enqueue(s, "notify_matches", {"user_id": user.id}, dedupe_key=f"notify_matches:{user.id}")
+
+
+def claim_guest_pro(s: Session, user: User) -> int:
+    """Give a signed-in person the Pro they paid for before they had an account. Returns days added."""
+    if not user.email:
+        return 0
+    rows = s.scalars(select(Payment).where(
+        Payment.status == "paid", Payment.user_id.is_(None), Payment.kind.in_(PRO_USD + PRO_INR),
+        func.lower(Payment.email) == user.email.lower()).with_for_update()).all()
+    days = 0
+    for pay in rows:
+        pay.user_id = user.id
+        days += PRODUCTS[pay.kind].days
+    if days:
+        _grant_pro(s, user, days)  # the days start at sign-in, not at payment
+        log.info("user %s claimed %s guest payment(s)", user.id, len(rows))
+    return days
 
 
 def expire_boosts(s: Session) -> int:

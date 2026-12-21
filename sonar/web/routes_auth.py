@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from sonar.channels.bot import read_link_token
 from sonar.db import get_db
 from sonar.models import ChannelLink, Job, Profile, User
+from sonar import payments
 from sonar.services import email_login, gmail, invites
 from sonar.settings import get_settings
 from sonar.web.deps import current_user, flash, render, require_user
@@ -60,7 +61,8 @@ def login_page(request: Request, next: str = "/app", role: str = "student", user
     nxt = _safe_next(next)
     m = re.match(r"^/jobs/([A-Za-z0-9]{6,32})", nxt)
     job = s.get(Job, m.group(1)) if m else None  # signing in to apply: keep the job in view
-    return render(request, "login.html", {"next": nxt, "role": _safe_role(role), "job": job})
+    return render(request, "login.html", {"next": nxt, "role": _safe_role(role), "job": job,
+                                          "paid_email": request.session.get("guest_paid_email", "")})
 
 
 @router.get("/i/{code}")
@@ -94,7 +96,7 @@ def google_start(request: Request, next: str = "/app", role: str = "student"):
         return RedirectResponse(f"/auth/dev?next={_safe_next(next)}&role={clean_role}", 303)
     state = secrets.token_urlsafe(24)
     request.session["oauth"] = {"state": state, "next": _safe_next(next), "role": clean_role, "gmail": False}
-    return RedirectResponse(gmail.auth_url(state), 303)
+    return RedirectResponse(gmail.auth_url(state, login_hint=request.session.get("guest_paid_email", "")), 303)
 
 
 @router.get("/auth/gmail", dependencies=[Depends(signin_limit)])
@@ -142,11 +144,23 @@ def google_callback(request: Request, code: str = "", state: str = "", error: st
             actions.schedule_auto_apply(s, user.id, timedelta(0))
     chat_token = request.session.get("chat_link")
     _link_pending_chat(request, s, user, chat_token)
-    request.session.clear()
-    request.session["uid"] = user.id
+    _after_sign_in(request, s, user)
     if flow.get("gmail"):
         flash(request, f"Gmail connected. Applications will go out from {info['email']}.")
     return RedirectResponse("/company" if user.role == "company" and flow["next"] == "/app" else flow["next"], 303)
+
+
+def _after_sign_in(request: Request, s: Session, user: User) -> None:
+    """Start the signed-in session, and hand over any Pro paid for before signing up."""
+    paid_email = request.session.get("guest_paid_email", "")
+    claimed = payments.claim_guest_pro(s, user)
+    request.session.clear()
+    request.session["uid"] = user.id
+    if claimed:
+        flash(request, f"Pro is on until {user.plan_until:%d %b}. Thanks for paying.")
+    elif paid_email and paid_email.lower() != (user.email or "").lower():
+        request.session["guest_paid_email"] = paid_email
+        flash(request, f"Your payment is saved for {paid_email}. Sign out and sign in with that email to use it.")
 
 
 @router.get("/auth/dev")
@@ -175,8 +189,7 @@ def dev_login(request: Request, email: str = Form(...), name: str = Form(""), ro
     elif cc and not user.country:
         user.country = cc
     _link_pending_chat(request, s, user, request.session.get("chat_link"))
-    request.session.clear()
-    request.session["uid"] = user.id
+    _after_sign_in(request, s, user)
     dest = _safe_next(next)
     return RedirectResponse("/company" if user.role == "company" and dest == "/app" else dest, 303)
 
@@ -229,8 +242,7 @@ def email_verify(request: Request, code: str = Form(""), s: Session = Depends(ge
         user.country = cc
     _link_pending_chat(request, s, user, request.session.get("chat_link"))
     dest = pending["next"]
-    request.session.clear()
-    request.session["uid"] = user.id
+    _after_sign_in(request, s, user)
     return RedirectResponse("/company" if user.role == "company" and dest == "/app" else dest, 303)
 
 

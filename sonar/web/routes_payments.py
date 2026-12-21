@@ -50,6 +50,25 @@ def upgrade(request: Request, plan: str = Form(...), next: str = Form(""),
     return RedirectResponse(url, 303)
 
 
+@router.post("/pay/guest", dependencies=[Depends(public_form_limit)])
+def pay_guest(request: Request, plan: str = Form(...), job_id: str = Form(""), s: Session = Depends(get_db),
+              user=Depends(current_user)):
+    """Pay at a job's contact lock before having an account. Dodo asks for the email; the Pro
+    waits for whoever signs in with it. Paying never signs anyone in."""
+    if plan not in payments.PRO_USD + payments.PRO_INR or not payments.enabled(plan):
+        raise HTTPException(404)
+    job = s.get(Job, job_id) if job_id else None
+    back = f"/jobs/{job.id}" if job else "/jobs"
+    request.session["upgrade_next"] = back
+    try:
+        url = payments.start_checkout(s, plan, return_url=_return_url(), user=user, job=job)
+    except payments.DodoError:
+        log.exception("guest checkout failed")
+        flash(request, "Checkout couldn't start just now. Please try again in a minute.")
+        return RedirectResponse(back, 303)
+    return RedirectResponse(url, 303)
+
+
 @router.get("/pay/again", dependencies=[Depends(public_form_limit)])
 def pay_again(request: Request, t: str = "", s: Session = Depends(get_db)):
     """The link in the 'checkout still open' email: a fresh checkout for that person, no sign-in needed."""
@@ -127,12 +146,15 @@ def payment_return(request: Request, payment_id: str = "", status: str = "", s: 
             flash(request, "Payment received. Your job is pinned at the top of HiringSonar for 30 days. "
                            "The receipt is on its way to your email.")
             return RedirectResponse(f"/jobs/{pay.job_id}" if pay.job_id else "/jobs", 303)
-        flash(request, f"Payment received. Pro is on until {s.get(User, pay.user_id).plan_until:%d %b}." if pay.user_id
-              else "Payment received.")
         request.session["ph_event"] = {"name": "payment_completed",
                                        "props": {"plan": pay.kind, "currency": pay.currency}}
         dest = _safe_next(request.session.pop("upgrade_next", "")) or "/app/settings"
-        return RedirectResponse(dest, 303)
+        if pay.user_id and request.session.get("uid") == pay.user_id:
+            flash(request, f"Payment received. Pro is on until {s.get(User, pay.user_id).plan_until:%d %b}.")
+            return RedirectResponse(dest, 303)
+        # Paid without being signed in (or as someone else): sign in with the paid email to use it.
+        request.session["guest_paid_email"] = pay.email  # the sign-in page says it was paid and prefills it
+        return RedirectResponse(f"/login?next={dest}&ref=guest-paid", 303)
     log.info("payment return %s not granted: %s", payment_id, reason)
     flash(request, "The payment didn't go through, so nothing was charged. You can try again."
           if status in ("failed", "cancelled") else
