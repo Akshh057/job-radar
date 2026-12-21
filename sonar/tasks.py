@@ -204,6 +204,14 @@ def _daily_digest(payload: dict) -> None:
         actions.send_digests(s)
 
 
+@handler("checkout_reminders")
+def _checkout_reminders(payload: dict) -> None:
+    from sonar.services import mailer
+
+    with session_scope() as s:
+        mailer.remind_abandoned_checkouts(s)
+
+
 @handler("followups_scan")
 def _followups_scan(payload: dict) -> None:
     actions.process_followups()

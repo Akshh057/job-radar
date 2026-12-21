@@ -15,6 +15,7 @@ from sonar.db import get_db
 from sonar.models import Job, User
 from sonar.settings import get_settings
 from sonar.web.deps import current_user, flash, render, require_user, templates
+from sonar.services import mailer
 from sonar.web.ratelimit import public_form_limit
 
 router = APIRouter()
@@ -46,6 +47,40 @@ def upgrade(request: Request, plan: str = Form(...), next: str = Form(""),
         flash(request, "Checkout couldn't start just now. Please try again in a minute.")
         return RedirectResponse("/app/settings", 303)
     return RedirectResponse(url, 303)
+
+
+@router.get("/pay/again", dependencies=[Depends(public_form_limit)])
+def pay_again(request: Request, t: str = "", s: Session = Depends(get_db)):
+    """The link in the 'checkout still open' email: a fresh checkout for that person, no sign-in needed."""
+    got = mailer.read_pay_token(t)
+    user = s.get(User, got[0]) if got else None
+    if not got or not user or not payments.enabled(got[1]):
+        flash(request, "That link has expired. You can upgrade from Settings.")
+        return RedirectResponse("/app/settings#plan", 303)
+    request.session["upgrade_next"] = "/app"
+    try:
+        url = payments.start_checkout(s, got[1], return_url=_return_url(), user=user)
+    except payments.DodoError:
+        log.exception("checkout from reminder failed")
+        flash(request, "Checkout couldn't start just now. Please try again in a minute.")
+        return RedirectResponse("/app/settings#plan", 303)
+    return RedirectResponse(url, 303)
+
+
+@router.get("/email/unsubscribe")
+def unsubscribe_page(request: Request, t: str = ""):
+    ok = mailer.read_unsubscribe_token(t) is not None
+    return render(request, "unsubscribe.html", {"valid": ok, "token": t, "done": False})
+
+
+@router.post("/email/unsubscribe", dependencies=[Depends(public_form_limit)])
+def unsubscribe(request: Request, t: str = Form(""), s: Session = Depends(get_db)):
+    """The page's button, and mail apps' one-click unsubscribe (token in the query string)."""
+    uid = mailer.read_unsubscribe_token(t or request.query_params.get("t", ""))
+    user = s.get(User, uid) if uid is not None else None
+    if user:
+        user.email_opt_out = True
+    return render(request, "unsubscribe.html", {"valid": bool(user), "token": "", "done": bool(user)})
 
 
 @router.get("/boost/{job_id}")

@@ -126,6 +126,9 @@ class Settings(BaseSettings):
 
     # Public pages (about, contact, legal). Fill these in before launch.
     support_email: str = "help@example.com"
+    # Emails from HiringSonar itself (checkout reminders), sent through Resend. Off until both are set.
+    resend_api_key: str = ""
+    email_from: str = ""  # e.g. "HiringSonar <hello@mail.hiringsonar.com>", on a domain verified in Resend
     legal_entity: str = "HiringSonar"
     legal_city: str = "India"
 

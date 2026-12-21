@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Email settings · {{ settings().app_name }}{% endblock %}
+{% block main %}
+<div class="wrap" style="max-width:640px">
+  {% if done %}
+  <h1>You're unsubscribed</h1>
+  <p class="lede">HiringSonar won't email you again. Job alerts in Telegram, if you set them up, are not affected.</p>
+  <div class="btn-row"><a class="btn btn-primary" href="/jobs">Browse jobs</a></div>
+  {% elif valid %}
+  <h1>Stop emails from HiringSonar?</h1>
+  <p class="lede">We only email about a checkout you started. One tap and we won't email you again.</p>
+  <form method="post" action="/email/unsubscribe"><input type="hidden" name="t" value="{{ token }}"><button class="btn btn-primary" type="submit">Unsubscribe</button></form>
+  {% else %}
+  <h1>This link doesn't work</h1>
+  <p class="lede">It may be old or cut short. Reply to the email and we'll take you off the list.</p>
+  {% endif %}
+</div>
+{% endblock %}

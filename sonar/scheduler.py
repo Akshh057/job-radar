@@ -34,6 +34,7 @@ def schedule() -> list[tuple[str, int, bool]]:
         ("reextract", 1800, s.ai_enabled),  # posts saved while Gemini was down get read again
         ("followups_scan", 1800, True),
         ("daily_digest", 900, s.free_alerts == "digest"),  # each free user once a day, in their morning
+        ("checkout_reminders", 900, bool(s.resend_api_key and s.email_from)),  # one email per unfinished checkout
         ("cleanup", 86400, True),
     ]
 

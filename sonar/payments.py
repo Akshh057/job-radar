@@ -139,6 +139,7 @@ class Payment(Base):
     active_until: Mapped[Optional[datetime]] = mapped_column(TS)  # boosts: when the pin ends
     created_at: Mapped[datetime] = mapped_column(TS, server_default=func.now())
     paid_at: Mapped[Optional[datetime]] = mapped_column(TS)
+    reminded_at: Mapped[Optional[datetime]] = mapped_column(TS)  # one "checkout still open" email
 
 
 class DodoError(Exception):
