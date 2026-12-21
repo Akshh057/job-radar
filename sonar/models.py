@@ -611,3 +611,16 @@ class RateLimit(Base):
     key: Mapped[str] = mapped_column(String(200), primary_key=True)
     window_start: Mapped[datetime] = mapped_column(TS, primary_key=True)
     count: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class LoginCode(Base):
+    """A 6-digit sign-in code sent by email. Only an HMAC of the code is kept."""
+
+    __tablename__ = "login_codes"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    email: Mapped[str] = mapped_column(String(320), index=True)
+    code_hash: Mapped[str] = mapped_column(String(64))
+    expires_at: Mapped[datetime] = mapped_column(TS)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)

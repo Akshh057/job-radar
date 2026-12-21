@@ -12,10 +12,10 @@ from sqlalchemy.orm import Session
 from sonar.channels.bot import read_link_token
 from sonar.db import get_db
 from sonar.models import ChannelLink, Job, Profile, User
-from sonar.services import gmail, invites
+from sonar.services import email_login, gmail, invites
 from sonar.settings import get_settings
 from sonar.web.deps import current_user, flash, render, require_user
-from sonar.web.ratelimit import signin_limit
+from sonar.web.ratelimit import email_code_limit, signin_limit
 
 router = APIRouter()
 
@@ -178,6 +178,59 @@ def dev_login(request: Request, email: str = Form(...), name: str = Form(""), ro
     request.session.clear()
     request.session["uid"] = user.id
     dest = _safe_next(next)
+    return RedirectResponse("/company" if user.role == "company" and dest == "/app" else dest, 303)
+
+
+@router.post("/auth/email", dependencies=[Depends(signin_limit), Depends(email_code_limit)])
+def email_start(request: Request, email: str = Form(""), next: str = Form("/app"), role: str = Form("student"),
+                s: Session = Depends(get_db)):
+    """Email a 6-digit code; the code page keeps where they were going."""
+    dest, clean_role = _safe_next(next), _safe_role(role)
+    if not email_login.enabled():
+        return RedirectResponse(f"/login?next={dest}", 303)
+    try:
+        addr = email_login.send_code(s, email)
+    except email_login.CodeError as e:
+        flash(request, str(e))
+        return RedirectResponse(f"/login?next={dest}&role={clean_role}", 303)
+    request.session["email_login"] = {"email": addr, "next": dest, "role": clean_role}
+    return RedirectResponse("/login/code", 303)
+
+
+@router.get("/login/code")
+def email_code_page(request: Request, s: Session = Depends(get_db)):
+    pending = request.session.get("email_login")
+    if not pending:
+        return RedirectResponse("/login", 303)
+    m = re.match(r"^/jobs/([A-Za-z0-9]{6,32})", pending["next"])
+    job = s.get(Job, m.group(1)) if m else None
+    return render(request, "login_code.html", {"email": pending["email"], "next": pending["next"],
+                                               "role": pending["role"], "job": job})
+
+
+@router.post("/auth/email/verify", dependencies=[Depends(signin_limit)])
+def email_verify(request: Request, code: str = Form(""), s: Session = Depends(get_db)):
+    pending = request.session.get("email_login")
+    if not pending:
+        return RedirectResponse("/login", 303)
+    email = pending["email"]
+    if not email_login.check_code(s, email, code):
+        flash(request, "That code didn't match. Check the latest email, or send a new code.")
+        return RedirectResponse("/login/code", 303)
+    user = s.scalars(select(User).where(User.email == email)).first()
+    cc = (request.headers.get("cf-ipcountry") or "").strip().upper()[:8]
+    if not user:
+        user = User(email=email, name=email.split("@")[0].replace(".", " ").title()[:200],
+                    role=_safe_role(pending.get("role")), ref_source=request.session.get("ref", ""), country=cc)
+        s.add(user)
+        s.flush()
+        invites.link_new_user(s, user, request.session.get("invite"))
+    elif cc and not user.country:
+        user.country = cc
+    _link_pending_chat(request, s, user, request.session.get("chat_link"))
+    dest = pending["next"]
+    request.session.clear()
+    request.session["uid"] = user.id
     return RedirectResponse("/company" if user.role == "company" and dest == "/app" else dest, 303)
 
 

@@ -22,7 +22,8 @@ router = APIRouter()
 log = logging.getLogger("sonar.web.payments")
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 templates.env.globals.update(pay_enabled=payments.enabled, pay_price=payments.price,
-                             pay_quick=payments.quick_offer)
+                             pay_quick=payments.quick_offer,
+                             email_login_on=mailer.enabled)
 
 
 def _return_url() -> str:
