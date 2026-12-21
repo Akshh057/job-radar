@@ -32,6 +32,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from sonar.channels.broadcast import _slug, clean_title, experience
+from sonar.ingest import guess_role
 from sonar.models import Job
 from sonar.settings import get_settings
 
@@ -50,8 +51,12 @@ _TAGS = {"software": "SoftwareJobs", "data": "DataJobs", "product": "ProductJobs
 def wanted(job: Job) -> bool:
     """A remote job open worldwide, in the US or in Europe (market is set at ingest: India jobs are "india")."""
     # Only clear professional roles: the account is the brand, so no "DJ / Host" or one-word titles.
+    # A post the AI hasn't read yet (out of quota) has guessed fields: "Remote / Flexible" for an office
+    # job, the poster as the company. It waits for the re-extract; board listings have real fields.
+    title = clean_title(job.title)
     return bool(job.remote and job.market in FOREIGN_MARKETS and job.role_category in _TAGS
-                and len(clean_title(job.title).split()) >= 2
+                and (job.ai_extracted or not job.is_hidden)
+                and len(title.split()) >= 2 and guess_role(title)  # the title itself names a role
                 and "|" not in job.company)  # "Nearskill | AI & Tech ..." is a poster's headline, not a company
 
 

@@ -27,9 +27,11 @@ def bsky(monkeypatch):
 
 
 def _remote(url, **kw):
-    return make_job(url=url, title="Senior Backend Engineer", company="Acme", location="Remote (Worldwide)",
-                    remote=True, market="global", role_category="software", cities=[], is_hidden=True,
-                    salary_range="$120k-$150k", level="experienced", job_type="full_time", min_years=5, **kw)
+    fields = dict(title="Senior Backend Engineer", company="Acme", location="Remote (Worldwide)",
+                  remote=True, market="global", role_category="software", cities=[], is_hidden=True,
+                  salary_range="$120k-$150k", level="experienced", job_type="full_time", min_years=5,
+                  ai_extracted=True)
+    return make_job(url=url, **{**fields, **kw})
 
 
 def test_posts_a_remote_job_once_without_the_contact(bsky):
@@ -92,9 +94,37 @@ def test_x_signature_matches_the_oauth_spec_example(monkeypatch):
 
 
 def test_skips_vague_and_uncategorised_roles(bsky):
+    # Live on 21 Dec: the AI filed "DJ / Host" under a real category; the title names no role.
     make_job(url="https://x.com/dj/1", title="DJ / Host", company="Club", location="Remote", remote=True,
-             market="global", role_category="other", cities=[])
+             market="global", role_category="content", cities=[], ai_extracted=True)
     make_job(url="https://x.com/lead/1", title="Leader", company="Org", location="Remote", remote=True,
              market="global", role_category="software", cities=[])
     with session_scope() as s:
         assert social.post_fresh_jobs(s) == 0
+
+
+def test_waits_for_the_ai_before_posting_a_social_post(bsky):
+    """With the AI out of quota the fallback guessed "Remote / Flexible" and the poster's account as the
+    company for an office job in Lone Tree, CO; it went out on 21 Dec. Such a post waits for the re-extract."""
+    _remote("https://bsky.app/profile/spacecareers/post/1", ai_extracted=False)
+    with session_scope() as s:
+        assert social.post_fresh_jobs(s) == 0
+    _remote("https://boards.greenhouse.io/acme/jobs/1", is_hidden=False)  # a board listing has real fields
+    with session_scope() as s:
+        assert social.post_fresh_jobs(s) == 1
+
+
+def test_fallback_reads_a_job_bot_post_correctly():
+    """The 21 Dec post, read without the AI: the company named in it, its US office, its own link."""
+    import extractor
+    text = ("Sierra Nevada Corporation is hiring a Project Engineer II in Lone Tree, CO. This is requisition "
+            "R0031565 and more details are available at: https://snc.wd1.myworkdayjobs.com/en-US/job/R0031565")
+    r = extractor.parse_job_post(text, "https://bsky.app/profile/spacecareers.bsky.deltayeet.net/post/3n5",
+                                 poster_name="SpaceCareers")
+    assert r["title"] == "Project Engineer II"
+    assert r["company"] == "Sierra Nevada Corporation"
+    assert (r["location"], r["market"]) == ("Lone Tree, CO", "us")
+    assert (r["apply_type"], r["apply_contact"]) == ("url", "https://snc.wd1.myworkdayjobs.com/en-US/job/R0031565")
+    assert ".NET" not in r["tags"] and ".net" not in [t.lower() for t in r["tags"]]
+    assert extractor.extract_location_and_market("We're hiring a designer.") == ("", "global")  # not "remote"
+    assert ".NET" in extractor.extract_tags("Backend role, C# and .NET 8")

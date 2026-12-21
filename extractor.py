@@ -145,9 +145,9 @@ def is_post_fresh(post_url: str, max_age_days: float = 3.0) -> bool:
 def extract_tags(text: str) -> List[str]:
     """Identify relevant technology & seniority tags."""
     matched = []
-    text_lower = text.lower()
+    text_lower = re.sub(r"https?://\S+|@[\w.-]+|\b[\w-]+(?:\.[\w-]+)+/\S*", " ", text.lower())
     for tag in TECH_TAGS:
-        pattern = r"\b" + re.escape(tag.lower()) + r"\b"
+        pattern = r"(?<![\w.])" + re.escape(tag.lower()) + r"(?![\w])"
         if re.search(pattern, text_lower):
             matched.append(tag)
             
@@ -218,7 +218,17 @@ def extract_location_and_market(text: str) -> tuple[str, str]:
     if "remote" in text_lower or "anywhere" in text_lower or "wfh" in text_lower:
         return "Remote (Worldwide)", "global"
 
-    return "Remote / Flexible", "global"
+    # "hiring a Project Engineer II in Lone Tree, CO": an office in a US city
+    m_us = _US_PLACE.search(text)
+    if m_us:
+        return f"{m_us.group(1)}, {m_us.group(2)}", "us"
+
+    # Nothing says where: an empty location, never "remote" (that put office jobs on the remote list)
+    return "", "global"
+
+_US_STATES = ("AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY "
+              "NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY DC").split()
+_US_PLACE = re.compile(r"\b(?:in|at|based in|located in)\s+([A-Z][a-z]+(?:\s[A-Z][a-z]+){0,2}),\s(" + "|".join(_US_STATES) + r")\b")
 
 def extract_application_method(text: str) -> tuple[str, str]:
     """Find email address, external URL, or fallback to LinkedIn DM."""
@@ -231,8 +241,13 @@ def extract_application_method(text: str) -> tuple[str, str]:
     url_match = re.search(r"https?://(?:www\.)?(?:lever\.co|greenhouse\.io|workable\.com|notion\.site|ashbyhq\.com|forms\.gle)[^\s]+", text)
     if url_match:
         return "url", url_match.group(0).rstrip(".)\"'")
-        
-    return "dm", "Direct Message on LinkedIn"
+    # Any other link that isn't a social profile or post (a Workday page, a company careers page)
+    for m in re.finditer(r"https?://[^\s]+", text):
+        link = m.group(0).rstrip(".,)\"'")
+        if not re.search(r"//(?:www\.)?(?:linkedin\.com|lnkd\.in|bsky\.app|x\.com|twitter\.com|t\.co)/", link):
+            return "url", link
+
+    return "dm", "Message the poster"
 
 def clean_role_title(role: str) -> str:
     """Normalize and format role title with proper technical casing and hashtag un-mangling."""
@@ -274,7 +289,8 @@ def clean_role_title(role: str) -> str:
     for w in words:
         wu = w.upper()
         wl = w.lower()
-        if wu in ['QA', 'AI', 'ML', 'SR', 'JR', 'UI', 'UX', 'BMS', 'IT', 'TVM', 'PHP', 'SQL', 'SDE-1', 'SDE-2', 'SDE-3', 'HPE']:
+        if wu in ['QA', 'AI', 'ML', 'SR', 'JR', 'UI', 'UX', 'BMS', 'IT', 'TVM', 'PHP', 'SQL', 'SDE-1', 'SDE-2', 'SDE-3', 'HPE',
+                  'II', 'III', 'IV']:
             cleaned.append(wu)
         elif wl in ['.net', 'net']:
             cleaned.append('.NET')
@@ -342,8 +358,8 @@ def extract_company_name(text: str, url: str = "", poster_name: str = "") -> str
         if 2 <= len(cand) <= 40:
             return cand
             
-    # 2. Check 'XYZ is looking for'
-    m_looking = re.search(r'([A-Z][A-Za-z0-9\s\.\&]+?)\s+is\s+looking\s+for', text)
+    # 2. Check 'XYZ is looking for' / 'XYZ is hiring'
+    m_looking = re.search(r'([A-Z][A-Za-z0-9 \.\&]+?)\s+is\s+(?:looking\s+for|hiring)\b', text)
     if m_looking:
         cand = m_looking.group(1).strip()
         if 2 <= len(cand.split()) <= 4 and not any(w in cand.lower() for w in ['team', 'squad', 'company', 'recruiter', 'someone']):
