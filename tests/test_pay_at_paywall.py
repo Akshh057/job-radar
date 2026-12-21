@@ -32,15 +32,39 @@ def client():
     return TestClient(create_app())
 
 
-def test_job_page_offers_paying_first_and_the_trial_second(dodo, client):
+def test_job_page_offers_paying_and_no_trial_at_the_lock(dodo, client):
     make_student(email="pay@example.com", chat=None)
     jid = _hidden_job()
     login(client, "pay@example.com")
     html = client.get(f"/jobs/{jid}", headers={"cf-ipcountry": "IN"}).text
     assert 'action="/app/upgrade"' in html and 'value="pro_week"' in html
     assert "See the contact · ₹99 for 7 days" in html
-    assert html.index("See the contact") < html.index("Or try it free")
+    assert "Or try it free" not in html and 'action="/app/settings/trial"' not in html
     assert f'name="next" value="/jobs/{jid}"' in html
+
+
+def test_trial_at_the_lock_comes_back_with_the_setting(dodo, client, monkeypatch):
+    monkeypatch.setenv("TRIAL_AT_PAYWALL", "true")
+    get_settings.cache_clear()
+    make_student(email="trialon@example.com", chat=None)
+    jid = _hidden_job()
+    login(client, "trialon@example.com")
+    html = client.get(f"/jobs/{jid}", headers={"cf-ipcountry": "IN"}).text
+    assert html.index("See the contact") < html.index("Or try it free")
+
+
+def test_signed_out_visitors_see_the_real_price(dodo, client):
+    jid = _hidden_job()
+    html = client.get(f"/jobs/{jid}", headers={"cf-ipcountry": "IN"}).text
+    assert "Sign up to see the contact" in html
+    assert "The contact is part of Pro: ₹99 for 7 days" in html
+    assert "New accounts get Pro free" not in html
+
+
+def test_trial_is_still_offered_in_settings(dodo, client):
+    make_student(email="settrial@example.com", chat=None)
+    login(client, "settrial@example.com")
+    assert 'action="/app/settings/trial"' in client.get("/app/settings").text
 
 
 def test_job_page_offer_is_in_dollars_outside_india(dodo, client):

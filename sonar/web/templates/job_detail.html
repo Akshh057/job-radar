@@ -54,7 +54,7 @@
           {% if quick %}
           <form method="post" action="/app/upgrade" data-ph-event="checkout_started" data-ph-surface="job_detail" data-ph-plan="{{ quick.plan }}"><input type="hidden" name="plan" value="{{ quick.plan }}"><input type="hidden" name="next" value="/jobs/{{ job.id }}"><button class="btn btn-apply-hero btn-lg" style="width:100%" type="submit">See the contact · {{ quick.price }} for {{ quick.period }}</button></form>
           <p class="muted small" style="margin:8px 0 0">One payment, never renews. Unlocks every hidden job's contact, instant alerts and unlimited applications.</p>
-          {% if not user.trial_used %}
+          {% if not user.trial_used and settings().trial_at_paywall %}
           <form method="post" action="/app/settings/trial" data-ph-event="trial_started" data-ph-surface="job_detail" style="margin-top:6px"><input type="hidden" name="next" value="/jobs/{{ job.id }}"><button class="btn btn-quiet-jd" style="width:100%" type="submit">Or try it free for {{ '24 hours' if settings().trial_days == 1 else settings().trial_days ~ ' days' }}</button></form>
           {% endif %}
           {% elif user and user.role == 'student' and not user.trial_used %}
@@ -63,8 +63,10 @@
           {% elif user and user.role == 'student' %}
           <a class="btn btn-apply-hero btn-lg" style="width:100%" href="/app/settings?next=/jobs/{{ job.id }}#plan" data-ph-event="upgrade_cta_clicked" data-ph-surface="job_detail">Get Pro to see the contact</a>
           {% else %}
-          <a class="btn btn-apply-hero btn-lg" style="width:100%" rel="nofollow" href="/login?next=/jobs/{{ job.id }}&amp;ref=job-contact" data-ph-event="upgrade_cta_clicked" data-ph-surface="job_detail_anon">Sign up free to unlock it</a>
-          <p class="muted small" style="margin:8px 0 0">New accounts get Pro free for {{ '24 hours' if settings().trial_days == 1 else settings().trial_days ~ ' days' }}. No card.</p>
+          {% set anon_quick = pay_quick(request) %}
+          <a class="btn btn-apply-hero btn-lg" style="width:100%" rel="nofollow" href="/login?next=/jobs/{{ job.id }}&amp;ref=job-contact" data-ph-event="upgrade_cta_clicked" data-ph-surface="job_detail_anon">Sign up to see the contact</a>
+          {% if anon_quick and not settings().trial_at_paywall %}<p class="muted small" style="margin:8px 0 0">Free account. The contact is part of Pro: {{ anon_quick.price }} for {{ anon_quick.period }}, one payment, never renews.</p>
+          {% else %}<p class="muted small" style="margin:8px 0 0">New accounts get Pro free for {{ '24 hours' if settings().trial_days == 1 else settings().trial_days ~ ' days' }}. No card.</p>{% endif %}
           {% endif %}
         </div>
         {% if user and user.role == 'student' %}

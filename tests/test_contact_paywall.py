@@ -58,7 +58,7 @@ def test_signed_out_and_crawlers_see_the_job_but_not_the_contact(client):
         html = client.get(f"/jobs/{jid}", headers={"user-agent": ua}).text
         assert "Product Analyst Intern" in html and "₹40,000" in html
         assert _clean(html) == [], ua  # page, JSON-LD and the post's text
-        assert "Sign up free to unlock it" in html and "Their email, straight from the post" in html
+        assert "Sign up to see the contact" in html and "Their email, straight from the post" in html
 
 
 def test_free_user_sees_the_lock_and_pro_sees_the_contact(client):
@@ -77,7 +77,7 @@ def test_careers_page_jobs_stay_open(client):
     jid = make_job(url=url, title="Backend Engineer", is_hidden=False, source="greenhouse", apply_contact=url,
                    direct_email="", poster_name="")
     html = client.get(f"/jobs/{jid}").text
-    assert url in html and "Sign up free to unlock it" not in html
+    assert url in html and "Sign up to see the contact" not in html
 
 
 def test_api_and_homepage_leave_out_the_contact(client):

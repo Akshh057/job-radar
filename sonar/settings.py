@@ -141,6 +141,9 @@ class Settings(BaseSettings):
     # Post-only jobs: the poster's name and how to reach them show only to Pro and trial users.
     contact_paywall: bool = True
     trial_days: int = 1
+    # Offer the free trial right at the contact lock too (job page, draft). Off: 17 trials there,
+    # 15 grabbed one contact in a minute and left, none paid. The trial stays on Settings/Matches.
+    trial_at_paywall: bool = False
     # Invite a friend: extra free applications a day for each invited friend who uploads a resume.
     invite_bonus_applies: int = 5
     # Hard safety cap for every plan, so a student's Gmail never looks like a spammer.
