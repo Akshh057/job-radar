@@ -90,6 +90,15 @@ class Settings(BaseSettings):
     # (Bluesky > Settings > Privacy and security > App passwords). Empty = Bluesky is skipped.
     bsky_handle: str = ""
     bsky_app_password: str = ""
+    # HiringSonar's own accounts that post remote jobs (sonar.channels.social). Empty = off.
+    social_bsky_handle: str = ""
+    social_bsky_app_password: str = ""
+    social_posts_per_run: int = 1  # a run every hour
+    social_x_api_key: str = ""
+    social_x_api_secret: str = ""
+    social_x_access_token: str = ""
+    social_x_access_secret: str = ""
+    social_x_per_day: int = 0  # X charges per post, so off until set
 
     # Hiring-manager email finder (optional verification APIs; falls back to free MX + SMTP check).
     hunter_api_key: str = ""

@@ -11,7 +11,7 @@ import threading
 import time
 
 from sonar import fields, payments
-from sonar.channels import broadcast
+from sonar.channels import broadcast, social
 from sonar.db import session_scope
 from sonar.queue import enqueue
 from sonar.settings import get_settings
@@ -66,6 +66,13 @@ def run(tick: float = 10.0) -> None:
                 last["channel_posts"] = now
             except Exception:
                 log.exception("could not post to the channels")
+        if now - last.get("social_posts", -1e9) >= 3600:  # one remote job to our Bluesky / X accounts
+            try:
+                with session_scope() as s:
+                    social.post_fresh_jobs(s)
+                last["social_posts"] = now
+            except Exception:
+                log.exception("could not post to the social accounts")
         if now - last.get("expire_boosts", -1e9) >= 3600:  # quick SQL, no worker needed
             try:
                 with session_scope() as s:
