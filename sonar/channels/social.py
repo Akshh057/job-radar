@@ -57,7 +57,8 @@ def wanted(job: Job) -> bool:
     return bool(job.remote and job.market in FOREIGN_MARKETS and job.role_category in _TAGS
                 and (job.ai_extracted or not job.is_hidden)
                 and len(title.split()) >= 2 and guess_role(title)  # the title itself names a role
-                and "|" not in job.company)  # "Nearskill | AI & Tech ..." is a poster's headline, not a company
+                and "|" not in job.company  # "Nearskill | AI & Tech ..." is a poster's headline, not a company
+                and not re.search(r"@|\.bsky\.|\.social$", job.company))  # a handle like onlyhiring.bsky.social
 
 
 def candidates(s: Session, key: str, limit: int) -> list[Job]:

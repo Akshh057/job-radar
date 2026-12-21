@@ -99,6 +99,7 @@ def test_skips_vague_and_uncategorised_roles(bsky):
              market="global", role_category="content", cities=[], ai_extracted=True)
     make_job(url="https://x.com/lead/1", title="Leader", company="Org", location="Remote", remote=True,
              market="global", role_category="software", cities=[])
+    _remote("https://bsky.app/profile/onlyhiring/post/1", company="onlyhiring.bsky.social")  # a handle, not a company
     with session_scope() as s:
         assert social.post_fresh_jobs(s) == 0
 
