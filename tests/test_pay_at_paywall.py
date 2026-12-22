@@ -72,7 +72,7 @@ def test_job_page_offer_is_in_dollars_outside_india(dodo, client):
     jid = _hidden_job()
     login(client, "us@example.com")
     html = client.get(f"/jobs/{jid}", headers={"cf-ipcountry": "US"}).text
-    assert 'value="pro_month_usd"' in html and "$19 for 30 days" in html
+    assert 'value="pro_month_usd"' in html and "$10 for 30 days" in html
 
 
 def test_no_trial_button_once_the_trial_is_used(dodo, client):

@@ -26,6 +26,7 @@
       {% if job.level and job.level != 'unknown' %}<span>{{ job.level|capitalize }}</span>{% endif %}
       {% if job.stipend_min %}<span class="is-pay">{{ job.stipend_min|inr }}{% if job.stipend_max and job.stipend_max != job.stipend_min %}–{{ job.stipend_max|inr }}{% endif %}/mo</span>{% elif job.salary_range %}<span class="is-pay">{{ job.salary_range|pay_range }}</span>{% endif %}
       {% if brief_badge %}<span>{{ brief_badge }}</span>{% endif %}
+      {% if job.visa == 'yes' %}<span class="is-pay">Sponsors visas</span>{% elif job.visa == 'no' and job.market == 'us' %}<span>No visa sponsorship</span>{% endif %}
       {% if job.is_hidden %}<span>Posted on {{ src }}, not on any job portal</span>{% endif %}
     </div>
   </header>
@@ -55,6 +56,7 @@
           {% set quick = pay_quick(request) if user and user.role == 'student' else None %}
           {% if quick %}
           <form method="post" action="/app/upgrade" data-ph-event="checkout_started" data-ph-surface="job_detail" data-ph-plan="{{ quick.plan }}"><input type="hidden" name="plan" value="{{ quick.plan }}"><input type="hidden" name="next" value="/jobs/{{ job.id }}"><button class="btn btn-apply-hero btn-lg" style="width:100%;flex-wrap:wrap;column-gap:.3em;padding-left:14px;padding-right:14px" type="submit"><span style="white-space:nowrap">See the contact ·</span><span style="white-space:nowrap">{{ quick.price }} for {{ quick.period }}</span></button></form>
+          {% if quick.week %}<form method="post" action="/app/upgrade" data-ph-event="checkout_started" data-ph-surface="job_detail" data-ph-plan="{{ quick.week.plan }}"><input type="hidden" name="plan" value="{{ quick.week.plan }}"><input type="hidden" name="next" value="/jobs/{{ job.id }}"><button class="btn" style="width:100%;margin-top:8px;flex-wrap:wrap;column-gap:.3em;padding-left:14px;padding-right:14px" type="submit">Or {{ quick.week.price }} for 7 days</button></form>{% endif %}
           <p class="muted small" style="margin:8px 0 0">One payment, never renews. Unlocks every hidden job's contact, instant alerts and unlimited applications.</p>
           {% if not user.trial_used and settings().trial_at_paywall %}
           <form method="post" action="/app/settings/trial" data-ph-event="trial_started" data-ph-surface="job_detail" style="margin-top:6px"><input type="hidden" name="next" value="/jobs/{{ job.id }}"><button class="btn btn-quiet-jd" style="width:100%" type="submit">Or try it free for {{ '24 hours' if settings().trial_days == 1 else settings().trial_days ~ ' days' }}</button></form>
@@ -68,6 +70,7 @@
           {% set anon_quick = pay_quick(request) %}
           {% if anon_quick and not settings().trial_at_paywall and not user %}
           <form method="post" action="/pay/guest" data-ph-event="checkout_started" data-ph-surface="job_detail_anon" data-ph-plan="{{ anon_quick.plan }}"><input type="hidden" name="plan" value="{{ anon_quick.plan }}"><input type="hidden" name="job_id" value="{{ job.id }}"><button class="btn btn-apply-hero btn-lg" style="width:100%;flex-wrap:wrap;column-gap:.3em;padding-left:14px;padding-right:14px" type="submit"><span style="white-space:nowrap">See the contact ·</span><span style="white-space:nowrap">{{ anon_quick.price }} for {{ anon_quick.period }}</span></button></form>
+          {% if anon_quick.week %}<form method="post" action="/pay/guest" data-ph-event="checkout_started" data-ph-surface="job_detail_anon" data-ph-plan="{{ anon_quick.week.plan }}"><input type="hidden" name="plan" value="{{ anon_quick.week.plan }}"><input type="hidden" name="job_id" value="{{ job.id }}"><button class="btn" style="width:100%;margin-top:8px;flex-wrap:wrap;column-gap:.3em;padding-left:14px;padding-right:14px" type="submit">Or {{ anon_quick.week.price }} for 7 days</button></form>{% endif %}
           <p class="muted small" style="margin:8px 0 0">No account needed to pay. One payment, never renews. Then sign in with the email you paid with to see every hidden job's contact.</p>
           <p class="small" style="margin:6px 0 0"><a rel="nofollow" href="/login?next=/jobs/{{ job.id }}&amp;ref=job-contact" data-ph-event="upgrade_cta_clicked" data-ph-surface="job_detail_anon">Or sign up free first</a></p>
           {% else %}

@@ -155,7 +155,7 @@ def dodo_usd(monkeypatch):
 
 
 def test_usd_prices_and_hidden_until_configured(dodo_usd):
-    assert payments.price("pro_month_usd") == "$19" and payments.price("pro_year_usd") == "$99"
+    assert payments.price("pro_month_usd") == "$10" and payments.price("pro_year_usd") == "$99"
     assert payments.price("pro_month") == "₹299"
     assert payments.enabled("pro_year_usd") and not payments.enabled("pro_month")
     for key in payments.PRODUCTS:
@@ -204,5 +204,5 @@ def test_settings_shows_the_digest_and_usd_buttons(dodo_usd):
     login(client, email)
     html = client.get("/app/settings").text
     assert "one digest a day" in html
-    assert 'value="pro_month_usd"' in html and "$19 for 30 days" in html and "$99 for a year" in html
+    assert 'value="pro_month_usd"' in html and "$10 for 30 days" in html and "$99 for a year" in html
     assert 'value="pro_week"' not in html  # the rupee passes have no product ids here

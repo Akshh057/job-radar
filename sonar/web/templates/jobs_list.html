@@ -27,6 +27,7 @@
     {% if canonical == '/jobs' and filters.market %}<input type="hidden" name="market" value="{{ filters.market }}">{% endif %}
     {% if filters.field %}<input type="hidden" name="field" value="{{ filters.field }}">{% endif %}
     {% if posted %}<input type="hidden" name="posted" value="{{ posted }}">{% endif %}
+    {% if visa_on %}<input type="hidden" name="visa" value="1">{% endif %}
     {% if exp and exp_links %}<input type="hidden" name="exp" value="{{ exp }}">{% endif %}
     <div class="f-q"><label for="q">Search</label><input id="q" type="search" name="q" value="{{ q }}" placeholder="engineer, analyst, figma, sql…"></div>
     {% if canonical == '/jobs' %}
@@ -51,6 +52,7 @@
   </div>
   {% if exp_links %}<nav class="posted-tabs exp-tabs" aria-label="Experience">
     {% for x in exp_links %}<a href="{{ x.href }}" rel="nofollow" {% if x.key == exp %}aria-current="page"{% endif %}>{{ x.label }}</a>{% endfor %}
+    {% if visa_href %}<a href="{{ visa_href }}" rel="nofollow" {% if visa_on %}aria-current="page"{% endif %}>I need visa sponsorship</a>{% endif %}
   </nav>{% endif %}
   {% if jobs %}
     <ul class="feed">{% for j in jobs %}{{ job_row(j, badge=(brief_badges.get(j.id, '') if brief_badges else '')) }}

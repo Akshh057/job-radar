@@ -178,7 +178,7 @@ def index_seo_pages() -> dict[str, int]:
 
     base = get_settings().base_url.rstrip("/")
     paths = [
-        "/", "/jobs", "/us-jobs", "/us-hidden-jobs", "/new-grad-jobs",
+        "/", "/jobs", "/us-jobs", "/us-hidden-jobs", "/new-grad-jobs", "/visa-sponsorship-jobs",
         "/europe-jobs", "/remote-jobs", "/hidden-jobs", "/funded-startups",
         "/hiring", "/reports/us-new-grad-hiring", "/reports/us-new-grad-hiring.json",
         "/reports/fresher-hiring", "/reports/fresher-hiring.json",

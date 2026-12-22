@@ -10,6 +10,7 @@ experience it needs, and whether the same opening is already shown.
 - rank       0 = no usable title, kept off lists; 1 = core software, data and AI work;
              2 = everything else
 - exp_years  years of experience it needs, from the post or, failing that, from the title
+- visa       yes | no | '': whether the posting says it sponsors work visas (sonar.visa)
 - group_key  company + title without the city, so one opening posted for nine cities shows once
 
 Career pages and job feeds write proper titles; posts don't, so only posts get the heavy cleaning.
@@ -23,9 +24,9 @@ import unicodedata
 from typing import Optional
 from urllib.parse import unquote
 
-from sonar import fields
+from sonar import fields, visa
 
-VERSION = 1
+VERSION = 2
 UNLISTED, CORE, REST = 0, 1, 2
 
 # ---------------------------------------------------------------- experience
@@ -346,6 +347,7 @@ def work_out(title: str, company: str, raw_text: str, *, listed: bool, poster_na
         "rank": rank_of(t, field, listed),
         "exp_years": years_needed(t, level or "", min_years),
         "group_key": group_key(company, t),
+        "visa": visa.offers(raw_text, t),
         "quality_v": VERSION,
     }
 

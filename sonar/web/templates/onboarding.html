@@ -98,6 +98,7 @@
         </div>
         {% endfor %}
         <label class="check" style="margin-top:10px"><input type="checkbox" name="remote_ok" value="true" {% if p.remote_ok %}checked{% endif %}> Remote roles are fine too</label>
+        <label class="check" style="margin-top:10px"><input type="checkbox" name="needs_visa" value="true" {% if p.needs_visa %}checked{% endif %}> I need visa sponsorship: skip jobs that say they don't offer it</label>
       </fieldset>
       <div class="field" data-india-only><label for="min_stipend">Minimum pay per month (India)</label><div class="money"><span aria-hidden="true">₹</span><input id="min_stipend" name="min_stipend" type="text" inputmode="numeric" autocomplete="off" value="{{ p.min_stipend|indian if p.min_stipend else '' }}" placeholder="0" data-indian></div><div class="hint">India posts that state a lower ₹ number are skipped. Posts without stated pay still come through.</div></div>
       <fieldset class="field pf-set">

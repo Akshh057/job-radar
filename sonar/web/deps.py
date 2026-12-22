@@ -151,6 +151,8 @@ def job_tags(job) -> list[str]:
         tags.append(f"{years}+ years")
     elif getattr(job, "level", "") == "fresher":
         tags.append("Fresher")
+    if getattr(job, "visa", "") == "yes":
+        tags.append("Sponsors visas")
     src = getattr(job, "source", "") or ""
     if getattr(job, "is_hidden", False):
         tags.append(_SOURCE_LABELS.get(src, "Hiring post"))

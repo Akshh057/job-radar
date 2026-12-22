@@ -105,7 +105,7 @@ def _exp_where(band: str):
 
 def _job_where(s: Session, q: str = "", market: str = "", city: str = "", job_type: str = "", role: str = "",
                level: str = "", remote: bool = False, funded: bool = False, days: int = 30,
-               extra=None, field: str = "", city_exact: bool = False, open_to: str = "", exp: str = ""):
+               extra=None, field: str = "", city_exact: bool = False, open_to: str = "", exp: str = "", visa: str = ""):
     """The WHERE clause shared by every job list (and the counts on landing pages).
 
     city_exact: match the city only through the cities list (indexed, and what landing page counts use).
@@ -114,6 +114,10 @@ def _job_where(s: Session, q: str = "", market: str = "", city: str = "", job_ty
     conds = [_recent(days), Job.rank > quality.UNLISTED]  # no "Open role" rows
     if not city:  # one opening posted for nine cities shows once here, and in each city's own list
         conds.append(Job.is_repeat.is_(False))
+    if visa == "yes":  # the posting says it sponsors
+        conds.append(Job.visa == "yes")
+    elif visa == "ok":  # someone who needs it: everything except the postings that rule it out
+        conds.append(Job.visa != "no")
     if exp in quality.BANDS:
         conds.append(_exp_where(exp))
     if field in job_fields.LABELS:
@@ -173,9 +177,9 @@ def _visitor_market(request: Request) -> str:
 def _query_jobs(s: Session, q: str = "", market: str = "", city: str = "", job_type: str = "", role: str = "",
                 level: str = "", remote: bool = False, funded: bool = False, page: int = 1, days: int = 30,
                 extra=None, field: str = "", posted: str = "", counts: Optional[dict] = None,
-                city_exact: bool = False, open_to: str = "", prefer_market: str = "", exp: str = ""):
+                city_exact: bool = False, open_to: str = "", prefer_market: str = "", exp: str = "", visa: str = ""):
     where = _job_where(s, q=q, market=market, city=city, job_type=job_type, role=role, level=level, remote=remote,
-                       funded=funded, days=days, extra=extra, field=field, city_exact=city_exact, open_to=open_to, exp=exp)
+                       funded=funded, days=days, extra=extra, field=field, city_exact=city_exact, open_to=open_to, exp=exp, visa=visa)
     if counts is not None:
         # One pass gives the count for every "Date posted" choice, so each chip can show its number.
         now = datetime.now(timezone.utc)
@@ -194,6 +198,8 @@ def _query_jobs(s: Session, q: str = "", market: str = "", city: str = "", job_t
     keys = [case((Job.is_featured, 0), else_=1)]
     if q:  # the searched words in the title beat the same words somewhere in the description
         keys.append(case((func.to_tsvector("english", Job.title).op("@@")(_search_query(q)), 0), else_=1))
+    if visa == "ok":
+        keys.append(case((Job.visa == "yes", 0), else_=1))
     keys.append(-func.extract("epoch", day))
     if not market and prefer_market in MARKETS:
         # The visitor's own market first within each day; crawlers (no CF-IPCountry) see all markets.
@@ -249,6 +255,10 @@ def _list(request: Request, s: Session, user, *, h1: str, title: str, descriptio
     if asked in quality.BANDS and not fixed_exp:
         filters["exp"] = asked
     exp = filters.get("exp", "")
+    can_visa = filters.get("market") == "us" and not filters.get("visa")  # the choice is only offered on US lists
+    visa_on = can_visa and request.query_params.get("visa", "") == "1"
+    if visa_on:
+        filters["visa"] = "ok"
     jobs, total = _query_jobs(s, q=q, page=page, posted=posted, counts=counts,
                               prefer_market=_visitor_market(request), **filters)
     if callable(answer):  # landing pages: the answer sentence reuses the counts just made
@@ -267,7 +277,7 @@ def _list(request: Request, s: Session, user, *, h1: str, title: str, descriptio
                  if total > 0 and page == 1 and not q and not posted and (fixed_exp or not exp) else title)
     # Thin pages (fewer than min_index jobs) stay reachable but ask search engines not to index them.
     # A narrower date range is the same page cut down, so only the full 30 days is indexed.
-    noindex = bool(q) or bool(posted) or bool(exp and not fixed_exp) or total < min_index or (page > 1 and not jobs)
+    noindex = bool(q) or bool(posted) or bool(exp and not fixed_exp) or visa_on or total < min_index or (page > 1 and not jobs)
     kept = [(k, v) for k, v in request.query_params.multi_items() if k != "page" and v]
     # "Date posted" chips keep every other filter.
     other = [(k, v) for k, v in kept if k != "posted"]
@@ -279,6 +289,8 @@ def _list(request: Request, s: Session, user, *, h1: str, title: str, descriptio
     posted_links = [{"key": k, "label": lbl, "count": counts.get(k, 0),
                      "href": request.url.path + ("?" + urlencode(other + ([("posted", k)] if k else [])) if other or k else "")}
                     for k, lbl in [("", "Last 30 days")] + [(k, v[1]) for k, v in POSTED.items()]]
+    no_visa = [(k, v) for k, v in kept if k != "visa"]
+    visa_href = request.url.path + ("?" + urlencode(no_visa + ([] if visa_on else [("visa", "1")])) if no_visa or not visa_on else "")
     pager_prefix = (urlencode(kept) + "&") if kept else ""
     # Tech / everything-else tabs keep every other filter.
     rest = [(k, v) for k, v in kept if k != "field"]
@@ -297,6 +309,7 @@ def _list(request: Request, s: Session, user, *, h1: str, title: str, descriptio
         "pager_prefix": pager_prefix, "field_labels": job_fields.LABELS, "field_urls": field_urls,
         "brief_badges": brief_badges, "answer": answer, "related": related or [], "noindex": noindex,
         "h1_count": h1_count, "posted": posted, "posted_links": posted_links,
+        "visa_href": visa_href if can_visa else "", "visa_on": visa_on,
         "exp": exp, "exp_links": [] if fixed_exp else exp_links,
     })
 
@@ -754,6 +767,21 @@ def us_hidden_jobs(request: Request, s: Session = Depends(get_db), user=Depends(
                  market="us", extra=Job.is_hidden.is_(True))
 
 
+@router.get("/visa-sponsorship-jobs")
+def visa_jobs(request: Request, field: str = "", s: Session = Depends(get_db), user=Depends(current_user)):
+    return _list(request, s, user, h1="US jobs that sponsor visas",
+                 title="US jobs with visa sponsorship (H-1B, O-1, TN)",
+                 description="US jobs whose own posting says the company sponsors work visas: H-1B, transfers, O-1 and TN. Checked daily from company career pages.",
+                 canonical="/visa-sponsorship-jobs",
+                 intro="Every job here says in its own posting that the company sponsors work visas. "
+                       "On our other US lists you can hide the ones that say they don't.",
+                 market="us", visa="yes", min_index=5, field=field if field in job_fields.LABELS else "",
+                 related=[{"title": "More US jobs", "links": [
+                     {"label": "Software jobs, hiding ones that won't sponsor", "href": "/jobs?market=us&field=tech&visa=1", "count": 0},
+                     {"label": "New grad jobs", "href": "/new-grad-jobs", "count": 0},
+                     {"label": "Jobs posted by founders and hiring managers", "href": "/us-hidden-jobs", "count": 0}]}])
+
+
 @router.get("/new-grad-jobs")
 @router.get("/new-grad-jobs/{city_slug}")
 def new_grad_jobs(request: Request, city_slug: Optional[str] = None, field: str = "", s: Session = Depends(get_db), user=Depends(current_user)):
@@ -1141,7 +1169,7 @@ def sitemap(s: Session = Depends(get_db)):
     base = get_settings().base_url
     urls: list[tuple[str, str]] = [
         (u, "") for u in (
-            "/", "/jobs", "/funded-startups", "/us-jobs", "/us-hidden-jobs", "/new-grad-jobs",
+            "/", "/jobs", "/funded-startups", "/us-jobs", "/us-hidden-jobs", "/new-grad-jobs", "/visa-sponsorship-jobs",
             "/europe-jobs", "/remote-jobs", "/hidden-jobs", "/fresher-jobs",
             "/remote-internships", "/off-campus-drives", "/telegram",
             "/tools/stipend-calculator", "/reports/fresher-hiring", "/reports/us-new-grad-hiring",

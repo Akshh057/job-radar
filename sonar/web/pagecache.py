@@ -51,7 +51,7 @@ MAX_FILES = 6000
 CLEAN_EVERY = 200  # writes between clean-ups
 
 _PATHS = re.compile(
-    r"^/(?:|jobs|us-jobs|europe-jobs|remote-jobs|remote-internships|hidden-jobs|off-campus-drives|blog|browse"
+    r"^/(?:|jobs|us-jobs|europe-jobs|remote-jobs|remote-internships|hidden-jobs|us-hidden-jobs|new-grad-jobs|visa-sponsorship-jobs|off-campus-drives|blog|browse"
     r"|funded-startups|india-jobs(?:/[\w-]+)?|(?:us|europe)-jobs/[\w-]+|remote-jobs/[\w-]+(?:/[\w-]+)?"
     r"|jobs-in/[\w-]+(?:/[\w-]+)?"
     r"|fresher-jobs(?:/[\w-]+)?|internships/[\w-]+|hiring(?:/[^/]+)?|roles/[\w-]+"
@@ -75,7 +75,7 @@ def is_bot(request: Request) -> bool:
 
 
 # Filters with a small set of values; anything else (a search, junk) isn't kept.
-_PARAMS = {"page", "field", "city", "type", "role", "market", "remote", "posted", "exp"}
+_PARAMS = {"page", "field", "city", "type", "role", "market", "remote", "posted", "exp", "visa"}
 # Campaign/attribution query params don't change the HTML (PostHog reads them in JS;
 # same_origin_posts saves ?ref= in the session before pagecache runs).
 _TRACKING_PARAMS = {"ref", "utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "fbclid", "gclid"}

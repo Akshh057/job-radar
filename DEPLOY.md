@@ -81,7 +81,8 @@ Pro checkout runs through Dodo Payments. Nothing shows a buy button until the ke
 DODO_API_KEY=...
 DODO_WEBHOOK_KEY=whsec_...        # signing secret of the /webhooks/dodo endpoint
 DODO_ENVIRONMENT=test_mode        # live_mode for real money
-DODO_PRODUCT_PRO_MONTH_USD=...    # $19 for 30 days
+DODO_PRODUCT_PRO_WEEK_USD=...     # $5 for 7 days
+DODO_PRODUCT_PRO_MONTH_USD=...    # $10 for 30 days
 DODO_PRODUCT_PRO_YEAR_USD=...     # $99 for a year
 DODO_PRODUCT_PRO_WEEK=...         # ₹99 for 7 days (India)
 DODO_PRODUCT_PRO_MONTH=...        # ₹299 for 30 days (India)

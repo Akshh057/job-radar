@@ -18,7 +18,8 @@ from __future__ import annotations
 import html
 import logging
 import re
-from datetime import datetime, timezone
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import httpx
@@ -81,8 +82,19 @@ _SUFFIX = re.compile(r"\s+(job board|careers|software private limited|private li
                      r"technologies private limited|inc\.?|ltd\.?)$", re.I)
 
 
+# Boards that only give a web name ("fieldai"): how the company writes it.
+_NAMES = {
+    "openai": "OpenAI", "elevenlabs": "ElevenLabs", "clickhouse": "ClickHouse", "langchain": "LangChain", "posthog": "PostHog",
+    "1x": "1X", "field-ai": "Field AI", "includedhealth": "Included Health", "lyrahealth": "Lyra Health", "candidhealth": "Candid Health",
+    "moderntreasury": "Modern Treasury", "physicalintelligence": "Physical Intelligence", "llamaindex": "LlamaIndex",
+    "eightsleep": "Eight Sleep", "motherduck": "MotherDuck", "workos": "WorkOS", "livekit": "LiveKit", "matchgroup": "Match Group",
+    "belvederetrading": "Belvedere Trading", "clearcapital": "Clear Capital", "floqast": "FloQast", "levelai": "Level AI",
+}
+
+
 def clean_company(name: str) -> str:
     name = (name or "").strip()
+    name = _NAMES.get(name.lower(), name)
     for _ in range(2):
         name = _SUFFIX.sub("", name).strip()
     return name
@@ -91,7 +103,9 @@ def clean_company(name: str) -> str:
 def _raw(source: str, company: str, title: str, location: str, url: str, desc: str, posted, entry=None) -> dict:
     return {
         "listed": True,
-        "entry": is_entry(title) if entry is None else entry,
+        # Only Indian entry-level roles are read by the AI: its free daily quota is needed for hiring
+        # posts, and a US career page already gives a clean title, place and description.
+        "entry": (is_entry(title) if entry is None else entry) and bool(INDIA.search(location)),
         "source": source,
         "post_url": url,
         "title": title.strip(),
@@ -149,6 +163,14 @@ def ashby(name: str, client: httpx.Client) -> list[dict]:
 SR_ENTRY_LEVELS = {"internship", "entry_level"}
 
 
+MAX_AGE = timedelta(days=30)  # older roles never show on the lists
+
+
+def _too_old(posted) -> bool:
+    dt = _ts(posted)
+    return bool(dt and dt < datetime.now(timezone.utc) - MAX_AGE)
+
+
 SR_DETAILS_PER_RUN = 120  # description calls per company per run; the rest wait for the next run
 
 
@@ -164,7 +186,7 @@ def smartrecruiters(name: str, client: httpx.Client, known: set[str] | None = No
         for j in page.get("content", []):
             title, loc = j.get("name", ""), (j.get("location") or {}).get("fullLocation", "")
             level = ((j.get("experienceLevel") or {}).get("id") or "").lower()
-            if not is_candidate(title, loc) or f"{name}/{j.get('id')}".lower() in (known or set()):
+            if not is_candidate(title, loc) or _too_old(j.get("releasedDate")) or f"{name}/{j.get('id')}".lower() in (known or set()):
                 continue
             if details >= SR_DETAILS_PER_RUN:
                 continue
@@ -194,14 +216,15 @@ FETCHERS = {"greenhouse": greenhouse, "lever": lever, "ashby": ashby, "smartrecr
 
 def board_posts(boards: list[tuple[str, str]] | None = None, known_sr: set[str] | None = None) -> list[dict]:
     boards = boards if boards is not None else load_boards()
-    posts: list[dict] = []
     with httpx.Client(timeout=20, headers={"User-Agent": "HiringSonar/1.0 (job board)"}) as client:
-        for kind, name in boards:
+        def one(board: tuple[str, str]) -> list[dict]:
+            kind, name = board
             try:
-                if kind == "smartrecruiters":
-                    posts.extend(smartrecruiters(name, client, known_sr))
-                else:
-                    posts.extend(FETCHERS[kind](name, client))
+                got = smartrecruiters(name, client, known_sr) if kind == "smartrecruiters" else FETCHERS[kind](name, client)
             except Exception as e:  # one dead board must not stop the rest
                 log.warning("board %s:%s failed: %s", kind, name, e)
-    return posts
+                return []
+            return [p for p in got if not _too_old(p["posted_at"])]
+
+        with ThreadPoolExecutor(6) as pool:  # 300+ boards one after another took many minutes
+            return [p for got in pool.map(one, boards) for p in got]

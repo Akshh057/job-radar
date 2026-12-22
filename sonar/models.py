@@ -91,6 +91,7 @@ class Profile(Base):
     cities: Mapped[list[str]] = mapped_column(ARRAY(String), default=list)
     job_types: Mapped[list[str]] = mapped_column(ARRAY(String), default=list)    # internship | full_time
     remote_ok: Mapped[bool] = mapped_column(Boolean, default=True)
+    needs_visa: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")  # skip jobs that won't sponsor
     job_field: Mapped[str] = mapped_column(String(10), default="")  # '' any | tech | other (sonar.fields)
     min_stipend: Mapped[int] = mapped_column(Integer, default=0)                 # INR / month
     skills: Mapped[list[str]] = mapped_column(ARRAY(String), default=list)
@@ -215,6 +216,7 @@ class Job(Base):
     rank: Mapped[int] = mapped_column(SmallInteger, default=2, server_default="2")  # 0 hidden, 1 core tech, 2 the rest
     exp_years: Mapped[Optional[int]] = mapped_column(SmallInteger)
     group_key: Mapped[str] = mapped_column(String(300), default="", server_default="", index=True)
+    visa: Mapped[str] = mapped_column(String(3), default="", server_default="")  # yes | no | '' (sonar.visa)
     is_repeat: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")  # a newer copy is shown
     quality_v: Mapped[int] = mapped_column(SmallInteger, default=0, server_default="0", index=True)
     views_count: Mapped[int] = mapped_column(Integer, default=0)

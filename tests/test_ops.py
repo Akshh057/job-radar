@@ -156,7 +156,7 @@ class _Resp:
 
 
 def sr_post(id_, name, city="Bengaluru, KA, India", level="mid_senior_level"):
-    return {"id": id_, "name": name, "company": {"name": "SWIGGY"}, "releasedDate": "2026-11-18T07:48:30Z",
+    return {"id": id_, "name": name, "company": {"name": "SWIGGY"}, "releasedDate": datetime.now(timezone.utc).isoformat(),
             "location": {"fullLocation": city}, "experienceLevel": {"id": level}}
 
 

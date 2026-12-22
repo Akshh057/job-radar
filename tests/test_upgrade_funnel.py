@@ -40,7 +40,7 @@ def test_single_currency_by_region_avoids_price_anchoring(dodo_both):
     uid_us = make_student(email="us@example.com", markets=["us", "global"], chat=None)
     login(client, "us@example.com")
     html_us = client.get("/app/settings").text
-    assert "$19 for 30 days" in html_us and "$99 for a year" in html_us
+    assert "$10 for 30 days" in html_us and "$99 for a year" in html_us
     assert "₹99 for 7 days" not in html_us and "₹299 for 30 days" not in html_us
 
     client_in = TestClient(create_app())

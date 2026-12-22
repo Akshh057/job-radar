@@ -170,7 +170,8 @@ class Settings(BaseSettings):
     dodo_environment: str = "test_mode"  # "live_mode" for real money
     dodo_product_pro_week: str = ""
     dodo_product_pro_month: str = ""
-    dodo_product_pro_month_usd: str = ""  # $19 for 30 days, for everyone outside India
+    dodo_product_pro_week_usd: str = ""   # $5 for 7 days, for everyone outside India
+    dodo_product_pro_month_usd: str = ""  # $10 for 30 days, for everyone outside India
     dodo_product_pro_year_usd: str = ""   # $99 for a year
     dodo_product_boost: str = ""
 

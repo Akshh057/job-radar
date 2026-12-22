@@ -174,6 +174,7 @@ def onboarding_save(
     cities: list[str] = Form([]),
     job_types: list[str] = Form([]),
     remote_ok: bool = Form(False),
+    needs_visa: bool = Form(False),
     min_stipend: str = Form("0"),
     experience: str = Form(""),
     skills: str = Form(""),
@@ -216,6 +217,7 @@ def onboarding_save(
     p.cities = [c for c in cities if c in ALL_CITIES]
     p.job_types = [j for j in job_types if j in ("internship", "full_time")] or ["internship", "full_time"]
     p.remote_ok = remote_ok
+    p.needs_visa = needs_visa
     if experience.isdigit():
         p.experience_years = min(int(experience), 40)
     # The box shows Indian grouping (1,00,000), so keep only the digits.

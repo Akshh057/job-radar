@@ -1,7 +1,7 @@
 """Payments through Dodo Payments (merchant of record: it collects GST/VAT and pays out).
 
 Everything is a one-time payment that never renews:
-  pro_month_usd / pro_year_usd  Pro for 30 / 365 days, priced in US dollars (everyone outside India)
+  pro_week_usd / pro_month_usd / pro_year_usd  Pro for 7 / 30 / 365 days, priced in US dollars (everyone outside India)
   pro_week / pro_month          Pro for 7 / 30 days, priced in rupees (India)
   boost                         a hirer pins one job for 30 days
 Pro means instant alerts (free users get one daily digest) and unlimited tailored applications.
@@ -58,7 +58,8 @@ _PRO = ("Job matches sent the minute they're posted, plus unlimited tailored app
         "for {n}. One payment, never renews.")
 
 PRODUCTS: dict[str, Product] = {
-    "pro_month_usd": Product("pro_month_usd", "HiringSonar Pro, 30 days", _PRO.format(n="30 days"), 1900, 30, "USD"),
+    "pro_week_usd": Product("pro_week_usd", "HiringSonar Pro, 7 days", _PRO.format(n="7 days"), 500, 7, "USD"),
+    "pro_month_usd": Product("pro_month_usd", "HiringSonar Pro, 30 days", _PRO.format(n="30 days"), 1000, 30, "USD"),
     "pro_year_usd": Product("pro_year_usd", "HiringSonar Pro, 1 year", _PRO.format(n="a year"), 9900, 365, "USD"),
     "pro_week": Product("pro_week", "HiringSonar Pro, 7 days", _PRO.format(n="7 days"), 9900, 7),
     "pro_month": Product("pro_month", "HiringSonar Pro, 30 days", _PRO.format(n="30 days"), 29900, 30),
@@ -66,14 +67,14 @@ PRODUCTS: dict[str, Product] = {
                      "Your job pinned at the top of HiringSonar and sent to matching job seekers for 30 days.",
                      249900, 30),
 }
-PRO_USD = ("pro_month_usd", "pro_year_usd")
+PRO_USD = ("pro_week_usd", "pro_month_usd", "pro_year_usd")
 PRO_INR = ("pro_week", "pro_month")
 
 
 def product_id(key: str) -> str:
     s = get_settings()
     return {"pro_week": s.dodo_product_pro_week, "pro_month": s.dodo_product_pro_month,
-            "pro_month_usd": s.dodo_product_pro_month_usd, "pro_year_usd": s.dodo_product_pro_year_usd,
+            "pro_week_usd": s.dodo_product_pro_week_usd, "pro_month_usd": s.dodo_product_pro_month_usd, "pro_year_usd": s.dodo_product_pro_year_usd,
             "boost": s.dodo_product_boost}.get(key, "")
 
 
@@ -118,8 +119,10 @@ def quick_offer(request: Any) -> Optional[dict]:
             return None
         key = other
     prod = PRODUCTS[key]
-    return {"plan": key, "price": price(key), "days": prod.days,
-            "period": f"{prod.days} days"}
+    offer = {"plan": key, "price": price(key), "days": prod.days, "period": f"{prod.days} days", "week": None}
+    if key == "pro_month_usd" and enabled("pro_week_usd"):  # a smaller first step beside the month
+        offer["week"] = {"plan": "pro_week_usd", "price": price("pro_week_usd")}
+    return offer
 
 
 class Payment(Base):
@@ -151,7 +154,7 @@ def _base() -> str:
     return "https://live.dodopayments.com" if live else "https://test.dodopayments.com"
 
 
-def _dodo(method: str, path: str, body: Optional[dict] = None) -> Any:
+def _dodo(method: str, path: str, body: Optional[dict] = None, empty_ok: bool = False) -> Any:
     key = get_settings().dodo_api_key
     if not key:
         raise DodoError("DODO_API_KEY is not set")
@@ -159,7 +162,7 @@ def _dodo(method: str, path: str, body: Optional[dict] = None) -> Any:
                       headers={"Authorization": f"Bearer {key}"})
     if r.status_code >= 400:
         raise DodoError(f"Dodo {method} {path} -> {r.status_code}: {r.text[:300]}")
-    return r.json()
+    return {} if empty_ok and not r.content else r.json()
 
 
 def start_checkout(s: Session, kind: str, *, return_url: str, user: Optional[User] = None,
@@ -219,8 +222,10 @@ def confirm(s: Session, p: dict) -> tuple[Optional[Payment], str]:
         return None, "checkout session mismatch"
     if p.get("currency") != pay.currency:
         return None, f"currency {p.get('currency')}"
-    if int(p.get("total_amount") or 0) < pay.amount:
-        return None, f"paid {p.get('total_amount')} < price {pay.amount}"
+    # A checkout opened before a price cut may be charged at the new, lower price: that is still paid in full.
+    due = min(pay.amount, PRODUCTS[pay.kind].amount)
+    if int(p.get("total_amount") or 0) < due:
+        return None, f"paid {p.get('total_amount')} < price {due}"
 
     pay.status, pay.dodo_payment_id, pay.amount_paid, pay.paid_at = "paid", pid, int(p["total_amount"]), _now()
     prod = PRODUCTS[pay.kind]
@@ -321,17 +326,21 @@ def verify_webhook(body: bytes, wid: str, ts: str, sig_header: str, secret: Opti
 # ---- one-time setup: create the products in Dodo and print their ids
 
 def create_products() -> list[str]:
-    """Create any missing product (matched by metadata) and return the .env lines to set."""
+    """Create any missing product (matched by metadata), bring old prices up to date in Dodo, and
+    return the .env lines to set."""
     existing = _dodo("GET", "/products?page_size=100").get("items", [])
     lines = []
     for key, prod in PRODUCTS.items():
         found = next((p for p in existing if (p.get("metadata") or {}).get("hiringsonar") == key), None)
+        price = {"type": "one_time_price", "currency": prod.currency, "price": prod.amount, "discount": 0,
+                 "purchasing_power_parity": False, "tax_inclusive": True}
         if not found:
             found = _dodo("POST", "/products", {
                 "name": prod.name, "description": prod.description, "tax_category": "digital_products",
-                "metadata": {"hiringsonar": key},
-                "price": {"type": "one_time_price", "currency": prod.currency, "price": prod.amount, "discount": 0,
-                          "purchasing_power_parity": False, "tax_inclusive": True},
+                "metadata": {"hiringsonar": key}, "price": price,
             })
+        elif (now := _dodo("GET", f"/products/{found['product_id']}").get("price") or {}).get("price") != prod.amount:
+            _dodo("PATCH", f"/products/{found['product_id']}", {"price": price}, empty_ok=True)
+            print(f"# {key}: price changed from {now.get('price')} to {prod.amount}")
         lines.append(f"DODO_PRODUCT_{key.upper()}={found['product_id']}")
     return lines

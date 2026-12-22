@@ -253,6 +253,8 @@ def score(job: Job, p: Profile) -> Fit:
     in_market = jm in wanted or (job.remote and p.remote_ok and jm == "global")
     if not in_market:
         return Fit(0, blocked="outside India" if wanted == {"india"} else "outside your markets")
+    if p.needs_visa and job.visa == "no":
+        return Fit(0, blocked="doesn't sponsor visas")
     if _restricted_elsewhere(job, wanted):
         return Fit(0, blocked="only open to people in another country")
     if p.job_field and job_fields.of_job(job) != p.job_field:  # the person picked Tech only, or non-tech only
