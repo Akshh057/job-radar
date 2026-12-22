@@ -3,16 +3,16 @@
 {% set s_ = '' if total == 1 else 's' %}
 {% block body_class %}co-page{% endblock %}
 {% block title %}{% if rec %}Does {{ company }} sponsor H-1B? {{ '{:,}'.format(rec.approved) }} approved in {{ year }}{% if us %}, {{ us }} open US job{{ '' if us == 1 else 's' }}{% endif %}{% else %}{{ company }} jobs: {{ total }} open role{{ s_ }}{% if cities %} in {{ cities[:2]|join(', ') }}{% endif %}{% endif %} · {{ settings().app_name }}{% endblock %}
-{% block description %}{% if rec %}{{ company }} had {{ '{:,}'.format(rec.approved) }} H-1B petitions approved in fiscal {{ year }} (USCIS), {{ '{:,}'.format(rec.hired) }} of them for people joining the company.{% if us %} See its {{ us }} open US job{{ '' if us == 1 else 's' }} and what the postings say about sponsorship.{% endif %}{% else %}{{ company }} posted {{ total }} role{{ s_ }} in the last 60 days{% if cities %}, in {{ cities[:3]|join(', ') }}{% endif %}. See every one, with the date it was posted.{% endif %}{% endblock %}
+{% block description %}{% if rec %}{{ company }} had {{ '{:,}'.format(rec.approved) }} H-1B petitions approved in fiscal {{ year }} (USCIS), {{ '{:,}'.format(rec.hired) }} of them for people joining the company.{% if us %} See its {{ us }} open US job{{ '' if us == 1 else 's' }} and what the postings say about sponsorship.{% endif %}{% else %}{{ company }} posted {{ total }} role{{ s_ }} in the last {{ days }} days{% if cities %}, in {{ cities[:3]|join(', ') }}{% endif %}. See every one, with the date it was posted.{% endif %}{% endblock %}
 {% block canonical %}<link rel="canonical" href="{{ settings().base_url }}/hiring/{{ slug }}">{% endblock %}
 {% block page_head %}
   <div class="co-head">{{ company_logo(company, 'is-big') }}
   <h1 class="h-long">{% if rec %}Does {{ company }} sponsor H-1B?{% else %}Jobs at {{ company }}{% endif %}</h1></div>
   {% if rec %}
   <p class="lede">{{ company }} had <strong>{{ '{:,}'.format(rec.approved) }} H-1B petition{{ '' if rec.approved == 1 else 's' }} approved</strong> in fiscal {{ year }}, by US government (USCIS) records.
-    {% if us %}{{ 'It has' if total else '' }} {{ us }} US job{{ '' if us == 1 else 's' }} posted here in the last 60 days.{% else %}It has no US jobs posted here right now.{% endif %}</p>
+    {% if us %}{{ 'It has' if total else '' }} {{ us }} US job{{ '' if us == 1 else 's' }} posted here in the last {{ days }} days.{% else %}It has no US jobs posted here right now.{% endif %}</p>
   {% else %}
-  <p class="lede">{{ total }} role{{ s_ }} posted in the last 60 days{% if week %}, {{ week }} this week{% endif %}.</p>
+  <p class="lede">{{ total }} role{{ s_ }} posted in the last {{ days }} days{% if week %}, {{ week }} this week{% endif %}.</p>
   {% endif %}
 {% endblock %}
 {% block main %}

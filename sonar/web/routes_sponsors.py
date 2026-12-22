@@ -232,12 +232,15 @@ SHOWN = 60
 @router.get("/hiring/{company_slug}")
 def company_hiring(request: Request, company_slug: str, s: Session = Depends(get_db), user=Depends(current_user)):
     mine = and_(Job.company != "", company_is(company_slug))
-    good = and_(mine, _recent(60), Job.rank > quality.UNLISTED, Job.is_repeat.is_(False))
-    rows = s.execute(select(Job.id, Job.company, Job.market, Job.visa, Job.posted_at, Job.cities, Job.role_category, Job.job_type,
-                            Job.is_hidden, Job.remote).where(good).order_by(Job.posted_at.desc()).limit(2000)).all()
-    if not rows:  # only untidy or repeated rows: still show what there is
-        rows = s.execute(select(Job.id, Job.company, Job.market, Job.visa, Job.posted_at, Job.cities, Job.role_category, Job.job_type,
-                                Job.is_hidden, Job.remote).where(mine, _recent(60)).order_by(Job.posted_at.desc()).limit(200)).all()
+    cols = (Job.id, Job.company, Job.market, Job.visa, Job.posted_at, Job.cities, Job.role_category, Job.job_type, Job.is_hidden, Job.remote)
+    tidy = and_(Job.rank > quality.UNLISTED, Job.is_repeat.is_(False))
+    # The last 30 days, like every other list. Older or untidy rows only when there is nothing better to show.
+    rows, days = [], 30
+    for days, extra in ((30, tidy), (60, tidy), (60, None)):
+        rows = s.execute(select(*cols).where(mine, _recent(days), *([] if extra is None else [extra]))
+                         .order_by(Job.posted_at.desc()).limit(2000)).all()
+        if rows:
+            break
     company = rows[0].company if rows else company_name(s, company_slug)
     rec = h1b.record(company) if company else None
     if not rows and not rec:
@@ -261,4 +264,4 @@ def company_hiring(request: Request, company_slug: str, s: Session = Depends(get
         "roles": sorted({ROLE_LABELS.get(r.role_category, "") for r in rows if r.role_category and r.role_category != "other"} - {""}),
         "interns": sum(1 for r in rows if r.job_type == "internship"),
         "hidden": sum(1 for r in rows if r.is_hidden), "remote": sum(1 for r in rows if r.remote),
-        "alert_path": f"/hiring/{company_slug}", "updated": datetime.now(timezone.utc)})
+        "alert_path": f"/hiring/{company_slug}", "days": days, "updated": datetime.now(timezone.utc)})
