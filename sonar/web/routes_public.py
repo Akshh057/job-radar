@@ -206,6 +206,9 @@ def _query_jobs(s: Session, q: str = "", market: str = "", city: str = "", job_t
         keys.append(case((core, 0), else_=1) if exp else case((and_(core, func.coalesce(Job.exp_years, 0) < 8), 0), (core, 1), else_=2))
         if not exp:
             senior = case((Job.exp_years >= 5, 1), else_=0)
+    if q and not exp and not re.search(r"\b(staff|principal|director|head|vp|manager|lead|architect|chief)\b", q, re.I):
+        # "software engineer" means the usual levels: staff, principal and director roles after the day's others.
+        keys.append(case((Job.exp_years >= 8, 1), else_=0))
     if exp == "2-4":  # plain engineer titles before the "Senior" ones that ask for only 3 or 4 years
         keys.append(case((Job.title.op("~*")(r"\m(senior|sr|lead|manager|architect|expert)\M"), 1), else_=0))
     # Two jobs per company, then everyone else's, then its next two: one employer posting 50 roles

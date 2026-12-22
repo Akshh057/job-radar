@@ -100,6 +100,17 @@ def test_search_puts_title_matches_first():
     assert _titles(q="fullstack")[1] == 0
 
 
+def test_a_plain_search_does_not_lead_with_staff_roles():
+    _board(1, "Principal Software Engineer", "A", hours=0)
+    _board(2, "Software Engineer", "B", hours=0)
+    _rework()
+    with session_scope() as s:  # same moment, so midnight can't put them on different days
+        for j in s.query(Job):
+            j.posted_at = datetime.now(timezone.utc) - timedelta(seconds=j.title.startswith("Soft"))
+    assert _titles(q="software engineer")[0] == ["Software Engineer", "Principal Software Engineer"]
+    assert _titles(q="principal software engineer")[0] == ["Principal Software Engineer"]
+
+
 def test_full_stack_spellings_match():
     _board(1, "Full Stack Developer")
     _rework()
