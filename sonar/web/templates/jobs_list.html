@@ -39,7 +39,7 @@
 <div class="wrap list-wrap">
   <h2 class="list-count">{{ "{:,}".format(total) }} {{ "job" if total == 1 else "jobs" }}{% if q %} for “{{ q }}”{% endif %}</h2>
   {% if jobs %}
-  <div class="split" data-split>
+  <div class="jsplit" data-split>
     <div class="split-list">
     <ul class="feed">{% for j in jobs %}{{ job_row(j, badge=(brief_badges.get(j.id, '') if brief_badges else '')) }}
     {% if not user and loop.index == (6 if jobs|length > 6 else jobs|length) %}<li class="notice"><span>Get new jobs like these on Telegram, matched to your resume.</span><a class="btn btn-primary" rel="nofollow" href="/login?ref={{ canonical|replace('/', '') or 'jobs' }}">Start free</a></li>{% endif %}
@@ -74,4 +74,4 @@
   {% endif %}
 </div>
 {% endblock %}
-{% block scripts %}<script src="/static/site.js?v=18" defer></script><script src="/static/jobs.js?v=1" defer></script>{% endblock %}
+{% block scripts %}<script src="/static/site.js?v=19" defer></script><script src="/static/jobs.js?v=2" defer></script>{% endblock %}

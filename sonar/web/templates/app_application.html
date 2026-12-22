@@ -1,12 +1,13 @@
 {% extends "app_base.html" %}
 {% block title %}{{ app.job.title }} · Application{% endblock %}
+{% from "_macros.html" import company_logo %}
 {% block main %}
 {% set aj = see(app.job) %}{% set locked = aj.contact_locked %}
 <div class="wrap split">
   <div>
     <p class="small"><a href="/app/applications">← Applications</a></p>
-    <h1>{{ app.job.title }}</h1>
-    <p class="lede">{{ app.job.company }} · <span class="status plain {{ app.status }}">{{ app.status|status_word }}</span></p>
+    <div class="ap-head">{{ company_logo(app.job.company, 'is-big') }}<div><h1><a href="/jobs/{{ app.job.id }}">{{ app.job.title }}</a></h1>
+    <p class="lede">{{ app.job.company }} · <span class="status plain {{ app.status }}">{{ app.status|status_word }}</span></p></div></div>
     {% if app.status == 'manual' %}
       {% set ext_url = (aj.apply_contact if aj.apply_contact and aj.apply_contact.startswith(('http://', 'https://')) else aj.post_url) or '/jobs/' ~ aj.id %}
       <div class="card">
@@ -132,7 +133,7 @@
       {% if locked %}<a class="btn" href="/app/settings?next=/app/applications/{{ app.id }}#plan" data-ph-event="upgrade_cta_clicked" data-ph-surface="application_aside">Unlock contact</a>{% else %}<a class="btn" href="{{ aj.post_url }}" target="_blank" rel="noopener">Open original</a>{% endif %}
       {% if app.status != 'sending' %}
       <form class="inline" method="post" action="/app/applications/{{ app.id }}/delete" data-confirm="Delete this application from your tracker?">
-        <button class="btn btn-ghost btn-danger" type="submit">Delete application</button>
+        <button class="btn btn-quiet" type="submit">Delete application</button>
       </form>
       {% endif %}
     </div>

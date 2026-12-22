@@ -1,7 +1,7 @@
 /* Signed-in app frame (app_base.html): side menu, compact titles, flat panels, bottom tabs on phones.
    Loaded after site.css and site-c.css, and only on app pages. Colour sits on data and actions; the
    chrome stays white and grey. */
-body.app { background: #f6f6f8; }
+body.app { background: #f7f7fa; }
 body.app .skip { position: absolute; left: -999px; top: 8px; z-index: 50; background: #fff; padding: .5rem .75rem; border-radius: 8px; }
 body.app .skip:focus { left: 8px; }
 
@@ -43,8 +43,8 @@ body.app .skip:focus { left: 8px; }
 /* Content */
 .app-content { min-width: 0; padding: 1.5rem 2rem 4rem; }
 .app-content > .flash { margin: 0 0 1rem; border-radius: 10px; }
-.app-content .wrap { max-width: 1040px; margin: 0; padding: 0; }
-.app-content h1 { font-size: 1.375rem; line-height: 1.25; letter-spacing: -.015em; margin: 0; }
+.app-content .wrap { max-width: 1360px; margin: 0; padding: 0; }
+.app-content h1 { font-size: 1.625rem; line-height: 1.2; letter-spacing: -.035em; margin: 0; }
 .app-content .lede { font-size: .9375rem; line-height: 1.5; font-weight: 500; color: #62626c; margin: .25rem 0 1.25rem; max-width: 64ch; }
 .app-content h2 { font-size: 1rem; letter-spacing: -.005em; }
 .app-content .card, .app-content .feed, .app-content .table, .app-content .tally { box-shadow: none; border: 1px solid #ebebef; border-radius: 12px; }
@@ -69,91 +69,6 @@ body.app .skip:focus { left: 8px; }
 .app-content .chip { padding: .375rem .75rem; font-size: .875rem; border-radius: 8px; }
 .app-content .matches-bar { margin-bottom: .75rem; }
 
-/* Job list: denser rows (legacy/shared .row) */
-.app-content .feed { padding: 0; }
-.app-content .row { padding: .875rem 1rem; border-radius: 0; gap: .875rem; }
-.app-content .feed > li:first-child .row, .app-content .feed > li.row:first-child { border-radius: 12px 12px 0 0; }
-.app-content .row-title { font-size: 1rem; }
-.app-content .row-sub { font-size: .8125rem; }
-.app-content .why { margin-top: .375rem; }
-.app-content .row-actions .btn { min-height: 2.125rem; }
-
-/* Matches list: clean two-band rows with generous breathing room and zero horizontal crowding */
-.m-feed { background: #fff; overflow: hidden; }
-.m-row { padding: 1.125rem 1.25rem; border-bottom: 1px solid #ededf2; transition: background-color .15s ease; }
-.m-row:last-child { border-bottom: 0; }
-.m-row:hover { background: #fafafd; }
-.m-top { display: flex; align-items: flex-start; justify-content: space-between; gap: .75rem 1rem; }
-.m-head { min-width: 0; flex: 1; }
-.m-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
-  font-size: 1.0625rem; font-weight: 700; line-height: 1.35; letter-spacing: -.015em; color: var(--ink); text-decoration: none; }
-.m-title:hover { color: var(--violet); }
-.m-sub { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .45rem; margin-top: .3rem;
-  font-size: .84375rem; line-height: 1.4; color: #5c5c68; }
-.m-co { font-weight: 600; color: #26262b; }
-.m-sep { color: #b6b6c2; }
-.m-pay { font-weight: 600; color: #0a6638; font-variant-numeric: tabular-nums; }
-.m-badge-feat { font-size: .75rem; font-weight: 700; padding: .1rem .45rem; border-radius: 6px;
-  background: #f3f1ff; color: var(--violet); }
-.m-meta { display: flex; align-items: center; gap: .45rem; flex: none; }
-.m-meta .sticker { min-width: 2.5rem; height: 1.625rem; padding: 0 .5rem; font-size: .75rem; }
-.m-fit { display: inline-flex; align-items: center; height: 1.625rem; padding: 0 .55rem; border-radius: 999px;
-  font-size: .75rem; font-weight: 700; font-variant-numeric: tabular-nums;
-  background: #f0f0f5; color: #2d2d35; white-space: nowrap; }
-.m-fit.is-high { background: #e6f7ee; color: #0a6638; }
-.m-foot { display: flex; align-items: center; justify-content: space-between; gap: .75rem 1rem; flex-wrap: wrap;
-  margin-top: .875rem; padding-top: .75rem; border-top: 1px solid #f2f2f6; }
-.m-reasons { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; min-width: 0; flex: 1 1 12rem; }
-.m-chip { display: inline-flex; align-items: center; padding: .22rem .6rem; border-radius: 999px;
-  font-size: .78125rem; font-weight: 600; line-height: 1.25; background: #f3f3f7; color: #4a4a56; }
-.m-chip-gmail { background: #e6f7ee; color: #0a6638; }
-.m-actions { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; flex: none; }
-.m-actions form { margin: 0; }
-.m-actions .btn { min-height: 2.125rem; padding: 0 .875rem; font-size: .84375rem; font-weight: 600; border-radius: 8px; }
-.m-actions .btn-primary { font-weight: 700; padding: 0 1rem; }
-.m-arr { margin-left: .2rem; font-size: .85em; opacity: .85; }
-.m-subtle-actions { display: inline-flex; align-items: center; gap: .125rem; margin-left: .125rem; }
-.app-content .btn.btn-quiet { min-height: 2.125rem; padding: 0 .6rem; border: 0; background: transparent;
-  color: #6b6b76; font-weight: 600; font-size: .8125rem; text-decoration: none; border-radius: 8px; }
-.app-content .btn.btn-quiet:hover { background: #efeff4; color: var(--ink); }
-@media (max-width: 640px) {
-  .m-row { padding: 1rem; }
-  .m-top { flex-direction: column; gap: .5rem; }
-  .m-foot { flex-direction: column; align-items: stretch; gap: .625rem; }
-  .m-actions { width: 100%; }
-  .m-actions .btn-primary { flex: 1; justify-content: center; }
-  .m-subtle-actions { margin-left: auto; }
-}
-
-/* Right panel */
-.app-rail { padding: 1.5rem 1.25rem 2rem 0; display: flex; flex-direction: column; gap: .75rem; position: sticky; top: 0; align-self: start; max-height: 100vh; overflow-y: auto; }
-.rail-box { background: #fff; border: 1px solid #ebebef; border-radius: 12px; padding: .875rem 1rem 1rem; }
-.rail-box h2 { font-size: .875rem; margin: 0 0 .625rem; }
-.rail-box p { margin: 0; font-size: .875rem; color: #55555f; }
-.rail-nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; margin: 0; }
-.rail-nums.four { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: .75rem; }
-.rail-nums dt a { color: inherit; }
-.rail-nums div { min-width: 0; }
-.rail-nums dt { font-size: .75rem; color: #6b6b75; font-weight: 600; }
-.rail-nums dd { margin: 0; font-size: 1.5rem; font-weight: 800; letter-spacing: -.02em; line-height: 1.2; font-variant-numeric: tabular-nums; order: -1; }
-.rail-nums div { display: flex; flex-direction: column; }
-.rail-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .5rem; }
-.rail-steps li { display: flex; align-items: center; gap: .5rem; font-size: .875rem; }
-.rail-steps li span { flex: 1; min-width: 0; }
-.rail-steps .ok { color: #0e7a52; font-weight: 700; }
-.rail-steps .todo { width: .5rem; height: .5rem; border-radius: 50%; background: #c8c8d0; flex: none; margin: 0 .2rem; }
-.rail-steps .btn { min-height: 1.875rem; padding: 0 .625rem; font-size: .8125rem; border-radius: 8px; }
-.rail-box .btn-row { margin-top: .75rem; }
-.rail-box .btn { min-height: 2rem; font-size: .8125rem; border-radius: 8px; padding: 0 .75rem; }
-
-/* Wide only / narrow only helpers for the matches nudges */
-.rail-fallback { display: none; }
-
-@media (max-width: 1200px) {
-  .app-shell.has-rail { grid-template-columns: 236px minmax(0, 1fr); }
-  .app-rail { display: none; }
-  .rail-fallback { display: flex; }
-}
 @media (max-width: 900px) {
   .app-shell, .app-shell.has-rail { display: block; }
   .app-side { display: none; }
@@ -173,31 +88,13 @@ body.app .skip:focus { left: 8px; }
   .flash-toast { bottom: calc(4.5rem + env(safe-area-inset-bottom)); }
   .pf-save { bottom: calc(3.75rem + env(safe-area-inset-bottom)); }
 }
-@media (max-width: 640px) {
-  .app-content h1 { font-size: 1.25rem; }
-  .app-content .row { flex-wrap: wrap; }
-  .app-content .row-actions { width: 100%; padding-left: 0; flex-wrap: wrap; }
-}
-.rail-steps svg.ok { width: 1rem; height: 1rem; flex: none; fill: none; stroke: #0e7a52; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
-/* A list wide enough keeps each job on one line: details left, buttons right. */
-@container (min-width: 720px) {
-  .app-content .row { flex-wrap: nowrap; }
-  .app-content .row-actions { width: auto; padding-left: 0; flex-wrap: nowrap; }
-}
 /* Titles that stand alone (no intro sentence) still need room before the first panel. */
 .app-content .wrap > h1 + :not(p) { margin-top: 1rem; }
 /* Profile: the section jump bar sits on the grey page, under the phone bar when scrolled. */
 body.app .pf-jump { background: #f6f6f8; }
 body.app .pf-save { background: #f6f6f8; box-shadow: 0 -1px 0 #ebebef; }
 @media (max-width: 900px) { body.app .pf-jump { top: 3.25rem; } }
-.app-content .row-pay:empty { display: none; }
-@media (max-width: 640px) {
-  .app-content .row-actions { gap: .25rem; }
-  .app-content .row-actions .btn { padding: 0 .75rem; }
-  .app-content .row-actions .btn-ghost { padding: 0 .5rem; }
-}
-
 /* First visit to the profile: three steps, the resume up front, the rest folded away. */
 .pf-steps { list-style: none; display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; margin: 0 0 1.25rem; padding: 0; counter-reset: none; }
 .pf-steps li { display: flex; align-items: center; gap: .5rem; font-size: .9375rem; font-weight: 600; color: #80808a; }
@@ -212,3 +109,81 @@ body.app .pf-save { background: #f6f6f8; box-shadow: 0 -1px 0 #ebebef; }
 .pf-more[open] > summary strong::after { content: " −"; }
 .pf-more > summary .muted { font-size: .875rem; }
 .pf-more > .pf-sec { margin: 0 .75rem .75rem; box-shadow: none; border: 1px solid #f0f0f3; }
+
+/* ---- Signed-in redesign, 22 Dec 2026: the same rows, logos and side-by-side view as the job lists ---- */
+.app-head { margin-bottom: .25rem; }
+.allowance { margin: 0; font-size: .875rem; font-weight: 500; color: #62626c; } .allowance a { color: inherit; text-decoration: none; } .allowance a:hover { color: var(--ink); text-decoration: underline; }
+.looking { margin: 0 0 1rem; font-size: .9375rem; color: #62626c; font-weight: 500; } .looking a { margin-left: .375rem; color: var(--violet); font-weight: 700; text-decoration: none; }
+.app-content .matches-bar { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: space-between; align-items: center; margin-bottom: .875rem; }
+.app-content .feed { background: #fff; border: 0; border-radius: 18px; box-shadow: 0 0 0 1px #ebebef; overflow: hidden; }
+.app-content .feed > .row { border-radius: 0; }
+.row-facts .fit { font-weight: 700; color: var(--mint-ink); }
+.m-feed > .row[id^="job-"] { flex-wrap: wrap; }
+.m-feed .row-main { flex: 1 1 0; }
+.m-lock { position: relative; z-index: 1; flex: none; order: 3; font-size: .875rem; font-weight: 600; color: var(--violet); text-decoration: none; margin-left: 3.875rem; } .m-lock:hover { text-decoration: underline; }
+.m-actions { order: 4; flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding-left: 3.875rem; position: relative; z-index: 1; }
+.m-actions form { margin: 0; }
+.m-subtle-actions { display: inline-flex; gap: .125rem; }
+.app-content .btn.btn-quiet { padding: 0 .625rem; border: 0; background: transparent; color: #62626c; font-weight: 600; text-decoration: none; }
+.app-content .btn.btn-quiet:hover { background: #efeff4; color: var(--ink); }
+.m-arr { margin-left: .2rem; font-size: .85em; }
+/* beside an open job the buttons live there; a row keeps only Save and Skip, shown when you point at it */
+.has-pane .m-actions { position: absolute; right: .625rem; bottom: .5rem; flex: none; padding: 0; background: linear-gradient(90deg, rgba(250,249,255,0), #faf9ff 1.75rem); padding-left: 2.25rem; opacity: 0; transition: opacity .12s; }
+.has-pane .row:hover .m-actions, .has-pane .row:focus-within .m-actions, .has-pane .row.is-open .m-actions { opacity: 1; }
+.has-pane .row.is-open .m-actions { background: linear-gradient(90deg, rgba(243,241,255,0), var(--blue-tint) 1.75rem); }
+.has-pane .m-actions > :not(.m-subtle-actions) { display: none; }
+.has-pane .m-lock { margin-left: 3.875rem; }
+@media (hover: none) { .has-pane .m-actions { opacity: 1; } }
+.app-content .split-pane { box-shadow: 0 0 0 1px #ebebef; }
+.app-content .pane-in .btn { min-height: 2.75rem; font-size: .9375rem; } .app-content .pane-in .jd-title { font-size: 1.75rem; }
+.app-content .pane-in .jd-pills span { font-size: .875rem; }
+
+/* applications */
+.app-content .tally { margin: 1rem 0 1.25rem; border: 0; box-shadow: 0 0 0 1px #ebebef; border-radius: 18px; } .tally > div { padding: 1rem 1.25rem; } .tally dt { font-size: .875rem; font-weight: 500; }
+.app-content .tabs { margin-bottom: .875rem; }
+.ap-feed > .ap-row { display: flex; align-items: center; gap: .875rem; padding: 1rem 1.125rem; }
+.ap-feed > .ap-row + .ap-row { border-top: 1px solid var(--line); }
+.ap-feed .row-main { flex: 1 1 0; }
+.app-actions { flex-wrap: nowrap; }
+.js .js-hide { display: none; }
+.app-content .st-pick { min-width: 8rem; height: 2.375rem; min-height: 0; padding: 0 2rem 0 .875rem; border-radius: 999px; font: 700 .875rem/1 var(--font); background-position: right .75rem center; background-size: 14px; cursor: pointer; }
+.st-pick.is-replied, .st-pick.is-interview, .st-pick.is-offer { background-color: var(--mint-tint); border-color: transparent; color: var(--mint-ink); }
+.st-pick.is-sent { background-color: var(--blue-tint); border-color: transparent; color: #4527c4; }
+.st-pick.is-rejected { color: #62626c; }
+.ap-head { display: flex; gap: 1rem; align-items: center; margin: .75rem 0 1.25rem; } .ap-head h1 a { color: inherit; text-decoration: none; } .ap-head .lede { margin-bottom: 0; }
+.app-content .split { max-width: 1120px; align-items: start; }
+
+/* empty states say what happens next */
+.app-content .card.empty { padding: 3rem 1.5rem; text-align: center; border-radius: 18px; } .card.empty h2 { font-size: 1.25rem; margin: 0 0 .375rem; } .card.empty p { max-width: 46ch; margin: 0 auto 1.25rem; }
+
+/* settings: two columns without holes */
+.set-cols { columns: 2; column-gap: 1rem; margin-top: 1rem; max-width: 1080px; }
+.set-cols > .card { break-inside: avoid; margin: 0 0 1rem; border-radius: 18px; padding: 1.375rem 1.5rem; }
+.set-cols h2 { font-size: 1.125rem; margin: 0 0 .5rem; } .set-cols p { font-size: .9375rem; }
+@media (max-width: 1000px) { .set-cols { columns: 1; } }
+.app-content .pf-sec { border-radius: 18px; padding: 1.5rem; } .app-content .pf-sec h2 { font-size: 1.125rem; margin-bottom: 1rem; }
+
+@media (max-width: 640px) {
+  .app-content h1 { font-size: 1.5rem; }
+  .m-actions, .m-lock { padding-left: 0; margin-left: 0; } .m-lock { flex-basis: 100%; }
+  .m-actions .btn-primary { min-width: 9rem; } .m-subtle-actions { margin-left: auto; }
+  .m-actions form:nth-of-type(2):not(:only-child) .btn { padding: 0 .75rem; }
+  .ap-feed > .ap-row { flex-wrap: wrap; align-items: flex-start; } .ap-feed .app-actions { flex: 1 1 100%; justify-content: space-between; padding-left: 3.5rem; }
+  .tally > div { padding: .75rem .625rem; } .tally dt { font-size: .8125rem; }
+}
+.app-content .row-facts .fit { background: var(--mint-tint); color: var(--mint-ink); border-radius: 6px; padding: .0625rem .5rem; font-size: .875rem; }
+@media (max-width: 640px) {
+  .app-head > .allowance { margin-left: 0 !important; flex-basis: 100%; }
+  .m-actions form[action$="/referral"] { display: none; } /* it's on the job itself; Apply, Save and Skip fit one line */
+}
+.app-content .matches-bar .tabs { margin: 0; }
+/* resume score: the number sits beside the text, not on it */
+.app-content .rv-fixes > .card { padding: 1.125rem 1.25rem 1.125rem 3.75rem; border-radius: 16px; } .app-content .rv-fixes h3 { font-size: 1.0625rem; margin: 0 0 .125rem; } .app-content .rv-fixes p { margin: 0; font-size: .9375rem; color: #55555f; }
+.app-content .rv-top { border-radius: 18px; } .app-content .resume-page { max-width: 860px; } .app-content .rv-h { font-size: 1.125rem; margin: 1.5rem 0 .75rem; }
+/* profile: the section links use the empty side on wide screens */
+@media (min-width: 1180px) {
+  .app-content .profile-page { max-width: 1020px !important; display: grid; grid-template-columns: minmax(0, 760px) 200px; column-gap: 2.5rem; align-items: start; }
+  .profile-page > * { grid-column: 1; }
+  .profile-page > .pf-jump { grid-column: 2; grid-row: 1 / span 6; top: 1.5rem; display: flex; flex-direction: column; background: none; padding: 0; margin-top: 4.25rem; }
+  .profile-page > .pf-jump a { padding: .5rem .75rem; } .profile-page > .pf-jump a:hover { background: #efeff4; }
+}

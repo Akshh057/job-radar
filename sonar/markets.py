@@ -132,11 +132,17 @@ def is_supported_location(location: str) -> bool:
     return bool(INDIA_RE.search(loc) or US_RE.search(loc) or EUROPE_RE.search(loc) or REMOTE_RE.search(loc))
 
 
+_ASIA_RE = re.compile(r"\b(?:asia|apac|asia[- ]pacific)\b", re.I)
+
+
 def is_foreign_regional_remote(location: str, wanted_markets: set[str] | Iterable[str] = ()) -> bool:
     """True when a location restricts remote work to a country outside India/US/Europe
     (e.g. 'Costa Rica (Remote)', 'Canada (Remote)', 'Brazil (Remote)'), unless it also
     explicitly mentions worldwide/anywhere or one of the user's supported markets."""
     loc = (location or "").strip()
+    if wanted_markets and "india" not in set(wanted_markets) and _ASIA_RE.search(loc) and not WORLDWIDE_RE.search(loc) \
+            and not (US_RE.search(loc) or EUROPE_RE.search(loc)):
+        return True
     if not loc or not FOREIGN_COUNTRY_RE.search(loc):
         return False
     if WORLDWIDE_RE.search(loc):

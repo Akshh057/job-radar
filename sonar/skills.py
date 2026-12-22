@@ -69,7 +69,14 @@ def popular(s: Session, limit: int = 120) -> list[str]:
     return [r.skill.strip() for r in rows if r.skill and 1 < len(r.skill.strip()) <= 30]
 
 
-def choices(s: Session) -> list[str]:
-    """The pick list: common skills first, then popular ones from real posts not already listed."""
-    seen = set(COMMON)
-    return COMMON + [x for x in popular(s) if not (x in seen or seen.add(x))]
+# What someone in software or data is offered first, instead of cold calling and content writing.
+TECH = ["python", "javascript", "typescript", "java", "go", "react", "node.js", "sql", "postgresql", "aws", "docker",
+        "kubernetes", "terraform", "ci/cd", "graphql", "rest apis", "next.js", "django", "fastapi", "spring boot", "c++",
+        "machine learning", "pytorch", "llms", "spark", "airflow", "pandas", "redis", "kafka", "gcp", "azure"]
+
+
+def choices(s: Session, tech: bool = False) -> list[str]:
+    """The pick list: common skills first (tech ones for tech people), then popular ones from real posts."""
+    first = TECH + [x for x in COMMON if x not in TECH] if tech else COMMON
+    seen = set(first)
+    return first + [x for x in popular(s) if not (x in seen or seen.add(x))]

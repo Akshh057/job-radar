@@ -3,12 +3,7 @@
 {% block main %}
 <div class="wrap">
   <h1>Settings</h1>
-  <div class="grid-2 settings-grid">
-  <div class="card">
-    <h2>Profile</h2>
-    <p class="muted">{{ field_label }} · {{ p.roles|join(', ') or 'Any role' }} · {{ market_names|join(', ') }} · {% if p.experience_years is not none %}{{ 'new to work' if p.experience_years == 0 else p.experience_years ~ '+ years' }} · {% endif %}{{ p.cities|join(', ') or 'Any city' }}{% if p.remote_ok %} + remote{% endif %} · {{ 'auto-apply on' if p.apply_mode == 'auto' else 'you approve each send' }}</p>
-    <div class="btn-row"><a class="btn btn-primary" href="/app/profile">Edit profile and resume</a><a class="btn" href="/app/resume">See your resume score</a></div>
-  </div>
+  <div class="set-cols">
   <div class="card" id="plan"{% if plan == 'free' %} data-ph-view="paywall_viewed" data-ph-surface="settings_plan"{% endif %}>
     <h2>Plan</h2>
     <p>{{ plan_text }}. {{ sent_today }} of {{ daily_limit }} sent today.</p>
@@ -44,6 +39,11 @@
       <p class="small muted" style="margin-top:8px">One payment, never renews. Paid time adds on to any days you have left.{% if cur == 'INR' and usd %} <a href="/app/settings?currency=usd{% if upgrade_next %}&amp;next={{ upgrade_next|urlencode }}{% endif %}#plan">Pay in USD</a>{% endif %}</p>
     {% endif %}
   </div>
+  <div class="card">
+    <h2>Profile</h2>
+    <p class="muted">{{ field_label }} · {{ p.roles|join(', ') or 'Any role' }} · {{ market_names|join(', ') }} · {% if p.experience_years is not none %}{{ 'new to work' if p.experience_years == 0 else p.experience_years ~ '+ years' }} · {% endif %}{{ p.cities|join(', ') or 'Any city' }}{% if p.remote_ok %} + remote{% endif %} · {{ 'auto-apply on' if p.apply_mode == 'auto' else 'you approve each send' }}</p>
+    <div class="btn-row"><a class="btn btn-primary" href="/app/profile">Edit profile and resume</a><a class="btn" href="/app/resume">See your resume score</a></div>
+  </div>
   <div class="card" id="invite">
     <h2>Invite friends</h2>
     <p>Each friend who joins and uploads a resume gives you <strong>+{{ settings().invite_bonus_applies }} free applications a day</strong>, up to {{ settings().max_auto_applies_per_day }} a day.</p>
@@ -76,9 +76,9 @@
   </div>
   <div class="card">
     <h2>Alerts</h2>
-    <form method="post" action="/app/settings/pause">
+    <form method="post" action="/app/settings/pause" data-autosubmit>
       <label class="check"><input type="checkbox" name="paused" value="true" {% if user.alerts_paused %}checked{% endif %}> Pause job alerts</label>
-      <button class="btn" type="submit" style="margin-top:8px">Save</button>
+      <button class="btn js-hide" type="submit" style="margin-top:8px">Save</button>
     </form>
   </div>
   <div class="card">

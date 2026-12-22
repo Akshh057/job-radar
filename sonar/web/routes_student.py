@@ -59,7 +59,8 @@ def _ctx(s: Session, user: User, **kw) -> dict:
         trial_days_left = max(1, int((secs + 86399) // 86400)) if secs > 0 else 0
     shell = {
         "initials": initials, "name": user.name or user.email.split("@")[0],
-        "open": counts.get("new", 0) + counts.get("notified", 0),
+        "open": s.scalar(select(func.count()).select_from(Match).join(Job, Job.id == Match.job_id).where(
+            Match.user_id == user.id, Match.status.in_(("new", "notified")), Job.is_repeat.is_(False))) or 0,
         "apps": sum(apps.values()), "replies": sum(apps.get(k, 0) for k in ("replied", "interview", "offer")),
         "sent_today": actions.sent_today(s, user.id), "daily_limit": plans.daily_limit(user),
         "plan": plan, "trial_days_left": trial_days_left,
@@ -87,9 +88,13 @@ def matches(request: Request, show: str = "open", sort: str = "newest", email_on
         rows = s.execute(q.order_by(SavedJob.created_at.desc()).limit(limit)).all()
     else:
         statuses = {"open": ["new", "notified"], "applied": ["applied", "referral"], "skipped": ["skipped"]}.get(show, ["new", "notified"])
-        order = (Match.score.desc(), Job.posted_at.desc()) if sort == "fit" else (Job.posted_at.desc(),)
+        # Newest day first and the best fits of that day on top; "Best fit" ignores the day.
+        order = ((Match.score.desc(), Job.posted_at.desc()) if sort == "fit"
+                 else (func.date_trunc("day", Job.posted_at).desc(), Match.score.desc(), Job.posted_at.desc()))
         query = (select(Match, Job).join(Job, Job.id == Match.job_id)
                  .where(Match.user_id == user.id, Match.status.in_(statuses)))
+        if show == "open":  # the same opening in five cities is one match
+            query = query.where(Job.is_repeat.is_(False))
         if email_only:
             query = query.where(Job.direct_email != "")
         query = query.order_by(*order).limit(limit)
@@ -152,7 +157,7 @@ def onboarding(request: Request, user: User = Depends(require_user), s: Session 
     return render(request, "onboarding.html", _ctx(
         s, user, p=p, cp=cp, roles=ROLE_CATEGORIES, markets=MARKETS, market_labels=MARKET_LABELS,
         picked_markets=_default_markets_for(request, user, p), cities_by_market=CITIES_BY_MARKET,
-        skill_choices=skill_list.choices(s), track_labels=kinds.LABELS, field_labels=job_fields.LABELS,
+        skill_choices=skill_list.choices(s, tech=p.job_field == job_fields.TECH or bool(p.roles) and set(p.roles) <= job_fields.TECH_CATEGORIES), track_labels=kinds.LABELS, field_labels=job_fields.LABELS,
         resume_uploaded_at=resume_file.uploaded_at if resume_file else None,
         gmail_ok=gmail.gmail_connected(s, user.id),
         domain_labels=career.DOMAIN_LABELS, work_theme_labels=career.WORK_THEME_LABELS))

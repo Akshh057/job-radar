@@ -3,7 +3,7 @@
 {% block main %}
 <div class="wrap">
   <h1>Referrals</h1>
-  <p class="lede">People at the company who posted that they'll refer. We write the ask; nothing goes out until you send it.</p>
+  <p class="lede">Nothing goes out until you send it.</p>
   {% for x in searches %}
   <div class="card ref-search{% if x.state == 'searching' %} sonar-scan{% endif %}"{% if x.state == 'searching' %} data-ref-poll data-started="{{ x.started_at }}"{% endif %}>
     {% if x.state == 'searching' %}
@@ -101,7 +101,7 @@
     {% endif %}
   </div>
   {% else %}
-  {% if not searches %}<div class="card"><p class="muted" style="margin:0">No referral asks yet. Tap Referral on any <a href="/app">match</a>.</p></div>{% endif %}
+  {% if not searches %}<div class="card empty"><h2>No referral asks yet</h2><p class="muted">Open a match and tap Get a referral. We look for people at that company who said in public that they refer, and write the message to them.</p><a class="btn btn-primary" href="/app">Pick a match</a></div>{% endif %}
   {% endfor %}
 </div>
 {% endblock %}

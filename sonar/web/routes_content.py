@@ -50,7 +50,7 @@ INFO_PAGES = ("about", "help", "pricing", "contact", "privacy", "terms", "docs",
 def _info(slug: str):
     def view(request: Request, user=Depends(current_user)):
         doc = content.page(slug) or _404()
-        return _doc_response(request, doc, f"/{slug}", user)
+        return _doc_response(request, doc, f"/{slug}", user, "pricing.html" if slug == "pricing" else "content.html")
     return view
 
 

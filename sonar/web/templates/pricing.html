@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block body_class %}pr-page{% endblock %}
+{% block title %}Pricing · {{ settings().app_name }}{% endblock %}
+{% block description %}{{ doc.description }}{% endblock %}
+{% block canonical %}<link rel="canonical" href="{{ settings().base_url }}/pricing"><link rel="alternate" type="text/markdown" href="/pricing.md">{% endblock %}
+{% set q = pay_quick(request) %}
+{% set inr = q and q.plan == 'pro_week' or (not q and pay_currency(request) == 'INR') %}
+{% set plans = [('pro_week', '7 days'), ('pro_month', '30 days')] if inr else [('pro_month_usd', '30 days'), ('pro_week_usd', '7 days'), ('pro_year_usd', '1 year')] %}
+{% macro buy(plan, label, main) %}{% if pay_enabled(plan) %}
+<form method="post" action="{{ '/app/upgrade' if user and user.role == 'student' else '/pay/guest' }}" data-ph-event="checkout_started" data-ph-surface="pricing" data-ph-plan="{{ plan }}"><input type="hidden" name="plan" value="{{ plan }}"><button class="btn {{ 'pr-main' if main else 'pr-alt' }}" type="submit">{{ pay_price(plan) }} for {{ label }}</button></form>{% endif %}{% endmacro %}
+{% block page_head %}
+  <h1>Free to search. {{ pay_price(plans[0][0]) }} to go faster.</h1>
+{% endblock %}
+{% block main %}
+<div class="wrap pr">
+  <div class="pr-plans">
+    <section class="pr-card" aria-labelledby="pr-free">
+      <h2 id="pr-free">Free</h2>
+      <p class="pr-price">{{ '₹0' if inr else '$0' }}</p>
+      <ul><li>Every job, with all filters</li><li>One list of matches a day</li><li>{{ settings().free_applies_per_day }} written applications a day</li><li>Referral finder, resume score and tracker</li></ul>
+      {% if not user %}<a class="btn" rel="nofollow" href="/login?ref=pricing">Start free</a>{% else %}<a class="btn" href="/app">See your matches</a>{% endif %}
+    </section>
+    <section class="pr-card pr-pro" aria-labelledby="pr-pro">
+      <h2 id="pr-pro">Pro</h2>
+      <p class="pr-price">{{ pay_price(plans[0][0]) }} <span>for {{ plans[0][1] }}</span></p>
+      <ul><li>Who posted each hidden job, their email and the original post</li><li>Matches on Telegram the minute they're found</li><li>Unlimited written applications*</li><li>Everything in Free</li></ul>
+      <div class="pr-buy">{% for p, label in plans %}{{ buy(p, label, loop.first) }}{% endfor %}</div>
+      <p class="pr-note">One payment. It never renews, so there's nothing to cancel.</p>
+    </section>
+  </div>
+  <section class="pr-faq" aria-labelledby="pr-q">
+    <h2 id="pr-q">Before you pay</h2>
+    <div>
+      <details open><summary>Do I need an account first?</summary><p>No. Pay, then sign in with the email you paid with, and Pro is there.</p></details>
+      <details><summary>What happens when it ends?</summary><p>You're back on Free, and you keep your matches, applications and tracker. If you pay again early, the new days add on to what's left.</p></details>
+      <details><summary>Does every hidden job have an email?</summary><p>No. Some posts ask you to message the poster or use a link. Pro shows whatever the post gives, and each job says "Direct email" when there is one.</p></details>
+      {% if settings().trial_days %}<details><summary>Can I try Pro first?</summary><p>Yes, once, free for {{ '24 hours' if settings().trial_days == 1 else settings().trial_days ~ ' days' }}, from Settings. No card.</p></details>{% endif %}
+      <details><summary>What does the * on unlimited mean?</summary><p>Every plan keeps a daily safety limit of {{ settings().max_auto_applies_per_day }}, so what you send never looks like spam.</p></details>
+      <details><summary>I'm hiring. Can I promote a job?</summary><p>Yes. Pin it at the top for 30 days for {{ pay_price('boost') }}, once. Open your job's page and choose "Pin it at the top". Not happy in the first 7 days? Full refund.</p></details>
+    </div>
+  </section>
+</div>
+{% endblock %}

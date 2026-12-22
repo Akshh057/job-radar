@@ -179,3 +179,10 @@ document.addEventListener("submit", (e) => {
   edge();
   nav.addEventListener("scroll", edge, { passive: true });
 })();
+
+/* Forms with one choice (application status, pause alerts) save as soon as it changes. */
+document.documentElement.classList.add("js");
+document.addEventListener("change", (e) => {
+  const form = e.target.closest("form[data-autosubmit]");
+  if (form) form.requestSubmit();
+});

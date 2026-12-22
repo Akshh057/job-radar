@@ -475,10 +475,10 @@ body.is-list, body.job-page { --page: 1320px; }
 /* list on the left, the chosen job on the right */
 .split-pane { display: none; }
 @media (min-width: 1080px) {
-  .split.has-pane { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 1.25rem; align-items: start; }
-  .split.has-pane .split-pane { display: block; position: sticky; top: 1rem; height: calc(100vh - 2rem); overflow-y: auto; overscroll-behavior: contain;
+  .jsplit.has-pane { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 1.25rem; align-items: start; }
+  .jsplit.has-pane .split-pane { display: block; position: sticky; top: 1rem; height: calc(100vh - 2rem); overflow-y: auto; overscroll-behavior: contain;
     border-radius: 18px; background: #fff; box-shadow: var(--shadow-sm), 0 0 0 1px rgba(10, 10, 10, .06); scrollbar-width: thin; }
-  .split.has-pane .row.is-open { background: var(--blue-tint) !important; box-shadow: inset 3px 0 0 var(--violet); }
+  .jsplit.has-pane .row.is-open { background: var(--blue-tint) !important; box-shadow: inset 3px 0 0 var(--violet); }
 }
 .split-pane { transition: opacity .15s var(--ease); }
 .split-pane.is-loading-job { opacity: .45; }
@@ -526,3 +526,40 @@ body.is-list, body.job-page { --page: 1320px; }
   .h-nav:has(.h-keep) { width: auto; flex-wrap: nowrap; }
   .h-nav:has(.h-keep) a:not(.h-btn):not(.h-keep) { display: none; }
 }
+
+/* ================================================================== public pages: one type scale */
+.ph h1 { font-size: clamp(1.875rem, 1.3rem + 2.2vw, 3rem); line-height: 1.08; max-width: 22ch; }
+.ph .lede { font-size: 1.125rem; line-height: 1.55; margin-top: 1rem; }
+.ph-body { padding-top: clamp(1.75rem, 4vw, 3.5rem); }
+
+/* pricing */
+body.pr-page { --page: 1120px; }
+.pr-plans { display: grid; grid-template-columns: 5fr 7fr; gap: 1rem; }
+.pr-card { display: flex; flex-direction: column; align-items: flex-start; padding: clamp(1.5rem, 3vw, 2.25rem); border-radius: 22px; background: var(--paper); }
+.pr-card h2 { margin: 0; font-size: 1.25rem; letter-spacing: -.02em; }
+.pr-price { margin: .5rem 0 0; font-size: clamp(2.5rem, 2rem + 2vw, 3.5rem); font-weight: 800; letter-spacing: -.05em; line-height: 1; } .pr-price span { font-size: 1rem; font-weight: 600; letter-spacing: 0; opacity: .75; }
+.pr-card ul { list-style: none; margin: 1.25rem 0 1.75rem; padding: 0; font-weight: 600; font-size: 1rem; } .pr-card li { position: relative; padding: .375rem 0 .375rem 1.875rem; line-height: 1.45; }
+.pr-card li::before { content: ""; position: absolute; left: .25rem; top: .8125rem; width: .6875rem; height: .375rem; border-left: 2.5px solid var(--violet); border-bottom: 2.5px solid var(--violet); transform: rotate(-45deg); }
+.pr-card > .btn { margin-top: auto; }
+.pr-pro { background: var(--ink); color: #fff; } .pr-pro li::before { border-color: #b9a6ff; }
+.pr-buy { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: auto; } .pr-buy form { margin: 0; }
+.pr-buy .pr-main { background: #fff; color: var(--ink); border-color: #fff; min-height: 3rem; padding: 0 1.5rem; } .pr-buy .pr-main:hover { background: #ececf3; }
+.pr-buy .pr-alt { background: transparent; color: #fff; border-color: #55555f; min-height: 3rem; } .pr-buy .pr-alt:hover { border-color: #fff; }
+.pr-note { margin: 1rem 0 0; font-size: .9375rem; color: #cfcfd8; }
+.pr-faq { display: grid; grid-template-columns: 4fr 8fr; gap: 1.5rem; margin-top: clamp(3.5rem, 7vw, 6rem); } .pr-faq h2 { font-size: clamp(1.5rem, 1.1rem + 1.4vw, 2rem); margin: 0; }
+.pr-faq details, .fc-two details { border: 0; border-radius: 14px; background: var(--paper); padding: 0; margin: 0; } .pr-faq details + details, .fc-two details + details { margin-top: .5rem; }
+.pr-faq summary, .fc-two summary { list-style: none; position: relative; cursor: pointer; padding: 1.125rem 3rem 1.125rem 1.25rem; font-weight: 700; font-size: 1.0625rem; line-height: 1.4; } .pr-faq summary::-webkit-details-marker, .fc-two summary::-webkit-details-marker { display: none; }
+.pr-faq details p, .fc-two details p { margin: 0; padding: 0 1.25rem 1.25rem; font-size: 1rem; line-height: 1.6; color: #3d3d45; max-width: 64ch; }
+@media (max-width: 800px) { .pr-plans, .pr-faq { grid-template-columns: 1fr; } }
+
+/* for companies */
+.fc-sec + .fc-sec, .fc-band + .fc-sec { margin-top: clamp(4rem, 7vw, 6.5rem); }
+.sec-title { font-size: clamp(1.625rem, 1.2rem + 1.5vw, 2.25rem); font-weight: 800; letter-spacing: -.04em; line-height: 1.1; margin: 0 0 1.5rem; }
+.fc-steps { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; }
+.fc-step, .fc-step:nth-child(4) { display: block; border: 0; border-radius: 18px; padding: 1.5rem; background: var(--paper); color: var(--ink); } .fc-step:nth-child(4) { background: var(--ink); color: #fff; }
+.fc-step h3 { font-size: 1.25rem; font-weight: 700; margin: 0 0 .5rem; } .fc-step p { font-size: 1rem; line-height: 1.55; }
+.fc-band { margin-top: clamp(4rem, 7vw, 6.5rem); padding: clamp(3rem, 6vw, 5rem) 0; } .fc-band .lede { color: #cfcfd8; font-size: 1.0625rem; } .fc-band .sec-title { color: #fff; }
+.fc-uses { gap: 1.75rem 3rem; } .fc-uses dt { font-size: 1.125rem; margin-bottom: .25rem; }
+.fc-list b { font-weight: 800; } .fc-name small { font-size: .875rem; font-weight: 500; }
+@media (max-width: 1000px) { .fc-steps { grid-template-columns: 1fr 1fr; } } @media (max-width: 560px) { .fc-steps { grid-template-columns: 1fr; } }
+.prose h2 { font-size: 1.375rem; font-weight: 800; letter-spacing: -.03em; } .prose h3 { font-size: 1.125rem; font-weight: 700; }

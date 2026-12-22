@@ -1,9 +1,9 @@
 {% extends "app_base.html" %}
 {% block title %}Applications · {{ settings().app_name }}{% endblock %}
+{% from "_macros.html" import company_logo %}
 {% block main %}
 <div class="wrap">
   <h1>Applications</h1>
-  <p class="lede">Everything you've applied to, by Gmail or on the company's site. No reply in {{ settings().followup_after_days }} days? We offer a short follow-up, at most twice.</p>
   <dl class="tally" aria-label="Your applications so far">
     <div><dt>Tracked</dt><dd>{{ total_apps }}</dd></div>
     <div><dt>Sent</dt><dd>{{ sent }}</dd></div>
@@ -21,14 +21,15 @@
   </nav>
   {% endif %}
   {% if apps %}
-  <ul class="app-list">
+  <ul class="feed ap-feed">
     {% for a in apps %}
-    <li class="card app-item">
-      <div class="app-main">
-        <a class="app-title" href="/app/applications/{{ a.id }}">{{ a.job.title }}</a>
-        <div class="muted small">{{ a.job.company or 'Company not named' }}</div>
-        <div class="app-meta small">
-          <span class="status plain {{ a.status }}">{{ a.status|status_word }}</span>
+    <li class="row ap-row">
+      {{ company_logo(a.job.company) }}
+      <div class="row-main">
+        <a class="row-title" href="/app/applications/{{ a.id }}">{{ a.job.title }}</a>
+        <div class="row-sub">{{ a.job.company or 'Company not named' }}</div>
+        <div class="row-facts">
+          {% if a.status in ('queued', 'sending', 'draft', 'failed') %}<span class="status plain {{ a.status }}">{{ a.status|status_word }}</span>{% endif %}
           {% if a.auto %}<span>Auto-applied</span>{% endif %}
           {% if a.sent_at %}<span>Sent {{ a.sent_at|ist('%d %b') }}</span>{% endif %}
           {% if a.followups_sent %}<span>{{ a.followups_sent }} follow-up{{ 's' if a.followups_sent != 1 }}</span>{% endif %}
@@ -43,16 +44,16 @@
         <button class="btn btn-primary" type="submit">Send follow-up</button>
       </form>
       {% endif %}
-      <form class="app-update" method="post" action="/app/applications/{{ a.id }}/status">
-        <select name="status" aria-label="Status for {{ a.job.title }}">
+      <form class="app-update" method="post" action="/app/applications/{{ a.id }}/status" data-autosubmit data-keep-scroll>
+        <select class="st-pick is-{{ a.status }}" name="status" aria-label="Status for {{ a.job.title }}">
           {% if a.status == 'manual' or not a.gmail_message_id %}<option value="manual" {% if a.status == 'manual' %}selected{% endif %}>To apply</option>{% endif %}
           {% for st in ['sent', 'replied', 'interview', 'offer', 'rejected'] %}<option value="{{ st }}" {% if st == a.status %}selected{% endif %}>{{ st|status_word }}</option>{% endfor %}
         </select>
-        <button class="btn" type="submit">Update</button>
+        <button class="btn js-hide" type="submit">Update</button>
       </form>
       <form class="inline" method="post" action="/app/applications/{{ a.id }}/delete" data-confirm="Delete this application from your tracker?">
         <input type="hidden" name="back" value="/app/applications{% if show != 'all' %}?show={{ show }}{% endif %}">
-        <button class="btn btn-ghost btn-danger" type="submit">Delete</button>
+        <button class="btn btn-quiet" type="submit">Delete</button>
       </form>
       </div>
       {% elif a.status in ('draft', 'failed') %}
@@ -60,14 +61,14 @@
         <a class="btn btn-primary" href="/app/applications/{{ a.id }}">{{ 'Review and send' if a.status == 'draft' else 'Fix and resend' }}</a>
         <form class="inline" method="post" action="/app/applications/{{ a.id }}/delete" data-confirm="Delete this application from your tracker?">
           <input type="hidden" name="back" value="/app/applications{% if show != 'all' %}?show={{ show }}{% endif %}">
-          <button class="btn btn-ghost btn-danger" type="submit">Delete</button>
+          <button class="btn btn-quiet" type="submit">Delete</button>
         </form>
       </div>
       {% elif a.status == 'queued' %}
       <div class="app-actions">
         <form class="inline" method="post" action="/app/applications/{{ a.id }}/delete" data-confirm="Cancel and delete this queued application?">
           <input type="hidden" name="back" value="/app/applications{% if show != 'all' %}?show={{ show }}{% endif %}">
-          <button class="btn btn-ghost btn-danger" type="submit">Cancel &amp; delete</button>
+          <button class="btn btn-quiet" type="submit">Cancel &amp; delete</button>
         </form>
       </div>
       {% endif %}
@@ -78,7 +79,7 @@
   {% if show == 'auto' %}
   <div class="card"><p class="muted" style="margin:0">Nothing sent automatically yet. Auto-apply sends to strong matches (80+) that give an email and are under 2 days old, best fit first.</p></div>
   {% else %}
-  <div class="card"><p class="muted" style="margin:0">Nothing yet. Tap Apply for me on a <a href="/app">match</a>.</p></div>
+  <div class="card empty"><h2>{{ 'No applications yet' if show == 'all' else 'None here' }}</h2><p class="muted">Apply to a match and it's tracked here. If nobody replies in {{ settings().followup_after_days }} days, we offer a short follow-up.</p><a class="btn btn-primary" href="/app">See your matches</a></div>
   {% endif %}
   {% endif %}
 </div>
