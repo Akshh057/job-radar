@@ -458,3 +458,4 @@ body.job-page > main.plain { padding-top: clamp(1rem, 2vw, 1.75rem); }
   .feed .row-tags .t-pay { display: inline; }
 }
 .feed > li.notice { margin: 0; border-radius: 0; }
+@media (max-width: 760px) { .is-list .filters.is-collapsed .f-q + .btn-primary { grid-column: 1 / -1; } }
