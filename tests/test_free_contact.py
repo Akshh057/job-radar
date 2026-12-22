@@ -95,3 +95,10 @@ def test_us_job_shows_its_h1b_record_in_search_results(client):
                    source="greenhouse", market="us", h1b=229, summary="Build pipelines.")
     html = client.get(f"/jobs/{jid}").text
     assert 'content="Stripe had 229 H-1B petitions approved in fiscal 2026. Build pipelines."' in html
+
+
+def test_clicks_are_sent_through_the_loaded_library(client, monkeypatch):
+    """The queue `ph` is replaced when PostHog loads: clicks sent to it were lost (no checkout_started ever arrived)."""
+    monkeypatch.setattr(get_settings(), "posthog_key", "phc_test")
+    js = client.get("/pricing").text.split('addEventListener("click"')[1].split("var loaded")[0]
+    assert js.count("w.posthog.capture(") == 2 and "ph.capture(" not in js.replace("posthog.capture(", "")

@@ -46,12 +46,13 @@
     });
   }
   if (d.readyState === "loading") d.addEventListener("DOMContentLoaded", trackDom); else trackDom();
-  // These leave the page straight away, so they can't wait for the next batch.
+  // These leave the page straight away, so they can't wait for the next batch. Always w.posthog here:
+  // the library replaces the queue above when it loads, and calls to the old one go nowhere.
   var now = { send_instantly: true, transport: "sendBeacon" };
   d.addEventListener("click", function (e) {
     var el = e.target && e.target.closest ? e.target.closest("[data-ph-event]") : null;
     if (!el || el.tagName === "FORM") return;
-    ph.capture(el.getAttribute("data-ph-event"), {
+    w.posthog.capture(el.getAttribute("data-ph-event"), {
       surface: el.getAttribute("data-ph-surface") || "",
       plan: el.getAttribute("data-ph-plan") || ""
     }, now);
@@ -59,7 +60,7 @@
   d.addEventListener("submit", function (e) {
     var el = e.target && e.target.closest ? e.target.closest("form[data-ph-event]") : null;
     if (!el) return;
-    ph.capture(el.getAttribute("data-ph-event"), {
+    w.posthog.capture(el.getAttribute("data-ph-event"), {
       surface: el.getAttribute("data-ph-surface") || "",
       plan: el.getAttribute("data-ph-plan") || ""
     }, now);
