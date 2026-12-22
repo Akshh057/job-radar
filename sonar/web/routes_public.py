@@ -116,6 +116,8 @@ def _job_where(s: Session, q: str = "", market: str = "", city: str = "", job_ty
         conds.append(Job.is_repeat.is_(False))
     if visa == "yes":  # the posting says it sponsors
         conds.append(Job.visa == "yes")
+    elif visa == "sponsors":  # it says so, or the company had H-1Bs approved last year and the posting doesn't refuse
+        conds.append(and_(Job.visa != "no", or_(Job.visa == "yes", Job.h1b > 0)))
     elif visa == "ok":  # someone who needs it: everything except the postings that rule it out
         conds.append(Job.visa != "no")
     if exp in quality.BANDS:
@@ -199,7 +201,7 @@ def _query_jobs(s: Session, q: str = "", market: str = "", city: str = "", job_t
     if q:  # the searched words in the title beat the same words somewhere in the description
         keys.append(case((func.to_tsvector("english", Job.title).op("@@")(_search_query(q)), 0), else_=1))
     if visa == "ok":
-        keys.append(case((Job.visa == "yes", 0), else_=1))
+        keys.append(case((or_(Job.visa == "yes", Job.h1b > 0), 0), else_=1))
     keys.append(-func.extract("epoch", day))
     if not market and prefer_market in MARKETS:
         # The visitor's own market first within each day; crawlers (no CF-IPCountry) see all markets.
@@ -820,16 +822,26 @@ def us_hidden_jobs(request: Request, s: Session = Depends(get_db), user=Depends(
                  market="us", extra=Job.is_hidden.is_(True))
 
 
+def _top_sponsors(s: Session, n: int = 24) -> dict:
+    """Companies hiring in the US on the site now, by H-1B approvals last year."""
+    rows = s.execute(select(Job.company, func.max(Job.h1b)).where(
+        _recent(30), Job.market == "us", Job.rank > quality.UNLISTED, Job.h1b > 0, Job.visa != "no", Job.company != "")
+        .group_by(Job.company).having(func.count() >= 2).order_by(func.max(Job.h1b).desc()).limit(n)).all()
+    return {"title": "Hiring now, by H-1B approvals in 2026",
+            "links": [{"label": c, "href": f"/hiring/{slugify(c)}", "count": k} for c, k in rows]}
+
+
 @router.get("/visa-sponsorship-jobs")
 def visa_jobs(request: Request, field: str = "", s: Session = Depends(get_db), user=Depends(current_user)):
-    return _list(request, s, user, h1="US jobs that sponsor visas",
-                 title="US jobs with visa sponsorship (H-1B, O-1, TN)",
-                 description="US jobs whose own posting says the company sponsors work visas: H-1B, transfers, O-1 and TN. Checked daily from company career pages.",
+    return _list(request, s, user, h1="US jobs at companies that sponsor H-1B",
+                 title="US jobs at H-1B sponsors, with each company's approvals",
+                 description="US jobs at companies that had H-1B petitions approved in fiscal 2026, or whose posting offers sponsorship. Postings that refuse are left out.",
                  canonical="/visa-sponsorship-jobs",
-                 intro="Every job here says in its own posting that the company sponsors work visas. "
-                       "On our other US lists you can hide the ones that say they don't.",
-                 market="us", visa="yes", min_index=5, field=field if field in job_fields.LABELS else "",
-                 related=[{"title": "More US jobs", "links": [
+                 intro="These companies had H-1B petitions approved in fiscal 2026, by US government (USCIS) records, or say in "
+                       "the posting that they sponsor. Jobs whose posting refuses are left out. Past approvals don't promise "
+                       "sponsorship for one job, so ask the recruiter early.",
+                 market="us", visa="sponsors", min_index=5, field=field if field in job_fields.LABELS else "",
+                 related=[_top_sponsors(s), {"title": "More US jobs", "links": [
                      {"label": "Software jobs, hiding ones that won't sponsor", "href": "/jobs?market=us&field=tech&visa=1", "count": 0},
                      {"label": "New grad jobs", "href": "/new-grad-jobs", "count": 0},
                      {"label": "Jobs posted by founders and hiring managers", "href": "/us-hidden-jobs", "count": 0}]}])

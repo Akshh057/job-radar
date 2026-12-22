@@ -3,7 +3,7 @@
    and the offline page are cached. */
 const CACHE = "hs-shell-v16";
 // Keep these versions in step with base.html, or the offline page loads without its styles.
-const SHELL = ["/offline", "/static/site.css?v=19", "/static/site-c.css?v=32", "/static/site.js?v=19",
+const SHELL = ["/offline", "/static/site.css?v=19", "/static/site-c.css?v=33", "/static/site.js?v=19",
   "/static/icons/icon-192.png"];
 
 self.addEventListener("install", (e) => {

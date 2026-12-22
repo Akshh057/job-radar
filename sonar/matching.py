@@ -482,7 +482,10 @@ def score(job: Job, p: Profile) -> Fit:
     if known and yrs < 2 and job.level in ("intern", "fresher"):
         pts += 10
         reasons.append("open to freshers" if job.level == "fresher" else "intern role")
-    elif known and yrs >= 2 and (job.level == "experienced" or (job.min_years and job.min_years <= yrs + 1)):
+    if p.needs_visa and jm == "us" and (job.visa == "yes" or (job.h1b or 0) > 0):
+        pts += 8
+        reasons.insert(0, "offers visa sponsorship" if job.visa == "yes" else f"{job.h1b:,} H-1B approvals in 2026")
+    if known and yrs >= 2 and (job.level == "experienced" or (job.min_years and job.min_years <= yrs + 1)):
         pts += 10
         reasons.append(f"fits your {yrs}+ years")
     elif known and not job.level:

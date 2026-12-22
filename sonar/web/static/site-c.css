@@ -563,3 +563,4 @@ body.pr-page { --page: 1120px; }
 .fc-list b { font-weight: 800; } .fc-name small { font-size: .875rem; font-weight: 500; }
 @media (max-width: 1000px) { .fc-steps { grid-template-columns: 1fr 1fr; } } @media (max-width: 560px) { .fc-steps { grid-template-columns: 1fr; } }
 .prose h2 { font-size: 1.375rem; font-weight: 800; letter-spacing: -.03em; } .prose h3 { font-size: 1.125rem; font-weight: 700; }
+.jd-visa { margin: 0 0 1.75rem; padding: .875rem 1.125rem; border-radius: 12px; background: var(--mint-tint); color: #143d2a; font-size: 1rem; line-height: 1.5; } .jd-visa.is-no { background: var(--paper); color: var(--ink); }

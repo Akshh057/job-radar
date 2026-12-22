@@ -139,7 +139,7 @@ def llms_txt():
 - [US jobs]({b}/us-jobs)
 - [US hidden startup jobs]({b}/us-hidden-jobs)
 - [US new grad & entry-level jobs]({b}/new-grad-jobs)
-- [US jobs that sponsor visas]({b}/visa-sponsorship-jobs)
+- [US jobs at companies that sponsor H-1B, with approvals per company]({b}/visa-sponsorship-jobs)
 - [Hidden jobs (all markets)]({b}/hidden-jobs)
 - [Fresher jobs in India]({b}/fresher-jobs)
 - [Off-campus drives]({b}/off-campus-drives)

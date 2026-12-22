@@ -13,7 +13,7 @@
       {%- if fit %}<span class="fit">{{ fit }}% fit</span>{% endif %}
       {%- if pay %}<span class="f-pay">{{ pay }}</span>{% endif %}
       {%- for f in job|row_facts %}<span>{{ f }}</span>{% endfor %}
-      {%- if job.visa == 'yes' %}<span class="f-good">Sponsors visas</span>{% endif %}
+      {%- if job.visa == 'yes' %}<span class="f-good">Sponsors visas</span>{% elif job.market == 'us' and job.h1b and job.visa != 'no' %}<span class="f-good" title="H-1B petitions approved for {{ job.company }} in fiscal 2026 (USCIS)">{{ '{:,}'.format(job.h1b) }} H-1B in 2026</span>{% endif %}
       {%- if badge %}<span class="f-good">{{ badge }}</span>{% endif %}
       {%- if job.has_email %}<span class="f-good">Direct email</span>{% endif %}
       {%- if job.is_featured %}<span class="f-good">Featured</span>{% endif %}

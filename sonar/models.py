@@ -217,6 +217,7 @@ class Job(Base):
     exp_years: Mapped[Optional[int]] = mapped_column(SmallInteger)
     group_key: Mapped[str] = mapped_column(String(300), default="", server_default="", index=True)
     visa: Mapped[str] = mapped_column(String(3), default="", server_default="")  # yes | no | '' (sonar.visa)
+    h1b: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # the company's approvals last year (sonar.h1b)
     is_repeat: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")  # a newer copy is shown
     quality_v: Mapped[int] = mapped_column(SmallInteger, default=0, server_default="0", index=True)
     views_count: Mapped[int] = mapped_column(Integer, default=0)

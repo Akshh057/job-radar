@@ -11,6 +11,7 @@ experience it needs, and whether the same opening is already shown.
              2 = everything else
 - exp_years  years of experience it needs, from the post or, failing that, from the title
 - visa       yes | no | '': whether the posting says it sponsors work visas (sonar.visa)
+- h1b        H-1B petitions the company got approved last year (sonar.h1b)
 - group_key  company + title without the city, so one opening posted for nine cities shows once
 
 Career pages and job feeds write proper titles; posts don't, so only posts get the heavy cleaning.
@@ -24,9 +25,9 @@ import unicodedata
 from typing import Optional
 from urllib.parse import unquote
 
-from sonar import fields, visa
+from sonar import fields, h1b, visa
 
-VERSION = 3
+VERSION = 4
 UNLISTED, CORE, REST = 0, 1, 2
 
 # ---------------------------------------------------------------- experience
@@ -387,6 +388,7 @@ def work_out(title: str, company: str, raw_text: str, *, listed: bool, poster_na
         "exp_years": years_needed(t, level or "", min_years),
         "group_key": group_key(company, t),
         "visa": visa.offers(raw_text, t),
+        "h1b": h1b.approved(company),
         "salary_range": pay or (pay_from_text(raw_text) if listed else ""),
         "quality_v": VERSION,
     }
