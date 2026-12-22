@@ -13,7 +13,8 @@ RestartSec=5
 # Long scrapes are cut off on restart and put back in the queue at start (--requeue-on-start),
 # so a deploy needn't wait 90 s for them.
 TimeoutStopSec=15
-MemoryHigh=260M
+# 300+ career pages are held in memory while they are fetched; the server has 10 GB.
+MemoryHigh=1200M
 
 [Install]
 WantedBy=multi-user.target
