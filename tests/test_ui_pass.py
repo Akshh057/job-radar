@@ -25,15 +25,14 @@ def test_job_list_has_date_chips_with_counts(client):
     make_job("https://www.linkedin.com/posts/a-2", posted_at=_at(24 * 3))
     make_job("https://www.linkedin.com/posts/a-3", posted_at=_at(24 * 20))
     html = client.get("/jobs").text
-    assert 'aria-label="Date posted"' in html
-    assert 'Last 30 days <span class="n">3</span>' in html
-    assert 'Last 24 hours <span class="n">1</span>' in html
-    assert 'Last 7 days <span class="n">2</span>' in html
+    assert "Date posted" in html and "3 jobs</h2>" in html
+    assert "Last 24 hours (1)</option>" in html
+    assert "Last 7 days (2)</option>" in html
     week = client.get("/jobs?posted=7d")
-    assert week.status_code == 200 and "<h2>2 jobs</h2>" in week.text
+    assert week.status_code == 200 and "2 jobs</h2>" in week.text
     # A narrower date range is the same page cut down: not indexed, and the title has no count.
     assert 'name="robots" content="noindex' in week.text
-    assert "<h2>3 jobs</h2>" in client.get("/jobs?posted=junk").text
+    assert "3 jobs</h2>" in client.get("/jobs?posted=junk").text
 
 
 def test_job_rows_show_short_facts():

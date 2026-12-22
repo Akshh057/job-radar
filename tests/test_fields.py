@@ -111,7 +111,7 @@ def test_backfill_jobs_filter_and_profile_choice():
     other_page = client.get("/jobs?field=other").text
     assert "Backend Developer" in tech_page and "Business Development Executive" not in tech_page
     assert "Business Development Executive" in other_page and "Backend Developer" not in other_page
-    assert 'href="/jobs?field=tech"' in client.get("/jobs").text
+    assert '<option value="tech">All tech</option>' in client.get("/jobs").text
 
     uid = make_student()
     with session_scope() as s:

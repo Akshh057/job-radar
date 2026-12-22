@@ -255,6 +255,10 @@ def _list(request: Request, s: Session, user, *, h1: str, title: str, descriptio
     if asked in quality.BANDS and not fixed_exp:
         filters["exp"] = asked
     exp = filters.get("exp", "")
+    # Any list can be narrowed to tech or everything else, unless the page itself is about one role.
+    asked_field = request.query_params.get("field", "")
+    if asked_field in job_fields.LABELS and not filters.get("field") and not filters.get("role"):
+        filters["field"] = asked_field
     can_visa = filters.get("market") == "us" and not filters.get("visa")  # the choice is only offered on US lists
     visa_on = can_visa and request.query_params.get("visa", "") == "1"
     if visa_on:
@@ -277,7 +281,7 @@ def _list(request: Request, s: Session, user, *, h1: str, title: str, descriptio
                  if total > 0 and page == 1 and not q and not posted and (fixed_exp or not exp) else title)
     # Thin pages (fewer than min_index jobs) stay reachable but ask search engines not to index them.
     # A narrower date range is the same page cut down, so only the full 30 days is indexed.
-    noindex = bool(q) or bool(posted) or bool(exp and not fixed_exp) or visa_on or total < min_index or (page > 1 and not jobs)
+    noindex = bool(q) or bool(posted) or bool(exp and not fixed_exp) or visa_on or bool(asked_field) and canonical != "/jobs" or total < min_index or (page > 1 and not jobs)
     kept = [(k, v) for k, v in request.query_params.multi_items() if k != "page" and v]
     # "Date posted" chips keep every other filter.
     other = [(k, v) for k, v in kept if k != "posted"]
@@ -300,8 +304,13 @@ def _list(request: Request, s: Session, user, *, h1: str, title: str, descriptio
     rest = [(k, v) for k, v in kept if k not in ("market", "city")]
     market_urls = {m: request.url.path + (("?" + urlencode(([("market", m)] if m else []) + rest)) if rest or m else "")
                    for m in ("", *MARKETS)}
+    narrowed = [k for k, _ in kept if k not in ("q", "market")]
     return render(request, "jobs_list.html", {
-        "market_urls": market_urls,
+        "market_urls": market_urls, "bands": quality.BANDS, "fixed_exp": fixed_exp, "can_visa": can_visa,
+        "date_choices": [(k, v[1], counts.get(k, 0)) for k, v in POSTED.items()],
+        "clear_url": request.url.path + (("?" + urlencode([(k, v) for k, v in kept if k in ("q", "market")]))
+                                         if any(k in ("q", "market") for k, _ in kept) else "") if narrowed else "",
+        "tech_roles": [r for r in ("software", "data", "product", "design")],
         "user": user, "jobs": jobs, "total": total, "page": page, "pages": max(1, -(-total // PAGE)),
         "h1": h1, "title": seo_title, "description": description, "canonical": canonical, "intro": intro,
         "q": q, "filters": filters, "roles": ROLE_LABELS, "city_slugs": sorted(set(CITY_SLUGS.values())),
@@ -331,34 +340,76 @@ def home(request: Request, s: Session = Depends(get_db), user=Depends(current_us
         return RedirectResponse("/company" if user.role == "company" else "/app", 303)
 
     found = or_(Job.is_hidden.is_(True), Job.source.in_(_CAREER_SOURCES))
-    base = and_(_recent(7), found, Job.rank > quality.UNLISTED, Job.is_repeat.is_(False))
+    base = and_(_recent(7), found, Job.rank > quality.UNLISTED, Job.is_repeat.is_(False), Job.company != "")
     week = s.scalar(select(func.count()).select_from(Job).where(base)) or 0
-    recent = s.scalars(select(Job).where(base).order_by(Job.posted_at.desc()).limit(60)).all()
-    recent = [contact.view(j, None) for j in recent]  # signed-out page: no poster contact
-    # The sonar cards: remote roles open to the US, Europe or anywhere, ones with a listed salary first.
-    remote = s.scalars(select(Job).where(base, Job.remote.is_(True), Job.market.in_(_HOME_MARKETS))
-                       .order_by(Job.posted_at.desc()).limit(20)).all()
-    remote = [contact.view(j, None) for j in remote]
-    pool = list(remote) + [j for j in recent if j not in remote]
-    radar = ([j for j in pool if j.salary_range or j.stipend_max] + [j for j in pool if not (j.salary_range or j.stipend_max)])[:3]
-    # "How it works": the freshest posts that carry the poster's own words.
-    hero = [j for j in recent if j.is_hidden and j.raw_text][:6] or recent[:6]
-    # This week, by day (UTC dates), newest day first; at most 8 roles shown per day.
-    days: dict = {}
-    for j in recent:
-        if j.posted_at:
-            days.setdefault(j.posted_at.date(), []).append(j)
-    today = datetime.now(timezone.utc).date()
-    day_tabs = [{
-        "key": d.isoformat(),
-        "name": "Today" if d == today else "Yesterday" if d == today - timedelta(days=1) else d.strftime("%A"),
-        "date": d.strftime("%-d %b"), "jobs": items[:8], "count": len(items),
-    } for d, items in sorted(days.items(), reverse=True)[:5]]
+    core = and_(base, Job.rank == quality.CORE, or_(Job.exp_years.is_(None), Job.exp_years < 8))
+    us, eu = _home_jobs(s, core, Job.market == "us"), _home_jobs(s, core, Job.market == "europe")
+    radar = _home_radar(us, eu) or _home_jobs(s, base, Job.market.in_(_HOME_MARKETS), n=3)
+    posts = [j for j in _home_jobs(s, core, Job.is_hidden.is_(True), Job.market.in_(_HOME_MARKETS))
+             if not re.search(r"[|@]|jobs?\b", j.company, re.I)]
+    entry = _home_jobs(s, and_(base, Job.rank == quality.CORE), Job.market == "us", Job.exp_years <= 1)
+    tabs = [{"key": k, "label": label, "href": href, "jobs": jobs[:6]} for k, label, href, jobs in (
+        ("us", "US tech", "/jobs?market=us&field=tech", us),
+        ("europe", "Europe tech", "/jobs?market=europe&field=tech", eu),
+        ("posts", "From hiring posts", "/us-hidden-jobs", posts),
+        ("entry", "New grad", "/new-grad-jobs?field=tech", entry),
+    ) if len(jobs) >= 2]
+    if not tabs and radar:
+        tabs = [{"key": "all", "label": "Newest", "href": "/jobs", "jobs": _home_jobs(s, base, n=6)}]
+    with_email = next((j for j in posts if j.has_email), None)
     return render(request, "landing.html", {
-        "user": user, "week": week, "hero": hero, "day_tabs": day_tabs, "radar": radar,
-        "panel": hero + [j for j in recent if j not in hero],
-        "boards": len(load_boards()),
+        "user": user, "week": week, "radar": radar, "tabs": tabs, "boards": len(load_boards()),
+        "companies": _home_companies(s), "post": with_email or (posts[0] if posts else None),
+        "visa_job": next(iter(_home_jobs(s, base, Job.visa == "yes", Job.market == "us", n=1)), None),
     })
+
+
+def _home_jobs(s: Session, *where, n: int = 12) -> list:
+    """Homepage jobs: one per company, remote ones, ones with pay and a logo first, then the newest."""
+    rows = s.scalars(select(Job).options(defer(Job.raw_text)).where(*where).order_by(Job.posted_at.desc()).limit(300)).all()
+    now = datetime.now(timezone.utc)
+
+    def order(j: Job) -> tuple:
+        return (-(3 * bool(j.remote) + 3 * bool(logos.logo_url(j.company)) + 2 * bool(j.salary_range))
+                + min((now - j.posted_at).total_seconds() / 86400, 7), j.id)
+
+    out, seen = [], set()
+    for j in sorted(rows, key=order):
+        who = (j.company or j.id).lower()
+        if who not in seen:
+            seen.add(who)
+            out.append(contact.view(j, None))  # signed-out page: no poster contact
+    return out[:n]
+
+
+def _home_radar(us: list, eu: list) -> list:
+    """The three sonar cards: remote tech jobs, two in the US and one in Europe."""
+    def pick(jobs, n):
+        fresh = datetime.now(timezone.utc) - timedelta(hours=36)
+        return sorted(jobs, key=lambda j: (j.posted_at < fresh, not logos.logo_url(j.company), not j.remote, not j.salary_range))[:n]
+
+    two, one = pick(us, 2), pick(eu, 1)
+    cards = [*two[:1], *one, *two[1:]]
+    return cards if len(cards) == 3 else (pick(us, 3) if len(us) >= 3 else cards)
+
+
+# Well-known names first; the rest of the row is whoever is hiring most.
+_KNOWN = ("OpenAI", "Anthropic", "Stripe", "Airbnb", "NVIDIA", "Databricks", "DoorDash", "Figma", "Reddit", "Notion",
+          "Waymo", "Coinbase", "Plaid", "Ramp", "Cloudflare", "Discord", "Spotify", "Duolingo", "Datadog", "GitLab",
+          "Snowflake", "MongoDB", "Lyft", "Roblox", "Dropbox", "Pinterest", "Robinhood", "Instacart")
+
+
+def _home_companies(s: Session, n: int = 12) -> list[dict]:
+    rows = s.execute(select(Job.company, func.count()).where(
+        _recent(30), Job.company != "", Job.rank > quality.UNLISTED, Job.market.in_(_HOME_MARKETS))
+        .group_by(Job.company).order_by(func.count().desc()).limit(400)).all()
+    best = {k.lower(): i for i, k in enumerate(_KNOWN)}
+    have = [(best.get(c.lower(), 999), -k, c, k) for c, k in rows if logos.logo_url(c)]
+    have = [x for x in sorted(have) if x[0] < 999] or sorted(have)
+    seen: set[str] = set()
+    have = [x for x in have if not (x[2].lower() in seen or seen.add(x[2].lower()))]
+    return [{"name": c, "count": k, "logo": logos.logo_url(c), "href": f"/hiring/{slugify(c)}"}
+            for _, _, c, k in have[:n]]
 
 
 def _mask_email(addr: str) -> str:
@@ -662,7 +713,9 @@ def try_demo(
 @router.get("/jobs")
 def jobs(request: Request, market: str = "", city: str = "", type: str = "", role: str = "", remote: bool = False,
          funded: bool = False, field: str = "", s: Session = Depends(get_db), user=Depends(current_user)):
-    field = field if field in job_fields.LABELS else ""
+    if role in job_fields.LABELS:  # "All tech roles" sits in the same menu as the roles
+        field, role = role, ""
+    field = field if field in job_fields.LABELS and not role else ""
     market = market if market in MARKETS else ""
     city = CITY_SLUGS.get(slugify(city), "") if city else ""
     where = f"in {city}" if city else (f"in {MARKET_LABELS[market]}" if market and market != "global" else ("(Remote)" if market == "global" else ""))
@@ -874,7 +927,7 @@ def _job_description_html(job: Job, asks: dict) -> str:
 
 @router.get("/jobs/{job_id}/{slug}")
 @router.get("/jobs/{job_id}")
-def job_page(request: Request, job_id: str, slug: str = "", s: Session = Depends(get_db), user=Depends(current_user)):
+def job_page(request: Request, job_id: str, slug: str = "", peek: str = "", s: Session = Depends(get_db), user=Depends(current_user)):
     from sonar import jd
     from sonar.channels.broadcast import channel_for
     from sonar.models import SavedJob
@@ -941,7 +994,7 @@ def job_page(request: Request, job_id: str, slug: str = "", s: Session = Depends
                                                 "tg_channel": channel_for(job),
                                                 "bot": bot_user,
                                                 "canonical": f"/jobs/{job.id}/{slugify(job.title + ' ' + job.company)}"})
-    if _is_human_get(request):
+    if _is_human_get(request) and not peek:  # peek: the list opened it beside itself, nobody chose it yet
         # One atomic UPDATE at the very end: the row is locked only until the request commits,
         # not while the page's other queries run, so a busy job page can't make visitors queue.
         s.execute(update(Job).where(Job.id == job.id).values(views_count=Job.views_count + 1)

@@ -138,6 +138,62 @@ def pay_range(text: str) -> str:
     return m.group(1) if m else t
 
 
+def pay_short(text: str) -> str:
+    """'$176,000 – $231,000 USD' -> '$176K–$231K'. Rupee figures keep their own grouping."""
+    t = pay_range(text).split(" · ")[0].strip()  # equity is on the job page
+    if not t:
+        return ""
+    if "₹" not in t and "INR" not in t:
+        t = re.sub(r"\b(\d{1,3}),(\d{3})(?:\.\d+)?\b", lambda m: f"{round(int(m[1] + m[2]) / 1000)}K", t)
+    t = re.sub(r"\s*(?:-|–|—|\bto\b)\s*", "–", t)
+    t = re.sub(r"\s*(?:USD|EUR|GBP|per year|a year|/ ?yr|/ ?year|annually)\b\.?", "", t, flags=re.I)
+    return pay_range(re.sub(r"\s+", " ", t).strip())[:26].rstrip(" –,(·")
+
+
+_US = {"usa", "us", "united states", "united states of america", "usa only", "us only", "u.s.", "u.s", "united states only", "north america"}
+
+
+def loc_short(loc: Optional[str], remote: bool = False) -> str:
+    """One short place for a row: 'New York, NY +3', 'Remote, US', 'Remote, Austria +2'."""
+    t = (loc or "").strip()
+    is_remote = remote or bool(re.search(r"\bremote\b", t, re.I))
+    t = re.sub(r"\(?\b(?:fully |100% )?remote(?: eligible|-first)?\b\)?", " ", t, flags=re.I)
+    t = re.sub(r"\((?:various|hybrid|on-?site)[^)]*\)|\(\s*\)", " ", t, flags=re.I)
+    spots = [s.strip(" -–,/|·()") for s in re.split(r";|\s/\s|\s\|\s|\bor\b|•", t)]
+    spots = [s for s in spots if s]
+    if not spots:
+        return "Remote" if is_remote else ""
+    parts = [re.sub(r"\s+only$", "", p.strip(" -–"), flags=re.I) for p in spots[0].split(",") if p.strip(" -–")]
+    parts = [p for i, p in enumerate(parts) if i == 0 or p.lower() not in ("europe", parts[0].lower())]
+    more = len(spots) - 1
+    if len(spots) == 1 and is_remote and len(parts) > 1 and all(len(p) > 3 for p in parts):
+        more, parts = len(parts) - 1, parts[:1]  # a remote job open in several countries
+    place = re.sub(r"^(?:US|USA|IN|UK)\s*[-–]\s*", "", parts[0]) if parts else ""
+    if place.lower() in _US:
+        place = "US"
+    elif len(parts) > 1 and parts[1].lower() not in _US and parts[1].lower() != place.lower():
+        place = f"{place}, {parts[1]}"
+    place = place.title() if place.islower() else place
+    if more:
+        place += f" +{more}"
+    return (f"{place[:32]} (remote)" if is_remote and place else "Remote" if is_remote else place[:40])
+
+
+def row_facts(job) -> list[str]:
+    """The few facts that decide whether to open a job: years, internship, visa."""
+    out = []
+    years = getattr(job, "exp_years", None)
+    if getattr(job, "job_type", "") == "internship" or getattr(job, "level", "") == "intern":
+        out.append("Internship")
+    elif years:
+        out.append(f"{years}+ yrs")
+    elif years == 0:
+        out.append("Entry level")
+    if getattr(job, "job_type", "") == "contract":
+        out.append("Contract")
+    return out
+
+
 def job_tags(job) -> list[str]:
     """Short facts for a job row, like RemJobs' chips: type, remote, level and where it was found."""
     tags = []
@@ -163,7 +219,7 @@ def job_tags(job) -> list[str]:
     return tags
 
 
-templates.env.filters.update(pay_range=pay_range, job_tags=job_tags)
+templates.env.filters.update(pay_short=pay_short, loc_short=loc_short, row_facts=row_facts, pay_range=pay_range, job_tags=job_tags)
 templates.env.filters.update(indian=indian_digits, age=age_label, band=age_band, slug=slugify, inr=inr, clean=clean_text,
                              status_word=status_word, ist=ist, clean_loc=clean_loc, concise_reasons=concise_reasons)
 templates.env.globals.update(logo_url=logos.logo_url, settings=get_settings, now=lambda: datetime.now(timezone.utc))

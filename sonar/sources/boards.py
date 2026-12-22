@@ -24,6 +24,7 @@ from pathlib import Path
 
 import httpx
 
+from sonar.quality import company_name
 from sonar.markets import INDIA_RE as INDIA, is_supported_location
 
 log = logging.getLogger("sonar.sources.boards")
@@ -82,19 +83,9 @@ _SUFFIX = re.compile(r"\s+(job board|careers|software private limited|private li
                      r"technologies private limited|inc\.?|ltd\.?)$", re.I)
 
 
-# Boards that only give a web name ("fieldai"): how the company writes it.
-_NAMES = {
-    "openai": "OpenAI", "elevenlabs": "ElevenLabs", "clickhouse": "ClickHouse", "langchain": "LangChain", "posthog": "PostHog",
-    "1x": "1X", "field-ai": "Field AI", "includedhealth": "Included Health", "lyrahealth": "Lyra Health", "candidhealth": "Candid Health",
-    "moderntreasury": "Modern Treasury", "physicalintelligence": "Physical Intelligence", "llamaindex": "LlamaIndex",
-    "eightsleep": "Eight Sleep", "motherduck": "MotherDuck", "workos": "WorkOS", "livekit": "LiveKit", "matchgroup": "Match Group",
-    "belvederetrading": "Belvedere Trading", "clearcapital": "Clear Capital", "floqast": "FloQast", "levelai": "Level AI",
-}
-
-
 def clean_company(name: str) -> str:
     name = (name or "").strip()
-    name = _NAMES.get(name.lower(), name)
+    name = company_name(name)
     for _ in range(2):
         name = _SUFFIX.sub("", name).strip()
     return name

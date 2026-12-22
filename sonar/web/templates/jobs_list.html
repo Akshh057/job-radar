@@ -5,58 +5,44 @@
 {% block description %}{{ description }}{% endblock %}
 {% block robots %}{% if noindex %}<meta name="robots" content="noindex,follow">{% endif %}{% endblock %}
 {% block canonical %}<link rel="canonical" href="{{ settings().base_url }}{{ canonical }}">{% endblock %}
+{% macro pill(name, label, on) %}<label class="pick{% if on %} is-on{% endif %}"><span class="visually-hidden">{{ label }}</span><select name="{{ name }}" data-auto>{{ caller() }}</select></label>{% endmacro %}
+{% macro opt(v, label, cur) %}<option value="{{ v }}"{% if v == cur %} selected{% endif %}>{{ label }}</option>{% endmacro %}
 {% block page_head %}
   <h1>{% if h1_count and total and page == 1 and not q and not posted %}<span class="h1-count">{{ "{:,}".format(total) }}</span> {% endif %}{{ h1 }}</h1>
-  <p class="lede{% if canonical == '/jobs' %} lede-any{% endif %}">{{ answer or intro or description }}</p>
-  {% if canonical == '/jobs' %}
-  <nav class="tabs market-tabs" aria-label="Market">
-    <a href="{{ market_urls[''] }}" {% if not filters.market %}aria-current="page"{% endif %}>All markets</a>
-    {% for m in markets %}
-    <a href="{{ market_urls[m] }}" {% if filters.market == m %}aria-current="page"{% endif %}>{{ market_labels[m] }}</a>
-    {% endfor %}
-  </nav>
-  {% endif %}
-  {% if field_urls %}
-  <nav class="tabs field-tabs" aria-label="Kind of job">
-    <a href="{{ field_urls[''] }}" {% if not filters.field and canonical != '/funded-startups' %}aria-current="page"{% endif %}>All jobs</a>
-    {% for f, label in field_labels.items() %}<a href="{{ field_urls[f] }}" {% if filters.field == f %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
-    <a href="/funded-startups" {% if canonical == '/funded-startups' or filters.funded %}aria-current="page"{% endif %}>Funded &amp; YC</a>
-  </nav>
-  {% endif %}
-  <form method="get" class="filters{% if not (filters.city or filters.role or filters.job_type) %} is-collapsed{% endif %}" role="search">
-    {% if canonical == '/jobs' and filters.market %}<input type="hidden" name="market" value="{{ filters.market }}">{% endif %}
-    {% if filters.field %}<input type="hidden" name="field" value="{{ filters.field }}">{% endif %}
-    {% if posted %}<input type="hidden" name="posted" value="{{ posted }}">{% endif %}
-    {% if visa_on %}<input type="hidden" name="visa" value="1">{% endif %}
-    {% if exp and exp_links %}<input type="hidden" name="exp" value="{{ exp }}">{% endif %}
-    <div class="f-q"><label for="q">Search</label><input id="q" type="search" name="q" value="{{ q }}" placeholder="engineer, analyst, figma, sql…"></div>
-    {% if canonical == '/jobs' %}
-    <div><label for="city">City</label>
-      <select id="city" name="city"><option value="">Any city</option>{% for m in ('india', 'us', 'europe') %}{% if not filters.market or filters.market == m %}<optgroup label="{{ market_labels[m] }}">{% for c in cities_by_market[m] %}<option value="{{ c|slug }}" {% if filters.city == c %}selected{% endif %}>{{ c }}</option>{% endfor %}</optgroup>{% endif %}{% endfor %}</select></div>
-    <div><label for="role">Role</label>
-      <select id="role" name="role"><option value="">Any role</option>{% for k, v in roles.items() %}<option value="{{ k }}" {% if filters.role == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
-    <div><label for="type">Type</label>
-      <select id="type" name="type"><option value="">All types</option><option value="internship" {% if filters.job_type=='internship' %}selected{% endif %}>Internships</option><option value="full_time" {% if filters.job_type=='full_time' %}selected{% endif %}>Full-time</option></select></div>
-    {% endif %}
-    {% if canonical == '/jobs' %}<button class="btn f-toggle" type="button" onclick="this.form.classList.remove('is-collapsed')">City, role and type</button>{% endif %}
-    <button class="btn btn-primary" type="submit">Show jobs</button>
+  {% set all = canonical == '/jobs' %}
+  {% set role_now = filters.role or filters.field or '' %}
+  <form method="get" class="find" role="search" data-find>
+    <div class="find-bar">
+      <label class="find-q"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="visually-hidden">Search</span><input id="q" type="search" name="q" value="{{ q }}" placeholder="Role, skill or company" autocomplete="off"></label>
+      {% if all %}<label class="find-where"><span class="visually-hidden">Where</span><select name="market" data-auto data-market>{{ opt('', 'Anywhere', filters.market or '') }}{% for m in ('us', 'europe', 'global', 'india') %}{{ opt(m, market_labels[m], filters.market or '') }}{% endfor %}</select></label>{% endif %}
+      <button class="btn btn-primary" type="submit">Search</button>
+    </div>
+    <div class="picks" aria-label="Filters">
+      {% if all %}
+      {% call pill('role', 'Role', role_now) %}{{ opt('', 'Any role', role_now) }}<optgroup label="Tech">{{ opt('tech', 'All tech', role_now) }}{% for r in tech_roles %}{{ opt(r, roles[r], role_now) }}{% endfor %}</optgroup><optgroup label="Everything else">{{ opt('other', 'All non-tech', role_now) }}{% for k, v in roles.items() if k not in tech_roles and k != 'other' %}{{ opt(k, v, role_now) }}{% endfor %}</optgroup>{% endcall %}
+      {% elif not filters.role %}
+      {% call pill('field', 'Kind of job', filters.field) %}{{ opt('', 'Any role', filters.field or '') }}{{ opt('tech', 'Tech', filters.field or '') }}{{ opt('other', 'Non-tech', filters.field or '') }}{% endcall %}
+      {% endif %}
+      {% if not fixed_exp %}{% call pill('exp', 'Experience', exp) %}{{ opt('', 'Any experience', exp) }}{% for k, b in bands.items() %}{{ opt(k, b[0], exp) }}{% endfor %}{% endcall %}{% endif %}
+      {% call pill('posted', 'Date posted', posted) %}{{ opt('', 'Any time', posted) }}{% for k, label, n in date_choices %}{{ opt(k, label ~ ' (' ~ '{:,}'.format(n) ~ ')', posted) }}{% endfor %}{% endcall %}
+      {% if all %}
+      {% set city_now = filters.city|slug if filters.city else '' %}
+      {% call pill('city', 'City', city_now) %}{{ opt('', 'Any city', city_now) }}{% for m in ('us', 'europe', 'india') %}{% if not filters.market or filters.market == m %}<optgroup label="{{ market_labels[m] }}">{% for c in cities_by_market[m] %}{{ opt(c|slug, c, city_now) }}{% endfor %}</optgroup>{% endif %}{% endfor %}{% endcall %}
+      {% call pill('type', 'Type', filters.job_type) %}{{ opt('', 'Any type', filters.job_type or '') }}{{ opt('full_time', 'Full-time', filters.job_type or '') }}{{ opt('internship', 'Internship', filters.job_type or '') }}{% endcall %}
+      {% endif %}
+      {% if can_visa %}<label class="pick pick-check{% if visa_on %} is-on{% endif %}"><input type="checkbox" name="visa" value="1" data-auto{% if visa_on %} checked{% endif %}>I need visa sponsorship</label>{% endif %}
+      {% if clear_url %}<a class="pick-clear" href="{{ clear_url }}">Clear</a>{% endif %}
+    </div>
   </form>
 {% endblock %}
 {% block main %}
 <div class="wrap list-wrap">
-  <div class="list-head">
-    <h2>{{ "{:,}".format(total) }} {{ "job" if total == 1 else "jobs" }}{% if q %} for “{{ q }}”{% endif %}</h2>
-    <nav class="posted-tabs" aria-label="Date posted">
-      {% for p in posted_links %}<a href="{{ p.href }}" {% if p.key == posted %}aria-current="page"{% endif %}{% if p.key %} rel="nofollow"{% endif %}>{{ p.label }} <span class="n">{{ "{:,}".format(p.count) }}</span></a>{% endfor %}
-    </nav>
-  </div>
-  {% if exp_links %}<nav class="posted-tabs exp-tabs" aria-label="Experience">
-    {% for x in exp_links %}<a href="{{ x.href }}" rel="nofollow" {% if x.key == exp %}aria-current="page"{% endif %}>{{ x.label }}</a>{% endfor %}
-    {% if visa_href %}<a href="{{ visa_href }}" rel="nofollow" {% if visa_on %}aria-current="page"{% endif %}>I need visa sponsorship</a>{% endif %}
-  </nav>{% endif %}
+  <h2 class="list-count">{{ "{:,}".format(total) }} {{ "job" if total == 1 else "jobs" }}{% if q %} for “{{ q }}”{% endif %}</h2>
   {% if jobs %}
+  <div class="split" data-split>
+    <div class="split-list">
     <ul class="feed">{% for j in jobs %}{{ job_row(j, badge=(brief_badges.get(j.id, '') if brief_badges else '')) }}
-    {% if not user and loop.index == (5 if jobs|length > 5 else jobs|length) %}<li class="notice"><span>Get jobs like these on Telegram the minute they're posted, matched to your resume.</span><a class="btn btn-primary" rel="nofollow" href="/login?ref={{ canonical|replace('/', '') or 'jobs' }}">Get started free</a></li>{% endif %}
+    {% if not user and loop.index == (6 if jobs|length > 6 else jobs|length) %}<li class="notice"><span>Get new jobs like these on Telegram, matched to your resume.</span><a class="btn btn-primary" rel="nofollow" href="/login?ref={{ canonical|replace('/', '') or 'jobs' }}">Start free</a></li>{% endif %}
     {% endfor %}</ul>
     {% if pages > 1 %}
     <nav class="pager" aria-label="Pages">
@@ -65,18 +51,27 @@
       {% if page < pages %}<a class="btn" href="?{{ pager_prefix }}page={{ page+1 }}">Older</a>{% endif %}
     </nav>
     {% endif %}
+    </div>
+    <section class="split-pane" data-pane aria-label="Selected job" aria-live="polite" hidden></section>
+  </div>
   {% else %}
-    <div class="card empty"><h3>Nothing here from the last 30 days yet</h3><p class="muted">We pick new posts every five minutes. Sign up and we'll message you the moment one fits.</p><a class="btn btn-primary" rel="nofollow" href="/login?ref=empty-list">Get started free</a></div>
+    <div class="card empty"><h3>No jobs match that yet</h3><p class="muted">Try a wider search, or sign up and we'll message you when one is posted.</p>{% if clear_url %}<a class="btn" href="{{ clear_url }}">Clear filters</a> {% endif %}<a class="btn btn-primary" rel="nofollow" href="/login?ref=empty-list">Start free</a></div>
   {% endif %}
-  {% if related %}
-  <nav class="related" aria-label="Related job searches">
-    {% for group in related %}
-    <section class="related-group">
-      <h2>{{ group.title }}</h2>
-      <ul class="chip-links">{% for l in group.links %}<li><a href="{{ l.href }}">{{ l.label }}{% if l.count %} <span class="n">{{ "{:,}".format(l.count) }}</span>{% endif %}</a></li>{% endfor %}</ul>
-    </section>
-    {% endfor %}
-  </nav>
+  {% if answer or intro or related %}
+  <div class="list-about">
+    {% if answer or intro %}<p class="lede-below">{{ answer or intro }}</p>{% endif %}
+    {% if related %}
+    <nav class="related" aria-label="Related job searches">
+      {% for group in related %}
+      <section class="related-group">
+        <h2>{{ group.title }}</h2>
+        <ul class="chip-links">{% for l in group.links %}<li><a href="{{ l.href }}">{{ l.label }}{% if l.count %} <span class="n">{{ "{:,}".format(l.count) }}</span>{% endif %}</a></li>{% endfor %}</ul>
+      </section>
+      {% endfor %}
+    </nav>
+    {% endif %}
+  </div>
   {% endif %}
 </div>
 {% endblock %}
+{% block scripts %}<script src="/static/site.js?v=18" defer></script><script src="/static/jobs.js?v=1" defer></script>{% endblock %}

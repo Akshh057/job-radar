@@ -193,11 +193,11 @@ def test_admin_shows_featured_submissions(client):
 
 def test_global_markets_and_pages(client):
     make_job(url="https://linkedin.com/posts/in1", title="India Role", market="india", cities=["Bengaluru"])
-    make_job(url="https://linkedin.com/posts/us1", title="San Francisco Engineer", market="us", cities=["San Francisco"],
+    make_job(url="https://linkedin.com/posts/us1", title="San Francisco Engineer", company="Baylabs", market="us", cities=["San Francisco"],
              location="San Francisco, CA", remote=False)
-    make_job(url="https://linkedin.com/posts/eu1", title="London Product Designer", market="europe", cities=["London"],
+    make_job(url="https://linkedin.com/posts/eu1", title="London Product Designer", company="Thames", market="europe", cities=["London"],
              location="London, UK", remote=False)
-    make_job(url="https://linkedin.com/posts/rem1", title="Worldwide Remote Backend", market="global", cities=[],
+    make_job(url="https://linkedin.com/posts/rem1", title="Worldwide Remote Backend", company="Farlab", market="global", cities=[],
              location="Remote", remote=True)
 
     home = client.get("/").text

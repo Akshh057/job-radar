@@ -14,20 +14,20 @@
       <span class="sticker jd-age {{ job.posted_at|band }}" title="Posted {{ job.posted_at.strftime('%d %b, %H:%M UTC') }}">{{ job.posted_at|age }} old</span>
       {% if job.is_hidden %}<span class="jd-source is-hidden">Hidden job · {{ src }}</span>{% else %}<span class="jd-source">From {{ src }}</span>{% endif %}
     </div>
-    {% if job.company %}{{ company_logo(job.company, 'is-big') }}{% endif %}
+    <div class="jd-head-in">{{ company_logo(job.company, 'is-big') }}<div>
     <h1 class="jd-title">{{ job.title }}</h1>
     <p class="jd-company">
       {% if job.company %}<a href="/hiring/{{ job.company|slug }}">{{ job.company }}</a>{% else %}Company not named{% endif %}
       <span class="jd-dot" aria-hidden="true">·</span>
       <span>{{ job.location|clean_loc(job.remote) }}</span>
     </p>
+    </div></div>
     <div class="jd-pills">
       {% if job.job_type and job.job_type != 'unknown' %}<span>{{ job.job_type.replace('_',' ')|capitalize }}</span>{% endif %}
-      {% if job.level and job.level != 'unknown' %}<span>{{ job.level|capitalize }}</span>{% endif %}
+      {% if job.exp_years %}<span>{{ job.exp_years }}+ years</span>{% elif job.level and job.level != 'unknown' %}<span>{{ job.level|capitalize }}</span>{% endif %}
       {% if job.stipend_min %}<span class="is-pay">{{ job.stipend_min|inr }}{% if job.stipend_max and job.stipend_max != job.stipend_min %}–{{ job.stipend_max|inr }}{% endif %}/mo</span>{% elif job.salary_range %}<span class="is-pay">{{ job.salary_range|pay_range }}</span>{% endif %}
       {% if brief_badge %}<span>{{ brief_badge }}</span>{% endif %}
       {% if job.visa == 'yes' %}<span class="is-pay">Sponsors visas</span>{% elif job.visa == 'no' and job.market == 'us' %}<span>No visa sponsorship</span>{% endif %}
-      {% if job.is_hidden %}<span>Posted on {{ src }}, not on any job portal</span>{% endif %}
     </div>
   </header>
 
@@ -46,7 +46,7 @@
         {% endif %}
       </div>
       {% if job.contact_locked %}
-        <div class="jd-lock" data-ph-view="paywall_viewed" data-ph-surface="job_detail" style="border:1px dashed var(--line, #d0d0e0);border-radius:12px;padding:14px 16px;margin:4px 0 12px">
+        <div class="jd-lock" data-ph-view="paywall_viewed" data-ph-surface="job_detail" style="margin:0 0 12px">
           <p style="margin:0 0 6px"><strong>Who posted it, and how to reach them</strong></p>
           <ul class="small" style="margin:0 0 10px;padding-left:18px">
             <li>The poster's name and role</li>
@@ -192,9 +192,8 @@
       {% if job.is_hidden and job.poster_title %}<p class="muted small">{{ job.poster_name or 'The poster' }}, {{ job.poster_title[:120] }}.</p>{% endif %}
       <div class="post-text">{{ job.raw_text }}</div>
     </details>
-    <h2 style="margin-top:40px">Interview advice</h2>
-    <p class="muted">Going for this role{% if job.company %} at {{ job.company }}{% endif %}? A few things that help you walk in prepared.</p>
-    <ul class="tip-list">{% for t in tips %}<li>{{ t }}</li>{% endfor %}</ul>
+    <details class="jd-tips"><summary>Interview advice for this role</summary>
+    <ul class="tip-list">{% for t in tips %}<li>{{ t }}</li>{% endfor %}</ul></details>
   </article>
 </div>
 {% endblock %}

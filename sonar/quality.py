@@ -26,7 +26,7 @@ from urllib.parse import unquote
 
 from sonar import fields, visa
 
-VERSION = 2
+VERSION = 3
 UNLISTED, CORE, REST = 0, 1, 2
 
 # ---------------------------------------------------------------- experience
@@ -242,6 +242,25 @@ def title_from_text(text: str, company: str = "") -> str:
     return ""
 
 
+# ---------------------------------------------------------------- company names
+
+# Career pages often give only a web name ("fieldai"): how the company writes it.
+_NAMES = {
+    "openai": "OpenAI", "elevenlabs": "ElevenLabs", "clickhouse": "ClickHouse", "langchain": "LangChain", "posthog": "PostHog",
+    "1x": "1X", "field-ai": "Field AI", "includedhealth": "Included Health", "lyrahealth": "Lyra Health", "candidhealth": "Candid Health",
+    "moderntreasury": "Modern Treasury", "physicalintelligence": "Physical Intelligence", "llamaindex": "LlamaIndex",
+    "eightsleep": "Eight Sleep", "motherduck": "MotherDuck", "workos": "WorkOS", "livekit": "LiveKit", "matchgroup": "Match Group",
+    "belvederetrading": "Belvedere Trading", "clearcapital": "Clear Capital", "floqast": "FloQast", "levelai": "Level AI",
+    "gitlab": "GitLab", "reddit": "Reddit", "nvidia": "NVIDIA", "mongodb": "MongoDB", "doordash usa": "DoorDash", "doordash": "DoorDash", "airbnb": "Airbnb",
+    "mistral.ai": "Mistral AI", "grafanalabs": "Grafana Labs", "walmart - internal": "Walmart", "crowdstrike": "CrowdStrike",
+    "hellofresh": "HelloFresh", "n8n": "n8n", "roblox": "Roblox", "togetherai": "Together AI", "lucid motors": "Lucid Motors",
+}
+
+
+def company_name(name: str) -> str:
+    return _NAMES.get((name or "").strip().lower(), (name or "").strip())
+
+
 # ---------------------------------------------------------------- people saved as companies
 
 _COMPANY_WORD = re.compile(
@@ -323,10 +342,29 @@ _PLACES = {"remote", "hybrid", "onsite", "on-site", "us", "usa", "united states"
            "canada", "germany", "france", "spain", "poland", "ireland", "nyc", "bangalore", "sf", "east", "west", "central"}
 
 
+# ---------------------------------------------------------------- pay
+
+_PAY = re.compile(r"([$£€])\s?(\d{2,3}(?:,\d{3})|\d{2,3}(?:\.\d)?\s?k)(?:\.\d\d)?\s*(?:USD|EUR|GBP|CAD)?\s*(?:-|–|—|to|and)\s*"
+                  r"(?:[$£€])?\s?(\d{2,3}(?:,\d{3})|\d{2,3}(?:\.\d)?\s?k)\b", re.I)
+
+
+def pay_from_text(text: str) -> str:
+    """The yearly range a career page writes in its description ('$176,000 - $231,000'), or ''."""
+    def num(x: str) -> int:
+        x = x.lower().replace(",", "").strip()
+        return int(float(x[:-1]) * 1000) if x.endswith("k") else int(x)
+
+    for m in _PAY.finditer(text or ""):
+        low, high = num(m[2]), num(m[3])
+        if 25_000 <= low < high <= 900_000 and high <= low * 3:
+            return f"{m[1]}{low:,} – {m[1]}{high:,}"
+    return ""
+
+
 # ---------------------------------------------------------------- one job
 
 def work_out(title: str, company: str, raw_text: str, *, listed: bool, poster_name: str = "", summary: str = "",
-             role_category: str = "", level: str = "", min_years: Optional[int] = None) -> dict:
+             role_category: str = "", level: str = "", min_years: Optional[int] = None, pay: str = "") -> dict:
     if listed:
         t = clean_listed(title)
     else:
@@ -340,6 +378,7 @@ def work_out(title: str, company: str, raw_text: str, *, listed: bool, poster_na
         if company.lower() in ("unknown", "n/a", "none", "remote", "confidential", "gmail", "direct hire", "a company") \
                 or company.lower().endswith(".bsky.social"):
             company = ""
+    company = company_name(company)
     t = (t or title or "Open role")[:300]
     field = fields.classify(t, raw_text or summary or "", role_category or "")
     return {
@@ -348,6 +387,7 @@ def work_out(title: str, company: str, raw_text: str, *, listed: bool, poster_na
         "exp_years": years_needed(t, level or "", min_years),
         "group_key": group_key(company, t),
         "visa": visa.offers(raw_text, t),
+        "salary_range": pay or (pay_from_text(raw_text) if listed else ""),
         "quality_v": VERSION,
     }
 
@@ -364,14 +404,16 @@ def for_dict(job: dict) -> dict:
     return {**job, **work_out(job.get("title", ""), job.get("company", "") or "", job.get("raw_text", "") or "",
                               listed=_listed(job.get("is_hidden"), job.get("source", "")), poster_name=job.get("poster_name", "") or "",
                               summary=job.get("summary", "") or "", role_category=job.get("role_category", "") or "",
-                              level=job.get("level", "") or "", min_years=job.get("min_years"))}
+                              level=job.get("level", "") or "", min_years=job.get("min_years"),
+                              pay=job.get("salary_range", "") or "")}
 
 
 def apply(job) -> None:
     """A stored job, in place."""
     for k, v in work_out(job.title or "", job.company or "", job.raw_text or "", listed=_listed(job.is_hidden, job.source),
                          poster_name=job.poster_name or "", summary=job.summary or "",
-                         role_category=job.role_category or "", level=job.level or "", min_years=job.min_years).items():
+                         role_category=job.role_category or "", level=job.level or "", min_years=job.min_years,
+                         pay=job.salary_range or "").items():
         if getattr(job, k) != v:
             setattr(job, k, v)
 

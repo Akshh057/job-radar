@@ -38,7 +38,7 @@ def test_sonar_cards_favour_remote_us_jobs_with_pay(client):
     home = client.get("/").text
     start = home.index('<section class="sh"')
     hero = home[start:home.index("</section>", start)]
-    assert "Paid Remote Role" in hero and "$120,000 – $150,000" in hero
+    assert "Paid Remote Role" in hero and "$120K–$150K" in hero
     assert "Bengaluru Office Role" not in hero
 
 
@@ -46,8 +46,8 @@ def test_the_live_sites_sections_sit_under_the_hero(client):
     _remote_us("https://linkedin.com/posts/s1", "Growth Lead", raw_text="We are hiring a growth lead, DM me")
     home = client.get("/").text
     assert home.index('<section class="sh"') < home.index('id="try"')
-    for part in ("data-try-form", "Finds hidden jobs", "One post, three minutes.", "Picked up this week",
-                 "Start free.", "What job seekers ask us.", "Someone is posting your next job right"):
+    for part in ("New this week", "We take you to a", "data-try-form", "Free to search.", "What is a hidden job?",
+                 "Continue with Google"):
         assert part in home, part
 
 
