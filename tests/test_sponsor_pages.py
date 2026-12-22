@@ -73,6 +73,9 @@ def test_role_and_city_pages(c):
     sm = c.get("/sitemap.xml").text
     assert "/visa-sponsorship-jobs/software/new-york<" in sm and "/h1b-sponsors<" in sm and "/hiring/stripe<" in sm
     assert "/visa-sponsorship-jobs/data/austin<" not in sm
+    h1b = c.get("/sitemap-h1b.xml").text
+    assert "/hiring/stripe</loc><lastmod>" in h1b and "/h1b-sponsors<" in h1b and "/jobs/" not in h1b
+    assert "/sitemap-h1b.xml" in c.get("/robots.txt").text
 
 
 def test_list_of_sponsors(c):

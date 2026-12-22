@@ -1183,12 +1183,11 @@ def offline(request: Request):
 def robots():
     private = "Disallow: /app\nDisallow: /company\nDisallow: /auth\nDisallow: /login\nDisallow: /screen\nDisallow: /admin\nDisallow: /boost\nDisallow: /try\n"
     ai = "".join(f"User-agent: {b}\nAllow: /\n{private}\n" for b in AI_BOTS)
-    return f"User-agent: *\n{private}\n{ai}Sitemap: {get_settings().base_url}/sitemap.xml\n"
+    return f"User-agent: *\n{private}\n{ai}Sitemap: {get_settings().base_url}/sitemap.xml\nSitemap: {get_settings().base_url}/sitemap-h1b.xml\n"
 
 
 @router.get("/sitemap.xml")
 def sitemap(s: Session = Depends(get_db)):
-    base = get_settings().base_url
     urls: list[tuple[str, str]] = [
         (u, "") for u in (
             "/", "/jobs", "/funded-startups", "/us-jobs", "/us-hidden-jobs", "/new-grad-jobs", "/visa-sponsorship-jobs",
@@ -1227,6 +1226,22 @@ def sitemap(s: Session = Depends(get_db)):
     # A page listed twice (e.g. /us-jobs is fixed here and live in routes_discover) is listed once.
     seen: set[str] = set()
     urls = [(u, lm) for u, lm in urls if not (u in seen or seen.add(u))]
+    return _sitemap_xml(urls)
+
+
+@router.get("/sitemap-h1b.xml")
+def sitemap_h1b(s: Session = Depends(get_db)):
+    """The sponsor pages on their own, so they aren't one part in five of a list of job posts, and Search Console
+    counts how many of them Google has indexed."""
+    from sonar.web import routes_sponsors
+
+    today = datetime.now(timezone.utc).date().isoformat()  # their job lists change every day
+    return _sitemap_xml([(p, today) for p in routes_sponsors.live_pages(s)]
+                        + [("/blog/companies-that-sponsor-h1b-hiring-now-2026", "")])
+
+
+def _sitemap_xml(urls: list[tuple[str, str]]) -> Response:
+    base = get_settings().base_url
     body = "".join(
         f"<url><loc>{base}{u}</loc>{f'<lastmod>{lm}</lastmod>' if lm else ''}</url>"
         for u, lm in urls
