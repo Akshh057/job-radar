@@ -63,7 +63,7 @@ def wanted(job: Job) -> bool:
 
 def candidates(s: Session, key: str, limit: int) -> list[Job]:
     since = datetime.now(timezone.utc) - MAX_AGE
-    rows = s.scalars(select(Job).where(~Job.posted_channels.contains([key]), Job.posted_at >= since,
+    rows = s.scalars(select(Job).where(~Job.posted_channels.contains([key]), Job.posted_at >= since, Job.rank > 0,
                                        Job.remote.is_(True), Job.market.in_(FOREIGN_MARKETS),
                                        Job.company != "", Job.title != "")
                      .order_by(Job.is_hidden.desc(), Job.posted_at.desc()).limit(300))

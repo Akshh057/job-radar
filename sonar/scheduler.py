@@ -10,7 +10,7 @@ import logging
 import threading
 import time
 
-from sonar import fields, payments
+from sonar import fields, payments, quality
 from sonar.channels import broadcast, social
 from sonar.db import session_scope
 from sonar.queue import enqueue
@@ -35,6 +35,7 @@ def schedule() -> list[tuple[str, int, bool]]:
         ("followups_scan", 1800, True),
         ("daily_digest", 900, s.free_alerts == "digest"),  # each free user once a day, in their morning
         ("checkout_reminders", 900, bool(s.resend_api_key and s.email_from)),  # one email per unfinished checkout
+        ("fetch_logos", 300, True),  # company logos for the job lists, a few dozen at a time
         ("cleanup", 86400, True),
     ]
 
@@ -56,6 +57,8 @@ def run(tick: float = 10.0) -> None:
             try:
                 with session_scope() as s:
                     fields.backfill(s)
+                with session_scope() as s:
+                    quality.backfill(s)  # titles, experience and repeats, after a rule change
                 last["job_fields"] = now
             except Exception:
                 log.exception("could not fill job fields")

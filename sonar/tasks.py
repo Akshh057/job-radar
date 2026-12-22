@@ -246,6 +246,13 @@ def _find_referrers(payload: dict) -> None:
                    buttons=[{"label": "Apply for me", "data": f"af:{payload['job_id']}"}])
 
 
+@handler("fetch_logos")
+def _fetch_logos(payload: dict) -> None:
+    from sonar.services import logos
+
+    logos.fetch()
+
+
 @handler("cleanup")
 def _cleanup(payload: dict) -> None:
     from sqlalchemy import text

@@ -75,7 +75,7 @@ def is_bot(request: Request) -> bool:
 
 
 # Filters with a small set of values; anything else (a search, junk) isn't kept.
-_PARAMS = {"page", "field", "city", "type", "role", "market", "remote", "posted"}
+_PARAMS = {"page", "field", "city", "type", "role", "market", "remote", "posted", "exp"}
 # Campaign/attribution query params don't change the HTML (PostHog reads them in JS;
 # same_origin_posts saves ?ref= in the session before pagecache runs).
 _TRACKING_PARAMS = {"ref", "utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "fbclid", "gclid"}

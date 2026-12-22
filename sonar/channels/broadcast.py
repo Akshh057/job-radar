@@ -305,7 +305,7 @@ def message(job: Job) -> str:
 
 def candidates(s: Session, ch: Channel, limit: int) -> list[Job]:
     since = datetime.now(timezone.utc) - MAX_AGE
-    rows = s.scalars(select(Job).where(~Job.posted_channels.contains([ch.key]), Job.posted_at >= since,
+    rows = s.scalars(select(Job).where(~Job.posted_channels.contains([ch.key]), Job.posted_at >= since, Job.rank > 0,
                                        Job.company != "", Job.title != "")
                      .order_by(Job.is_hidden.desc(), Job.posted_at.desc()).limit(600))
     out = []

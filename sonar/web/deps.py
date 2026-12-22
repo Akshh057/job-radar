@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from sonar.db import get_db
 from sonar.fmt import indian_digits
 from sonar.models import User
+from sonar.services import logos
 from sonar.settings import get_settings
 
 templates = Jinja2Templates(directory=os.path.join(os.path.dirname(__file__), "templates"))
@@ -88,6 +89,7 @@ def clean_loc(loc: Optional[str], remote: bool = False) -> str:
     parts = [p.strip() for p in (loc or "").split(",") if p.strip()]
     seen: list[str] = []
     for p in parts:
+        p = p.title() if p.islower() else p  # "bengaluru"
         if p.lower() not in {x.lower() for x in seen}:
             seen.append(p)
     cleaned = ", ".join(seen)
@@ -144,7 +146,10 @@ def job_tags(job) -> list[str]:
         tags.append(jt)
     if getattr(job, "remote", False):
         tags.append("Remote")
-    if getattr(job, "level", "") == "fresher":
+    years = getattr(job, "exp_years", None)
+    if years:
+        tags.append(f"{years}+ years")
+    elif getattr(job, "level", "") == "fresher":
         tags.append("Fresher")
     src = getattr(job, "source", "") or ""
     if getattr(job, "is_hidden", False):
@@ -159,7 +164,7 @@ def job_tags(job) -> list[str]:
 templates.env.filters.update(pay_range=pay_range, job_tags=job_tags)
 templates.env.filters.update(indian=indian_digits, age=age_label, band=age_band, slug=slugify, inr=inr, clean=clean_text,
                              status_word=status_word, ist=ist, clean_loc=clean_loc, concise_reasons=concise_reasons)
-templates.env.globals.update(settings=get_settings, now=lambda: datetime.now(timezone.utc))
+templates.env.globals.update(logo_url=logos.logo_url, settings=get_settings, now=lambda: datetime.now(timezone.utc))
 
 
 def current_user(request: Request, s: Session = Depends(get_db)) -> Optional[User]:

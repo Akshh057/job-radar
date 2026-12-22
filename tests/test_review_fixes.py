@@ -77,7 +77,7 @@ def test_date_filter_drops_the_h1_count_and_is_kept_by_the_form(client):
     assert 'class="h1-count"' not in r.text
     assert '<input type="hidden" name="posted" value="24h">' in r.text
     tabs = client.get("/jobs?posted=7d").text
-    assert 'href="/jobs?market=india&posted=7d"' in tabs
+    assert 'href="/jobs?market=india&amp;posted=7d"' in tabs
 
 
 def test_job_page_counts_a_visit_and_shows_one_pay_figure(client):

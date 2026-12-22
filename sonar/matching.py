@@ -239,6 +239,11 @@ def score(job: Job, p: Profile) -> Fit:
     if known and (too_senior := _too_senior(job.title or "", yrs)):
         return Fit(0, blocked=too_senior)
 
+    if job.rank == 0:  # sonar.quality: the post never says what the job is
+        return Fit(0, blocked="unclear job title")
+    if known and yrs < 2 and (job.exp_years or 0) > yrs + 1:
+        return Fit(0, blocked=f"needs {job.exp_years}+ years")
+
     jm = job.market or "india"
     wanted = set(effective_markets(p))
     if is_foreign_regional_remote(job.location or "", wanted):

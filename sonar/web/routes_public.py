@@ -14,18 +14,19 @@ from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
-from sqlalchemy import and_, func, or_, select, update
+from sqlalchemy import and_, case, func, literal, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, defer
 
 import extractor as heuristics
 from sonar import fields as job_fields
+from sonar import quality
 from sonar.db import get_db
 from sonar.markets import (
     ALL_CITIES, CITIES_BY_MARKET, CITY_ALIASES, INDIAN_CITIES, MARKET_LABELS, MARKETS, US_CITIES,
 )
 from sonar.models import AlertSubscription, FeaturedSubmission, Job
-from sonar.services import contact
+from sonar.services import contact, logos
 from sonar.settings import get_settings
 from sonar.web.deps import current_user, render, slugify
 from sonar.web.pagecache import BOT_UA as _BOT_UA
@@ -70,15 +71,51 @@ def _norm_company_sql(col):
     return func.regexp_replace(stripped, r"[^a-z0-9]+", "", "g")
 
 
+# People type these several ways; a search finds all of them.
+_SAME_WORDS = (
+    (r"\bfull[ -]?stack\b", ("full stack", "fullstack")), (r"\bfront[ -]?end\b", ("frontend", "front end")),
+    (r"\bback[ -]?end\b", ("backend", "back end")), (r"\b(?:sde|swe)\b", ("software engineer", "sde", "swe")),
+    (r"\bml\b", ("ml", "machine learning")), (r"\bdev ?ops\b", ("devops", "site reliability")),
+)
+
+
+def _search_query(q: str):
+    """The search as a tsquery, with other spellings of the same job ("fullstack", "full stack")."""
+    ways = [q]
+    if '"' not in q and len(q) <= 100:
+        for rx, forms in _SAME_WORDS:
+            if re.search(rx, q, re.I):
+                ways = [re.sub(rx, f, q, flags=re.I) for f in forms]
+                break
+    return func.websearch_to_tsquery("english", " or ".join(ways))
+
+
+def _exp_where(band: str):
+    """Jobs for someone with this much experience (sonar.quality.BANDS). A plain "Software Engineer"
+    whose post gives no years counts as 2-4: too open for a fresher, too junior for the rest."""
+    _, low, high = quality.BANDS[band]
+    inside = and_(Job.exp_years >= low, Job.exp_years <= high) if high is not None else Job.exp_years >= low
+    entry = Job.level.in_(("fresher", "intern"))
+    if band == "0-1":
+        return and_(or_(inside, and_(Job.exp_years.is_(None), entry)), or_(Job.min_years.is_(None), Job.min_years < 2))
+    if band == "2-4":
+        return or_(inside, and_(Job.exp_years.is_(None), ~entry))
+    return inside
+
+
 def _job_where(s: Session, q: str = "", market: str = "", city: str = "", job_type: str = "", role: str = "",
                level: str = "", remote: bool = False, funded: bool = False, days: int = 30,
-               extra=None, field: str = "", city_exact: bool = False, open_to: str = ""):
+               extra=None, field: str = "", city_exact: bool = False, open_to: str = "", exp: str = ""):
     """The WHERE clause shared by every job list (and the counts on landing pages).
 
     city_exact: match the city only through the cities list (indexed, and what landing page counts use).
     open_to: remote landing pages: jobs in that market plus worldwide ones, which are open to it too.
     """
-    conds = [_recent(days)]
+    conds = [_recent(days), Job.rank > quality.UNLISTED]  # no "Open role" rows
+    if not city:  # one opening posted for nine cities shows once here, and in each city's own list
+        conds.append(Job.is_repeat.is_(False))
+    if exp in quality.BANDS:
+        conds.append(_exp_where(exp))
     if field in job_fields.LABELS:
         conds.append(Job.field == field)
     if market == "global":
@@ -86,7 +123,7 @@ def _job_where(s: Session, q: str = "", market: str = "", city: str = "", job_ty
     elif market in MARKETS:
         conds.append(Job.market == market)
     if q:
-        conds.append(Job.search.op("@@")(func.websearch_to_tsquery("english", q)))
+        conds.append(Job.search.op("@@")(_search_query(q)))
     if open_to:
         conds.append(Job.market.in_((open_to, "global")))
     if city and city_exact:
@@ -98,10 +135,7 @@ def _job_where(s: Session, q: str = "", market: str = "", city: str = "", job_ty
     if role:
         conds.append(Job.role_category == role)
     if level:
-        conds.append(or_(Job.level.in_(level.split(",")), Job.level.is_(None)) if "" in level.split(",")
-                     else Job.level.in_(level.split(",")))
-        if "experienced" not in level:  # fresher and intern pages: nothing that asks for 2+ years
-            conds.append(or_(Job.min_years.is_(None), Job.min_years < 2))
+        conds.append(Job.level.in_(level.split(",")))
     if remote:
         conds.append(Job.remote.is_(True))
     if funded:
@@ -139,9 +173,9 @@ def _visitor_market(request: Request) -> str:
 def _query_jobs(s: Session, q: str = "", market: str = "", city: str = "", job_type: str = "", role: str = "",
                 level: str = "", remote: bool = False, funded: bool = False, page: int = 1, days: int = 30,
                 extra=None, field: str = "", posted: str = "", counts: Optional[dict] = None,
-                city_exact: bool = False, open_to: str = "", prefer_market: str = ""):
+                city_exact: bool = False, open_to: str = "", prefer_market: str = "", exp: str = ""):
     where = _job_where(s, q=q, market=market, city=city, job_type=job_type, role=role, level=level, remote=remote,
-                       funded=funded, days=days, extra=extra, field=field, city_exact=city_exact, open_to=open_to)
+                       funded=funded, days=days, extra=extra, field=field, city_exact=city_exact, open_to=open_to, exp=exp)
     if counts is not None:
         # One pass gives the count for every "Date posted" choice, so each chip can show its number.
         now = datetime.now(timezone.utc)
@@ -155,12 +189,39 @@ def _query_jobs(s: Session, q: str = "", market: str = "", city: str = "", job_t
         total = counts[""]
     else:
         total = s.scalar(select(func.count()).select_from(Job).where(where)) or 0
-    order = [Job.is_featured.desc(), Job.posted_at.desc()]
+    # Sort keys, smallest first.
+    day = func.date_trunc("day", Job.posted_at)
+    keys = [case((Job.is_featured, 0), else_=1)]
+    if q:  # the searched words in the title beat the same words somewhere in the description
+        keys.append(case((func.to_tsvector("english", Job.title).op("@@")(_search_query(q)), 0), else_=1))
+    keys.append(-func.extract("epoch", day))
     if not market and prefer_market in MARKETS:
-        # Show the visitor's own market first within each day; crawlers (no CF-IPCountry) see all markets chronologically.
-        order = [Job.is_featured.desc(), func.date_trunc("day", Job.posted_at).desc(),
-                 (Job.market == prefer_market).desc(), Job.posted_at.desc()]
-    jobs = s.scalars(select(Job).where(where).order_by(*order).offset((page - 1) * PAGE).limit(PAGE)).all()
+        # The visitor's own market first within each day; crawlers (no CF-IPCountry) see all markets.
+        keys.append(case((Job.market == prefer_market, 0), else_=1))
+    senior = literal(0)
+    if field == job_fields.TECH and not role:
+        # Software, data and AI work first; staff and director roles after the rest, unless the
+        # person picked an experience level.
+        core = Job.rank == quality.CORE
+        keys.append(case((core, 0), else_=1) if exp else case((and_(core, func.coalesce(Job.exp_years, 0) < 8), 0), (core, 1), else_=2))
+        if not exp:
+            senior = case((Job.exp_years >= 5, 1), else_=0)
+    if exp == "2-4":  # plain engineer titles before the "Senior" ones that ask for only 3 or 4 years
+        keys.append(case((Job.title.op("~*")(r"\m(senior|sr|lead|manager|architect|expert)\M"), 1), else_=0))
+    # Two jobs per company, then everyone else's, then its next two: one employer posting 50 roles
+    # in a day must not fill the page.
+    who = case((Job.company == "", Job.id), else_=func.lower(Job.company))
+    nth = func.row_number().over(partition_by=[who, *keys], order_by=[Job.posted_at.desc(), Job.id])
+    # Ids first, so sorting never drags every job's full text along.
+    a = select(Job.id, *[k.label(f"k{i}") for i, k in enumerate(keys)], ((nth - 1) / 2).label("turn"),
+               senior.label("senior"), Job.posted_at.label("at")).where(where).subquery()
+    by = [a.c[f"k{i}"] for i in range(len(keys))] + [a.c.turn]
+    # Tech, no level picked: senior and other roles take turns, so neither crowds the other out.
+    pos = func.row_number().over(partition_by=[*by, a.c.senior], order_by=[a.c.at.desc(), a.c.id])
+    order = [*by, pos, a.c.senior] if field == job_fields.TECH and not role and not exp else by
+    ids = s.scalars(select(a.c.id).order_by(*order, a.c.at.desc(), a.c.id).offset((page - 1) * PAGE).limit(PAGE)).all()
+    found = {j.id: j for j in s.scalars(select(Job).where(Job.id.in_(ids)))} if ids else {}
+    jobs = [found[i] for i in ids if i in found]
     return jobs, total
 
 
@@ -180,6 +241,11 @@ def _list(request: Request, s: Session, user, *, h1: str, title: str, descriptio
     posted = request.query_params.get("posted", "")
     posted = posted if posted in POSTED else ""
     counts: dict = {}
+    fixed_exp = bool(filters.get("exp"))  # fresher pages: the page itself is the experience level
+    asked = request.query_params.get("exp", "")
+    if asked in quality.BANDS and not fixed_exp:
+        filters["exp"] = asked
+    exp = filters.get("exp", "")
     jobs, total = _query_jobs(s, q=q, page=page, posted=posted, counts=counts,
                               prefer_market=_visitor_market(request), **filters)
     if callable(answer):  # landing pages: the answer sentence reuses the counts just made
@@ -195,13 +261,18 @@ def _list(request: Request, s: Session, user, *, h1: str, title: str, descriptio
             brief_badges[j.id] = lbl
     # "348 Software jobs in India (December 2026)": a count and the month in the title.
     seo_title = (f"{total:,} {title} ({month_year()})"
-                 if total > 0 and page == 1 and not q and not posted else title)
+                 if total > 0 and page == 1 and not q and not posted and (fixed_exp or not exp) else title)
     # Thin pages (fewer than min_index jobs) stay reachable but ask search engines not to index them.
     # A narrower date range is the same page cut down, so only the full 30 days is indexed.
-    noindex = bool(q) or bool(posted) or total < min_index or (page > 1 and not jobs)
+    noindex = bool(q) or bool(posted) or bool(exp and not fixed_exp) or total < min_index or (page > 1 and not jobs)
     kept = [(k, v) for k, v in request.query_params.multi_items() if k != "page" and v]
     # "Date posted" chips keep every other filter.
     other = [(k, v) for k, v in kept if k != "posted"]
+    # Experience chips, the same way.
+    no_exp = [(k, v) for k, v in kept if k != "exp"]
+    exp_links = [{"key": k, "label": lbl,
+                  "href": request.url.path + ("?" + urlencode(no_exp + ([("exp", k)] if k else [])) if no_exp or k else "")}
+                 for k, lbl in [("", "Any experience")] + [(k, v[0]) for k, v in quality.BANDS.items()]]
     posted_links = [{"key": k, "label": lbl, "count": counts.get(k, 0),
                      "href": request.url.path + ("?" + urlencode(other + ([("posted", k)] if k else [])) if other or k else "")}
                     for k, lbl in [("", "Last 30 days")] + [(k, v[1]) for k, v in POSTED.items()]]
@@ -210,7 +281,12 @@ def _list(request: Request, s: Session, user, *, h1: str, title: str, descriptio
     rest = [(k, v) for k, v in kept if k != "field"]
     field_urls = {f: request.url.path + (("?" + urlencode(rest + ([("field", f)] if f else []))) if rest or f else "")
                   for f in ("", *job_fields.LABELS)}
+    # Market tabs keep them too, except a city, which belongs to one market.
+    rest = [(k, v) for k, v in kept if k not in ("market", "city")]
+    market_urls = {m: request.url.path + (("?" + urlencode(([("market", m)] if m else []) + rest)) if rest or m else "")
+                   for m in ("", *MARKETS)}
     return render(request, "jobs_list.html", {
+        "market_urls": market_urls,
         "user": user, "jobs": jobs, "total": total, "page": page, "pages": max(1, -(-total // PAGE)),
         "h1": h1, "title": seo_title, "description": description, "canonical": canonical, "intro": intro,
         "q": q, "filters": filters, "roles": ROLE_LABELS, "city_slugs": sorted(set(CITY_SLUGS.values())),
@@ -218,6 +294,7 @@ def _list(request: Request, s: Session, user, *, h1: str, title: str, descriptio
         "pager_prefix": pager_prefix, "field_labels": job_fields.LABELS, "field_urls": field_urls,
         "brief_badges": brief_badges, "answer": answer, "related": related or [], "noindex": noindex,
         "h1_count": h1_count, "posted": posted, "posted_links": posted_links,
+        "exp": exp, "exp_links": [] if fixed_exp else exp_links,
     })
 
 
@@ -238,7 +315,7 @@ def home(request: Request, s: Session = Depends(get_db), user=Depends(current_us
         return RedirectResponse("/company" if user.role == "company" else "/app", 303)
 
     found = or_(Job.is_hidden.is_(True), Job.source.in_(_CAREER_SOURCES))
-    base = and_(_recent(7), found)
+    base = and_(_recent(7), found, Job.rank > quality.UNLISTED, Job.is_repeat.is_(False))
     week = s.scalar(select(func.count()).select_from(Job).where(base)) or 0
     recent = s.scalars(select(Job).where(base).order_by(Job.posted_at.desc()).limit(60)).all()
     recent = [contact.view(j, None) for j in recent]  # signed-out page: no poster contact
@@ -437,7 +514,7 @@ def try_demo(
     )
 
     # Fast indexed queries (uses ix_jobs_posted, defers heavy raw_text column, filters market & field in SQL).
-    market_conds = []
+    market_conds = [Job.rank > quality.UNLISTED]
     if chosen_market == "global":
         market_conds.append(or_(Job.market == "global", Job.remote.is_(True)))
     elif chosen_market in MARKETS:
@@ -575,7 +652,8 @@ def jobs(request: Request, market: str = "", city: str = "", type: str = "", rol
     where = f"in {city}" if city else (f"in {MARKET_LABELS[market]}" if market and market != "global" else ("(Remote)" if market == "global" else ""))
     bits = ["Funded startup" if funded else "", ROLE_LABELS.get(role, "") or ("Tech" if field == "tech" else ""),
             "internships" if type == "internship" else "jobs", where]
-    h1 = " ".join(b for b in bits if b).strip().capitalize() or "All jobs"
+    h1 = " ".join(b for b in bits if b).strip() or "All jobs"
+    h1 = "All jobs" if h1 == "jobs" else h1[0].upper() + h1[1:]
     title = "jobs from hiring posts and career pages" if h1 == "All jobs" else h1
     from sonar.web import routes_discover
 
@@ -583,6 +661,18 @@ def jobs(request: Request, market: str = "", city: str = "", type: str = "", rol
                  description="Fresh hiring posts from LinkedIn, X, Hacker News and company career pages across India, US, Europe and Remote.",
                  canonical="/jobs", market=market, city=city, job_type=type if type in ("internship", "full_time") else "",
                  role=role if role in ROLE_LABELS else "", remote=remote, funded=funded, field=field)
+
+
+@router.get("/logo/{key}")
+def company_logo(key: str, s: Session = Depends(get_db)):
+    """A company's logo, from our own copy (sonar.services.logos)."""
+    from sonar.models import CompanyLogo
+
+    row = s.get(CompanyLogo, key) if re.fullmatch(r"[a-z0-9]{1,120}", key) else None
+    if row is None or not row.image:
+        _404()
+    return Response(row.image, media_type=row.mime, headers={
+        "Cache-Control": "public, max-age=604800", "X-Content-Type-Options": "nosniff"})
 
 
 @router.get("/funded-startups")
@@ -630,14 +720,15 @@ def remote_internships(request: Request, s: Session = Depends(get_db), user=Depe
 
 @router.get("/fresher-jobs")
 @router.get("/fresher-jobs/{city_slug}")
-def fresher_jobs(request: Request, city_slug: Optional[str] = None, s: Session = Depends(get_db), user=Depends(current_user)):
+def fresher_jobs(request: Request, city_slug: Optional[str] = None, field: str = "", s: Session = Depends(get_db), user=Depends(current_user)):
     city = (CITY_SLUGS.get(city_slug) or _404()) if city_slug else ""
     where = f" in {city}" if city else " in India"
     return _list(request, s, user, h1=f"Fresher jobs{where}", title=f"Fresher jobs{where}: 0-1 years",
                  description=f"Entry-level and 2025/2026 batch openings{where}, straight from hiring posts.",
                  canonical=f"/fresher-jobs/{city_slug}" if city_slug else "/fresher-jobs",
                  market="india" if (not city or city in INDIAN_CITIES) else "",
-                 city=city, job_type="full_time", level="fresher,intern,")
+                 city=city, job_type="full_time", exp="0-1",
+                 field=field if field in job_fields.LABELS else "")
 
 
 @router.get("/hidden-jobs")
@@ -662,7 +753,7 @@ def us_hidden_jobs(request: Request, s: Session = Depends(get_db), user=Depends(
 
 @router.get("/new-grad-jobs")
 @router.get("/new-grad-jobs/{city_slug}")
-def new_grad_jobs(request: Request, city_slug: Optional[str] = None, s: Session = Depends(get_db), user=Depends(current_user)):
+def new_grad_jobs(request: Request, city_slug: Optional[str] = None, field: str = "", s: Session = Depends(get_db), user=Depends(current_user)):
     city = (CITY_SLUGS.get(city_slug) or _404()) if city_slug else ""
     if city and city not in US_CITIES:
         _404()
@@ -671,7 +762,8 @@ def new_grad_jobs(request: Request, city_slug: Optional[str] = None, s: Session 
                  title=f"US new grad jobs{where}: entry-level & 2026/2027 roles",
                  description=f"Fresh new grad, entry-level, and early-career openings{where} from founder posts, Hacker News, and startup career pages.",
                  canonical=f"/new-grad-jobs/{city_slug}" if city_slug else "/new-grad-jobs",
-                 market="us", city=city, job_type="full_time", level="fresher,intern,")
+                 market="us", city=city, job_type="full_time", exp="0-1",
+                 field=field if field in job_fields.LABELS else "")
 
 
 # Google Jobs needs a place for every posting: a jobLocation, or for remote roles the
@@ -772,6 +864,8 @@ def job_page(request: Request, job_id: str, slug: str = "", s: Session = Depends
         "hiringOrganization": {"@type": "Organization", "name": job.company or "Undisclosed"},
         "directApply": bool(job.direct_email),
     }
+    if logo := logos.logo_url(job.company):
+        ld["hiringOrganization"]["logo"] = get_settings().base_url.rstrip("/") + logo
     if job.min_years is not None:
         ld["experienceRequirements"] = {
             "@type": "OccupationalExperienceRequirements",
@@ -834,7 +928,8 @@ def _similar(s: Session, job: Job, n: int = 5) -> list:
     Two short queries ordered by date, so Postgres walks the posted_at index and stops after n,
     and only the four columns the page shows are read.
     """
-    base = [Job.id != job.id, Job.role_category == job.role_category, _recent(14)]
+    base = [Job.id != job.id, Job.rank > quality.UNLISTED, Job.is_repeat.is_(False),
+            Job.role_category == job.role_category, _recent(14)]
     tiers = [[Job.market == job.market, Job.level == job.level]] if job.level else []
     tiers += [[Job.market == job.market], []]
     rows: list = []
@@ -1102,7 +1197,7 @@ def api_hidden_jobs(limit: int = 100, days: int = 7, field: str = "", market: st
     lim = max(1, min(limit, 200))
     win = max(1, min(days, 14))
     base = get_settings().base_url.rstrip("/")
-    conds = [_recent(win), Job.is_hidden.is_(True)]
+    conds = [_recent(win), Job.is_hidden.is_(True), Job.rank > quality.UNLISTED]
     if market in MARKETS:
         conds.append(Job.market == market)
     if field in job_fields.LABELS:
@@ -1117,7 +1212,7 @@ def api_hidden_jobs(limit: int = 100, days: int = 7, field: str = "", market: st
     ).all()
     rows = [j for j in rows if not is_foreign_regional_remote(j.location or "")][:lim]
     if not rows:
-        fallback_conds = [_recent(win)]
+        fallback_conds = [_recent(win), Job.rank > quality.UNLISTED]
         if market in MARKETS:
             fallback_conds.append(Job.market == market)
         if field in job_fields.LABELS:

@@ -116,6 +116,7 @@ def _make(
     summary: str = "",
     poster_name: str = "",
     poster_headline: str = "",
+    company_logo: str = "",
 ) -> dict:
     title = (title or "").strip()[:300]
     company = clean_company(company or "")[:200]
@@ -142,6 +143,7 @@ def _make(
         "poster_name": (poster_name or company)[:200],
         "poster_headline": (poster_headline or "")[:300],
         "poster_url": "",
+        "company_logo": (company_logo or "")[:1000],
         "posted_at": posted,
     }
 
@@ -398,6 +400,7 @@ def himalayas_jobs(client: httpx.Client, pages: int = 5) -> list[dict]:
                 url=url,
                 title=title,
                 company=j.get("companyName") or "",
+                company_logo=j.get("companyLogo") or "",
                 location=loc,
                 remote=True,
                 salary_range=pay,
@@ -482,6 +485,7 @@ def jobicy_jobs(client: httpx.Client, count: int = 50) -> list[dict]:
             url=url,
             title=title,
             company=html.unescape(j.get("companyName") or ""),
+            company_logo=j.get("companyLogo") or "",
             location=loc,
             remote=True,
             salary_range=pay,

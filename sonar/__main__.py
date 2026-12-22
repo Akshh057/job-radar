@@ -80,6 +80,9 @@ def main() -> None:
     w.add_argument("--requeue-on-start", action="store_true",
                    help="single-worker servers: put tasks cut off by the last restart back in the queue")
     sub.add_parser("scheduler")
+    sub.add_parser("rework-jobs", help="apply the current job quality rules to every stored job")
+    lg = sub.add_parser("fetch-logos", help="look up logos for the companies with the most recent jobs")
+    lg.add_argument("--limit", type=int, default=60)
     sub.add_parser("migrate")
     sub.add_parser("scrape")
     sub.add_parser("seed-demo")
@@ -173,6 +176,22 @@ def main() -> None:
         from sonar.services.manager_finder import enrich_recent_jobs
 
         print(f"verified {enrich_recent_jobs(args.limit)} hiring-manager emails")
+    elif args.cmd == "rework-jobs":
+        from sonar import quality
+        from sonar.db import session_scope
+
+        total = 0
+        while True:
+            with session_scope() as s:
+                n = quality.backfill(s, 1000)
+            total += n
+            print(f"{total} jobs done", flush=True)
+            if not n:
+                break
+    elif args.cmd == "fetch-logos":
+        from sonar.services import logos
+
+        print(f"saved {logos.fetch(args.limit)} logos")
     elif args.cmd == "enrich-companies":
         from sonar.services.company_intel import enrich_recent_companies
 

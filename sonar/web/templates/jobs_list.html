@@ -7,12 +7,12 @@
 {% block canonical %}<link rel="canonical" href="{{ settings().base_url }}{{ canonical }}">{% endblock %}
 {% block page_head %}
   <h1>{% if h1_count and total and page == 1 and not q and not posted %}<span class="h1-count">{{ "{:,}".format(total) }}</span> {% endif %}{{ h1 }}</h1>
-  <p class="lede">{{ answer or intro or description }}</p>
+  <p class="lede{% if canonical == '/jobs' %} lede-any{% endif %}">{{ answer or intro or description }}</p>
   {% if canonical == '/jobs' %}
   <nav class="tabs market-tabs" aria-label="Market">
-    <a href="/jobs{% if q or posted %}?{% if q %}q={{ q|urlencode }}{% endif %}{% if q and posted %}&{% endif %}{% if posted %}posted={{ posted }}{% endif %}{% endif %}" {% if not filters.market %}aria-current="page"{% endif %}>All markets</a>
+    <a href="{{ market_urls[''] }}" {% if not filters.market %}aria-current="page"{% endif %}>All markets</a>
     {% for m in markets %}
-    <a href="/jobs?market={{ m }}{% if q %}&q={{ q|urlencode }}{% endif %}{% if posted %}&posted={{ posted }}{% endif %}" {% if filters.market == m %}aria-current="page"{% endif %}>{{ market_labels[m] }}</a>
+    <a href="{{ market_urls[m] }}" {% if filters.market == m %}aria-current="page"{% endif %}>{{ market_labels[m] }}</a>
     {% endfor %}
   </nav>
   {% endif %}
@@ -27,6 +27,7 @@
     {% if canonical == '/jobs' and filters.market %}<input type="hidden" name="market" value="{{ filters.market }}">{% endif %}
     {% if filters.field %}<input type="hidden" name="field" value="{{ filters.field }}">{% endif %}
     {% if posted %}<input type="hidden" name="posted" value="{{ posted }}">{% endif %}
+    {% if exp and exp_links %}<input type="hidden" name="exp" value="{{ exp }}">{% endif %}
     <div class="f-q"><label for="q">Search</label><input id="q" type="search" name="q" value="{{ q }}" placeholder="engineer, analyst, figma, sql…"></div>
     {% if canonical == '/jobs' %}
     <div><label for="city">City</label>
@@ -48,9 +49,13 @@
       {% for p in posted_links %}<a href="{{ p.href }}" {% if p.key == posted %}aria-current="page"{% endif %}{% if p.key %} rel="nofollow"{% endif %}>{{ p.label }} <span class="n">{{ "{:,}".format(p.count) }}</span></a>{% endfor %}
     </nav>
   </div>
-  {% if not user %}<div class="notice"><span>Get jobs like these on Telegram the minute they're posted, matched to your resume.</span><a class="btn btn-primary" rel="nofollow" href="/login?ref={{ canonical|replace('/', '') or 'jobs' }}">Get started free</a></div>{% endif %}
+  {% if exp_links %}<nav class="posted-tabs exp-tabs" aria-label="Experience">
+    {% for x in exp_links %}<a href="{{ x.href }}" rel="nofollow" {% if x.key == exp %}aria-current="page"{% endif %}>{{ x.label }}</a>{% endfor %}
+  </nav>{% endif %}
   {% if jobs %}
-    <ul class="feed">{% for j in jobs %}{{ job_row(j, badge=(brief_badges.get(j.id, '') if brief_badges else '')) }}{% endfor %}</ul>
+    <ul class="feed">{% for j in jobs %}{{ job_row(j, badge=(brief_badges.get(j.id, '') if brief_badges else '')) }}
+    {% if not user and loop.index == (5 if jobs|length > 5 else jobs|length) %}<li class="notice"><span>Get jobs like these on Telegram the minute they're posted, matched to your resume.</span><a class="btn btn-primary" rel="nofollow" href="/login?ref={{ canonical|replace('/', '') or 'jobs' }}">Get started free</a></li>{% endif %}
+    {% endfor %}</ul>
     {% if pages > 1 %}
     <nav class="pager" aria-label="Pages">
       {% if page > 1 %}<a class="btn" href="?{{ pager_prefix }}page={{ page-1 }}">Newer</a>{% endif %}

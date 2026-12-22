@@ -6,6 +6,7 @@
 {% block head %}{% if ld %}<script type="application/ld+json">{{ ld|safe }}</script>{% endif %}{% endblock %}
 {% set src = {'linkedin':'LinkedIn','x':'X','hn':'Hacker News','bluesky':'Bluesky','yc':'Y Combinator','remotive':'Remotive','remoteok':'RemoteOK','himalayas':'Himalayas','arbeitnow':'Arbeitnow','jobicy':'Jobicy','wwr':'We Work Remotely','greenhouse':'the company careers page','lever':'the company careers page','ashby':'the company careers page','smartrecruiters':'the company careers page'}.get(job.source, job.source) %}
 {% block main %}
+{% from "_macros.html" import company_logo %}
 <div class="wrap jd-grid">
   <header class="jd-hero">
     <div class="jd-eyebrow">
@@ -13,6 +14,7 @@
       <span class="sticker jd-age {{ job.posted_at|band }}" title="Posted {{ job.posted_at.strftime('%d %b, %H:%M UTC') }}">{{ job.posted_at|age }} old</span>
       {% if job.is_hidden %}<span class="jd-source is-hidden">Hidden job · {{ src }}</span>{% else %}<span class="jd-source">From {{ src }}</span>{% endif %}
     </div>
+    {% if job.company %}{{ company_logo(job.company, 'is-big') }}{% endif %}
     <h1 class="jd-title">{{ job.title }}</h1>
     <p class="jd-company">
       {% if job.company %}<a href="/hiring/{{ job.company|slug }}">{{ job.company }}</a>{% else %}Company not named{% endif %}

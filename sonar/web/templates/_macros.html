@@ -1,13 +1,17 @@
+{% macro company_logo(company, size='') -%}
+{% set src = logo_url(company) %}<span class="co-logo{% if size %} {{ size }}{% endif %}{% if not src %} tone-{{ (company or '?')|length % 5 }}{% endif %}" aria-hidden="true">{% if src %}<img src="{{ src }}" alt="" width="40" height="40" loading="lazy" decoding="async">{% else %}{{ (company or '?')[:1]|upper }}{% endif %}</span>
+{%- endmacro %}
 {% macro job_row(job, extra=None, fit=None, badge='') -%}
 <li class="row" id="job-{{ job.id }}">
-  <span class="sticker {{ job.posted_at|band }}" title="Posted {{ job.posted_at.strftime('%d %b, %H:%M UTC') }}">{{ job.posted_at|age }}</span>
+  {{ company_logo(job.company) }}
   <div class="row-main">
     <a class="row-title" href="/jobs/{{ job.id }}/{{ (job.title ~ ' ' ~ job.company)|slug }}">{{ job.title }}</a>
     <div class="row-sub">{% if job.is_featured %}<span class="tag">Featured</span> {% endif %}{% if badge %}<span class="tag">{{ badge }}</span> {% endif %}{{ job.company or 'Company not named' }} · {{ job.location|clean_loc(job.remote) }}</div>
-    {% if not (extra or fit) %}<div class="row-tags">{% for t in job|job_tags %}<span>{{ t }}</span>{% endfor %}</div>{% endif %}
+    {% if not (extra or fit) %}<div class="row-tags">{% if job.stipend_min or job.salary_range %}<span class="t-pay">{% if job.stipend_min %}{{ job.stipend_min|inr }}{% if job.stipend_max and job.stipend_max != job.stipend_min %}–{{ job.stipend_max|inr }}{% endif %}/mo{% elif job.salary_range %}{{ (job.salary_range|pay_range)[:24] }}{% endif %}</span>{% endif %}{% for t in job|job_tags %}<span>{{ t }}</span>{% endfor %}</div>{% endif %}
     {% if extra or fit %}<div class="why">{% if fit %}<span class="fit">{{ fit }}% fit</span>{% endif %}{% for r in extra or [] %}<span class="tag">{{ r }}</span>{% endfor %}</div>{% endif %}
   </div>
   <span class="row-pay">{% if job.stipend_min %}{{ job.stipend_min|inr }}{% if job.stipend_max and job.stipend_max != job.stipend_min %}–{{ job.stipend_max|inr }}{% endif %}<small>/mo</small>{% elif job.salary_range %}<small>{{ (job.salary_range|pay_range)[:24] }}</small>{% endif %}</span>
+  <span class="sticker {{ job.posted_at|band }}" title="Posted {{ job.posted_at.strftime('%d %b, %H:%M UTC') }}">{{ job.posted_at|age }}</span>
   {{ caller() if caller is defined else '' }}
 </li>
 {%- endmacro %}

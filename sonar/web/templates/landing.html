@@ -70,7 +70,7 @@
       </div>
       {% for f in radar %}{% set p = SPOTS[loop.index0] %}{% set t = TINT[loop.index0 % TINT|length] %}
       <a class="bc {{ p.side }} k{{ loop.index }}" href="{{ job_url(f) }}" style="left:{{ p.x }}%;top:{{ p.y }}%;--d:{{ p.d }}s">
-        <span class="bt"><span class="lg" style="background:{{ t[0] }};color:{{ t[1] }}" aria-hidden="true">{{ (f.company or f.title or '?')[:1]|upper }}</span><span class="bn">{{ f.company or 'Company not named' }}</span><em>{{ age(f) }}</em></span>
+        <span class="bt">{% if logo_url(f.company) %}<span class="lg" style="background:#fff" aria-hidden="true"><img src="{{ logo_url(f.company) }}" alt="" width="18" height="18" style="object-fit:contain;border-radius:3px"></span>{% else %}<span class="lg" style="background:{{ t[0] }};color:{{ t[1] }}" aria-hidden="true">{{ (f.company or f.title or '?')[:1]|upper }}</span>{% endif %}<span class="bn">{{ f.company or 'Company not named' }}</span><em>{{ age(f) }}</em></span>
         <b>{{ f.title }}</b>
         {% set pp = pay(f)|trim %}{% if pp %}<span class="p">{{ pp }}</span>{% endif %}
       </a>

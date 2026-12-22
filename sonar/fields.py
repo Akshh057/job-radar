@@ -134,6 +134,30 @@ _TECH = _re(
     r"robotics", r"computer science",
 )
 
+# Engineering of physical things: cars, planes, power, cables, buildings. Not what someone browsing
+# tech jobs is after, even with "systems", "test" or "hardware" in the title...
+_PHYSICAL = _re(
+    r"e-?axles?", r"axles?", r"powertrain", r"drivetrain", r"brak(?:e|ing)", r"chassis", r"vehicle", r"automotive", r"engine",
+    r"transmission", r"battery", r"batteries", r"inverters?", r"motors?", r"e-?drive", r"ev", r"hev", r"nvh", r"adas calibration",
+    r"avionics", r"aerospace", r"aircraft", r"aviation", r"flight", r"propulsion", r"spacecraft", r"satellites?", r"payload", r"gnc",
+    r"power electronics", r"high voltage", r"substation", r"switchgear", r"transformers?", r"solar", r"wind", r"turbines?",
+    r"fib(?:er|re)", r"splic(?:er|ing)", r"cabl(?:e|ing)", r"wiring", r"harness", r"telecom rigger", r"tower",
+    r"mechanical", r"civil", r"electrical", r"structural", r"thermal", r"optical", r"rf", r"hydraulics?", r"pneumatics?",
+    r"validation engineer", r"functional? safety", r"commissioning", r"field", r"technicians?", r"construction",
+    r"qa/qc", r"qc", r"inspector", r"inspection", r"welding", r"cad", r"bim", r"tekla", r"drafting", r"drafter",
+    r"process", r"production", r"plant", r"materials?", r"biomedical", r"medical devices?", r"pharma\w*", r"gmp",
+    r"mbom", r"ebom", r"homologation", r"calibration", r"packaging", r"tooling", r"injection mou?lding", r"cnc", r"hcc",
+    r"instrument cluster", r"pcba?", r"rail(?:way)?", r"signalling", r"marine", r"oil", r"gas", r"nuclear", r"lab",
+)
+# ...unless the work is plainly software, data or IT ("Avionics Software Engineer", "IT Field Technician").
+_SOFTWARE = _re(
+    r"software", r"developers?", r"programmer", r"sde", r"swe", r"sdet", r"full[- ]?stack", r"back[- ]?end", r"front[- ]?end",
+    r"data (?:engineer|scientist|science|analyst|architect|platform)", r"machine learning", r"ml", r"ai", r"computer vision",
+    r"dev ?ops", r"devsecops", r"sre", r"site reliability", r"cloud", r"platform engineer", r"embedded", r"firmware", r"vlsi", r"asic",
+    r"fpga", r"rtl", r"cyber ?security", r"security engineer", r"network engineer", r"product (?:manager|designer|owner)",
+    r"ui", r"ux", r"ui/ux", r"python", r"java", r"javascript", r"react", r"android", r"ios", r"sap", r"it", r"desktop support",
+)
+
 # "Engineer" with no other word, or only level words ("Senior Engineer II"), means software in practice.
 _ENGINEER = _re(r"engineer", r"engineers", r"engineering")
 _BUILDING_ARCHITECT = _re(r"landscape architect", r"interior architect", r"architectural", r"project architect",
@@ -186,6 +210,8 @@ def classify(title: str, text: str = "", role_category: str = "") -> str:
         return _context(text, role_category)
     if _HARD_NOT_TECH.search(t):
         return OTHER
+    if _PHYSICAL.search(t) and not _SOFTWARE.search(t):
+        return OTHER
     if _NOT_TECH.search(t):
         # "Salesforce Developer" never gets here: "sales" must be a whole word.
         return TECH if _STRONG_TECH.search(t) else OTHER
@@ -205,7 +231,7 @@ def of_job(job) -> str:
     Re-checks unmistakable non-tech titles so stale DB rows (e.g. 'Teaching and Non-Teaching Positions'
     stored before a classifier rule update) cannot masquerade as tech."""
     title = _clean(job.title or "")
-    if title and (_HARD_NOT_TECH.search(title) or (_NOT_TECH.search(title) and not _STRONG_TECH.search(title))):
+    if title and (_HARD_NOT_TECH.search(title) or (_PHYSICAL.search(title) and not _SOFTWARE.search(title)) or (_NOT_TECH.search(title) and not _STRONG_TECH.search(title))):
         return OTHER
     return getattr(job, "field", "") or classify(job.title or "", job.raw_text or job.summary or "",
                                                  job.role_category or "")

@@ -20,6 +20,7 @@ from sqlalchemy import (
     Index,
     Integer,
     LargeBinary,
+    SmallInteger,
     String,
     Text,
     UniqueConstraint,
@@ -210,6 +211,12 @@ class Job(Base):
     posted_channels: Mapped[list[str]] = mapped_column(ARRAY(String), default=list)  # channel keys: tech, general
     # tech | other (sonar.fields). '' until worked out; the scheduler fills it within a minute.
     field: Mapped[str] = mapped_column(String(10), default="", index=True)
+    # Worked out by sonar.quality from the title and post; quality_v says by which version of its rules.
+    rank: Mapped[int] = mapped_column(SmallInteger, default=2, server_default="2")  # 0 hidden, 1 core tech, 2 the rest
+    exp_years: Mapped[Optional[int]] = mapped_column(SmallInteger)
+    group_key: Mapped[str] = mapped_column(String(300), default="", server_default="", index=True)
+    is_repeat: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")  # a newer copy is shown
+    quality_v: Mapped[int] = mapped_column(SmallInteger, default=0, server_default="0", index=True)
     views_count: Mapped[int] = mapped_column(Integer, default=0)
     posted_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
     created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
@@ -331,6 +338,20 @@ class CompanyBrief(Base):
     is_recently_funded: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
     checked_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
     created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
+
+
+class CompanyLogo(Base):
+    """A company's logo, fetched once and served by us (sonar.services.logos)."""
+
+    __tablename__ = "company_logos"
+
+    company_key: Mapped[str] = mapped_column(String(120), primary_key=True)
+    company: Mapped[str] = mapped_column(String(200), default="")
+    source_url: Mapped[str] = mapped_column(String(1000), default="")  # a logo the job feed gave us
+    domain: Mapped[str] = mapped_column(String(200), default="")
+    image: Mapped[Optional[bytes]] = mapped_column(LargeBinary)  # None: looked for, not found
+    mime: Mapped[str] = mapped_column(String(40), default="")
+    checked_at: Mapped[Optional[datetime]] = mapped_column(TS)
 
 
 class ReferralRequest(Base):

@@ -16,7 +16,7 @@ from typing import Optional
 from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 
-from sonar import ai, career
+from sonar import ai, career, quality
 from sonar.markets import (
     ALL_CITIES, CITY_ALIASES, EUROPE_RE, FOREIGN_COUNTRY_RE, INDIA_RE, INDIAN_CITIES, US_RE, canonical_city,
     detect_market, extract_cities,
@@ -246,6 +246,7 @@ def _listed_fallback(base: dict, raw: dict) -> dict:
         "tags": skills[:6],
         "salary_range": (raw.get("salary_range") or "")[:100],
         "summary": summary,
+        "company_logo": raw.get("company_logo") or "",
         "direct_email": "",
         "apply_type": "link",
         "apply_contact": base["post_url"],
@@ -304,6 +305,10 @@ def save_job(job: dict) -> bool:
     not saved again. If the repost has an apply email and the original doesn't, the
     original gains it, so students can still apply by email.
     """
+    from sonar.services import logos
+
+    logo_url = job.pop("company_logo", "") if "company_logo" in job else ""
+    job = quality.for_dict(job)
     job = {**job, "dedupe_key": job.get("dedupe_key") or dedupe_key(job.get("company", ""), job.get("title", ""))}
     with session_scope() as s:
         dup = find_duplicate(s, job)
@@ -316,6 +321,9 @@ def save_job(job: dict) -> bool:
         res = s.execute(insert(Job).values(**job).on_conflict_do_nothing().returning(Job.id))
         if res.scalar() is None:  # already saved (rowcount would be -1 here, which is truthy)
             return False
+        quality.mark_repeats(s, [job["group_key"]])
+        if job.get("is_hidden") is False:
+            logos.want(s, job.get("company", ""), logo_url)
         if job.get("source") in ("linkedin", "x") and job.get("company"):
             from sonar.services import actions
 
@@ -499,6 +507,9 @@ def reextract_recent(limit: int = REEXTRACT_BATCH, days: float = 3) -> int:
                 continue
             for k, v in new.items():
                 setattr(job, k, v)
+            quality.apply(job)
+            s.flush()
+            quality.mark_repeats(s, [job.group_key])
             # Match again with the corrected fields; open matches made from the old guess go.
             s.execute(delete(Match).where(Match.job_id == jid, Match.status.in_(["new", "notified"])))
             enqueue(s, "match_job", {"job_id": jid}, dedupe_key=f"match_job:{jid}")

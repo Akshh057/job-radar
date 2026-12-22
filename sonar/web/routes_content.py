@@ -262,7 +262,7 @@ def role_city(request: Request, combo: str, s: Session = Depends(get_db), user=D
     return _list(request, s, user, h1=f"{label} jobs in {city} for freshers",
                  title=f"{label} jobs and internships in {city} for freshers",
                  description=f"Entry-level {label.lower()} jobs and internships in {city}, from hiring posts and career pages.",
-                 canonical=f"/roles/{combo}", role=role, city=city, level="fresher,intern,")
+                 canonical=f"/roles/{combo}", role=role, city=city, exp="0-1")
 
 
 # ---------------------------------------------------------------- off-campus drives

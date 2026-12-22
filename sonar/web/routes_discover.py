@@ -101,7 +101,7 @@ def _build(s: Session) -> dict[str, int]:
         data[path] = data.get(path, 0) + n
 
     rows = s.execute(select(Job.market, Job.role_category, Job.remote, func.count())
-                     .where(_recent(30)).group_by(Job.market, Job.role_category, Job.remote)).all()
+                     .where(_recent(30), Job.rank > 0, Job.is_repeat.is_(False)).group_by(Job.market, Job.role_category, Job.remote)).all()
     for market, role, remote, n in rows:
         if market in PLACES:
             prefix = PLACES[market][0]
@@ -115,7 +115,7 @@ def _build(s: Session) -> dict[str, int]:
                 add(f"/remote-jobs/{role}/{m}", n)
     # Counted the same way the city pages filter (the cities list), so the numbers match.
     city = func.unnest(Job.cities).label("city")
-    sub = select(city, Job.role_category.label("role")).where(_recent(30)).subquery()
+    sub = select(city, Job.role_category.label("role")).where(_recent(30), Job.rank > 0).subquery()
     for c, role, n in s.execute(select(sub.c.city, sub.c.role, func.count()).group_by(sub.c.city, sub.c.role)).all():
         if c in ALL_CITIES:
             add(f"/jobs-in/{slugify(c)}", n)

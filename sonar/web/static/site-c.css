@@ -426,3 +426,35 @@ body.job-page > main.plain { padding-top: clamp(1rem, 2vw, 1.75rem); }
 .row-title { font-size: 1.0625rem; }
 .feed .row:focus-within { background: var(--paper); }
 @media (max-width: 640px) { .list-head { align-items: start; } .posted-tabs a { font-size: .8125rem; padding: .3125rem .625rem; } }
+
+/* ---- Company logos and experience chips, Dec 2026 ---- */
+.co-logo { flex: none; width: 2.75rem; height: 2.75rem; border-radius: 10px; display: grid; place-items: center; overflow: hidden;
+  background: #fff; box-shadow: inset 0 0 0 1px var(--line); font-weight: 700; font-size: 1.125rem; line-height: 1; }
+.co-logo img { width: 2rem; height: 2rem; object-fit: contain; display: block; border-radius: 4px; }
+.co-logo.is-big { width: 3.5rem; height: 3.5rem; margin-bottom: .75rem; font-size: 1.375rem; }
+.co-logo.is-big img { width: 2.5rem; height: 2.5rem; }
+.co-logo.tone-0 { background: #ede9fe; color: #5b21b6; } .co-logo.tone-1 { background: #e0f2fe; color: #075985; }
+.co-logo.tone-2 { background: #dcfce7; color: #166534; } .co-logo.tone-3 { background: #ffedd5; color: #9a3412; }
+.co-logo.tone-4 { background: #fce7f3; color: #9d174d; }
+.exp-tabs { margin: 0 0 1rem; }
+.row-tags .t-pay { display: none; }
+.is-list .list-head { margin-bottom: .75rem; }
+@media (max-width: 760px) {
+  /* Jobs on the first screen: chips scroll sideways in one line instead of stacking */
+  .is-list .tabs, .is-list .posted-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; max-width: 100%; }
+  .is-list .tabs::-webkit-scrollbar, .is-list .posted-tabs::-webkit-scrollbar { display: none; }
+  .is-list .tabs a, .is-list .posted-tabs a { flex: none; white-space: nowrap; }
+  .is-list .ph h1 { font-size: 1.75rem; margin-top: 0; }
+  .is-list .lede-any { display: none; }
+  .is-list .market-tabs { margin-top: .75rem; }
+  .is-list .filters { grid-template-columns: 1fr 1fr; gap: .5rem; margin-top: .75rem; }
+  .is-list .filters .f-q { grid-column: 1 / -1; }
+  .is-list .f-q label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .is-list .filters.is-collapsed .f-toggle, .is-list .filters.is-collapsed .btn-primary { grid-column: auto; min-height: 2.75rem; padding: 0 .75rem; }
+  .is-list .list-head { gap: .5rem; }
+  .feed .co-logo { width: 2.5rem; height: 2.5rem; }
+  .feed > .row[id^="job-"] { flex-wrap: nowrap; }
+  .feed > .row[id^="job-"] .row-pay { display: none; }
+  .feed .row-tags .t-pay { display: inline; }
+}
+.feed > li.notice { margin: 0; border-radius: 0; }
