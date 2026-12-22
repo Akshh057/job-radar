@@ -15,7 +15,7 @@ from sonar.db import get_db
 from sonar.models import Job, User
 from sonar.settings import get_settings
 from sonar.web.deps import current_user, flash, render, require_user, templates
-from sonar.services import mailer
+from sonar.services import job_alerts, mailer
 from sonar.web.ratelimit import public_form_limit
 
 router = APIRouter()
@@ -100,6 +100,7 @@ def unsubscribe(request: Request, t: str = Form(""), s: Session = Depends(get_db
     user = s.get(User, uid) if uid is not None else None
     if user:
         user.email_opt_out = True
+        job_alerts.stop(s, (user.email or "").strip().lower())  # the page says we won't email again
     return render(request, "unsubscribe.html", {"valid": bool(user), "token": "", "done": bool(user)})
 
 

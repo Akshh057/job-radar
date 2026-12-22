@@ -45,6 +45,9 @@ def _clean():
     from sonar.web import routes_discover
 
     routes_discover.clear_cache()
+    from sonar.web import routes_sponsors
+
+    routes_sponsors.clear_cache()
     clear_try_cache()
     yield
     with db.session_scope() as s:

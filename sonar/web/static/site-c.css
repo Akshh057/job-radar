@@ -166,13 +166,14 @@ label.file-pick { display: flex; align-items: center; gap: .75rem; flex-wrap: wr
 .app-actions form { margin: 0; }
 
 /* Job detail page: tight above-the-fold layout with prominent sticky Apply card */
-body.job-page { position: relative; overflow-x: clip; }
-body.job-page::before {
-  content: ""; position: absolute; right: -12vw; top: -18rem; width: min(62vw, 760px); aspect-ratio: 1;
+body.job-page { position: relative; }
+body.job-page::before { /* as wide as the page: a box past the right edge makes phones scroll sideways */
+  content: ""; position: absolute; left: 0; right: 0; top: -18rem; height: min(62vw, 760px);
   pointer-events: none; z-index: 0;
   background:
     radial-gradient(closest-side at 38% 62%, rgba(255, 138, 92, .22), rgba(255, 179, 138, .08) 55%, transparent),
     radial-gradient(closest-side at 62% 44%, rgba(124, 77, 255, .26), rgba(176, 107, 255, .1) 60%, transparent);
+  background-size: min(62vw, 760px) 100%; background-position: right -12vw top; background-repeat: no-repeat;
 }
 body.job-page > .h-bar, body.job-page > main, body.job-page > footer { position: relative; z-index: 1; }
 body.job-page > main.plain { padding-top: clamp(1rem, 2vw, 1.75rem); }
@@ -564,3 +565,50 @@ body.pr-page { --page: 1120px; }
 @media (max-width: 1000px) { .fc-steps { grid-template-columns: 1fr 1fr; } } @media (max-width: 560px) { .fc-steps { grid-template-columns: 1fr; } }
 .prose h2 { font-size: 1.375rem; font-weight: 800; letter-spacing: -.03em; } .prose h3 { font-size: 1.125rem; font-weight: 700; }
 .jd-visa { margin: 0 0 1.75rem; padding: .875rem 1.125rem; border-radius: 12px; background: var(--mint-tint); color: #143d2a; font-size: 1rem; line-height: 1.5; } .jd-visa.is-no { background: var(--paper); color: var(--ink); }
+
+/* ================================================================== job alerts by email */
+.alert-box { display: flex; flex-wrap: wrap; align-items: center; gap: .875rem 1.5rem; margin: 0 0 1.5rem; padding: 1.125rem 1.25rem; border-radius: 16px; background: var(--blue-tint); }
+.alert-t { flex: 1 1 16rem; margin: 0; line-height: 1.4; }
+.alert-t strong { display: block; font-size: 1rem; letter-spacing: -.012em; }
+.alert-t span { font-size: .875rem; font-weight: 500; color: var(--ink-soft); }
+.alert-t a { color: var(--ink); }
+.alert-in { flex: 1 1 18rem; display: flex; gap: .5rem; min-width: 0; max-width: 28rem; }
+.alert-in label { flex: 1; min-width: 0; margin: 0; }
+.alert-in input { width: 100%; margin: 0; min-height: 2.75rem; }
+.alert-in .btn { flex: none; min-height: 2.75rem; }
+.alert-hp { position: absolute !important; left: -9999px; width: 1px !important; height: 1px !important; opacity: 0; }
+.feed > li.alert-row { padding: 0; }
+.feed > li.alert-row .alert-box { margin: 0; border-radius: 0; }
+.co-side .alert-box, .jd-side .alert-box { margin: 0; }
+.co-side .alert-in, .jd-side .alert-in { max-width: none; }
+
+.al { max-width: 44rem; }
+.al h1 { font-size: clamp(1.875rem, 1.3rem + 2vw, 2.5rem); line-height: 1.1; }
+.al .lede { overflow-wrap: anywhere; }
+.al-pro { margin: 1.75rem 0; } .al-pro h2 { margin-top: 0; font-size: 1.25rem; }
+.al-list { list-style: none; margin: 1.75rem 0; padding: 0; }
+.al-list li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .875rem 0; border-top: 1px solid var(--line); }
+.al-list li:last-child { border-bottom: 1px solid var(--line); }
+.al-list a { display: block; font-weight: 700; } .al-list form { flex: none; }
+
+/* one company */
+.co-head { display: flex; align-items: center; gap: 1.125rem; } .co-head h1 { margin: 0; }
+.ph .co-head + .lede { max-width: 60ch; }
+.co-grid { display: grid; gap: 2rem; grid-template-columns: minmax(0, 1fr); }
+.co-side { display: grid; gap: 1rem; align-content: start; }
+.co-side .card { margin: 0; } .co-side .card h2 { margin: 0 0 .5rem; font-size: 1.0625rem; letter-spacing: -.02em; }
+.co-side .card p:last-child { margin-bottom: 0; }
+.co-facts { margin: 0; } .co-facts div { display: flex; justify-content: space-between; gap: 1rem; padding: .5rem 0; border-top: 1px solid var(--line); }
+.co-facts div:first-child { border-top: 0; } .co-facts dt { color: var(--ink-soft); font-weight: 500; }
+.co-facts dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.co-main .sec-title { margin-top: 0; }
+@media (max-width: 979px) { /* the answer, then the alert, then the jobs; the rest below */
+  .co-grid { gap: 1rem; } .co-side { display: contents; } .co-first { order: -3; } .co-side .alert-box { order: -2; } .co-main { order: -1; margin: 1rem 0; }
+  .co-side .card { box-shadow: none; background: var(--paper); } .co-peers { margin-top: 1rem; } }
+@media (min-width: 980px) { .co-grid { grid-template-columns: minmax(0, 1fr) 21rem; } .co-peers { grid-column: 1 / -1; } }
+
+/* every sponsor */
+.sp-find { display: block; margin: 0 0 1rem; max-width: 24rem; } .sp-find input { width: 100%; }
+.sp-table .num { text-align: right; font-variant-numeric: tabular-nums; } .sp-table td:first-child { font-weight: 700; }
+.sp-table td { overflow-wrap: anywhere; vertical-align: middle; } .sp-table th { vertical-align: bottom; } .sp-table tr[hidden] { display: none; }
+@media (max-width: 640px) { .sp-wide { display: none; } .sp-table th, .sp-table td { padding: .75rem .875rem; } }

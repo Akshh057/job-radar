@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import job_row %}
+{% from "_macros.html" import job_row, alert_box %}
 {% block body_class %}is-list{% endblock %}
 {% block title %}{{ title }} · {{ settings().app_name }}{% endblock %}
 {% block description %}{{ description }}{% endblock %}
@@ -42,7 +42,8 @@
   <div class="jsplit" data-split>
     <div class="split-list">
     <ul class="feed">{% for j in jobs %}{{ job_row(j, badge=(brief_badges.get(j.id, '') if brief_badges else '')) }}
-    {% if not user and loop.index == (6 if jobs|length > 6 else jobs|length) %}<li class="notice"><span>Get new jobs like these on Telegram, matched to your resume.</span><a class="btn btn-primary" rel="nofollow" href="/login?ref={{ canonical|replace('/', '') or 'jobs' }}">Start free</a></li>{% endif %}
+    {% if alert %}{% if loop.index == (3 if jobs|length > 3 else jobs|length) %}<li class="alert-row">{{ alert_box(canonical, 'Get new ones by email', 'job_list', exp=exp, field=filters.field or '', user=user) }}</li>{% endif %}
+    {% elif not user and loop.index == (6 if jobs|length > 6 else jobs|length) %}<li class="notice"><span>Get new jobs like these on Telegram, matched to your resume.</span><a class="btn btn-primary" rel="nofollow" href="/login?ref={{ canonical|replace('/', '') or 'jobs' }}">Start free</a></li>{% endif %}
     {% endfor %}</ul>
     {% if pages > 1 %}
     <nav class="pager" aria-label="Pages">
@@ -74,4 +75,4 @@
   {% endif %}
 </div>
 {% endblock %}
-{% block scripts %}<script src="/static/site.js?v=19" defer></script><script src="/static/jobs.js?v=2" defer></script>{% endblock %}
+{% block scripts %}<script src="/static/site.js?v=20" defer></script><script src="/static/jobs.js?v=2" defer></script>{% endblock %}

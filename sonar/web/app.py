@@ -206,12 +206,13 @@ def create_app() -> FastAPI:
         return RedirectResponse(f"/login?next={quote(exc.next_url)}", status_code=303)
 
     from sonar.web import (
-        routes_admin, routes_apply, routes_auth, routes_company, routes_content, routes_discover, routes_payments,
-        routes_public, routes_screen, routes_student, routes_webhooks,
+        routes_admin, routes_alerts, routes_apply, routes_auth, routes_company, routes_content, routes_discover, routes_payments,
+        routes_public, routes_screen, routes_sponsors, routes_student, routes_webhooks,
     )
 
     app.include_router(routes_webhooks.router)
     app.include_router(routes_payments.router)
+    app.include_router(routes_alerts.router)
     app.include_router(routes_apply.router)
     app.include_router(routes_auth.router)
     app.include_router(routes_admin.router)
@@ -220,6 +221,7 @@ def create_app() -> FastAPI:
     app.include_router(routes_screen.router)
     app.include_router(routes_content.router)
     app.include_router(routes_discover.router)
+    app.include_router(routes_sponsors.router)
     app.include_router(routes_public.router)
 
     app.mount("/static", CachedStatic(directory=os.path.join(os.path.dirname(__file__), "static")), name="static")

@@ -3,7 +3,7 @@ title: Privacy policy
 description: What {app} collects, how we use Google and Gmail permissions, who sees your data, and how to delete it.
 ---
 
-*Last updated: November 2026*
+*Last updated: December 2026*
 
 This Privacy Policy explains how {legal_entity} ("{app}", "we", "our") collects, uses, stores, and protects your information when you use {app}.
 
@@ -13,6 +13,7 @@ This Privacy Policy explains how {legal_entity} ("{app}", "we", "our") collects,
 - **Profile and resume:** the resume PDF you upload, the structured text extracted from it, and the preferences you enter (college and graduation year if you add them, roles, markets, cities, experience, skills, and minimum pay).
 - **Gmail send permission (optional):** only if you explicitly click **Connect Gmail**, we request the `https://www.googleapis.com/auth/gmail.send` scope so {app} can send job applications, referral requests, and follow-up emails from your own Gmail address. We **never** request read or metadata permissions and **cannot read, list, modify, or delete** any messages in your mailbox.
 - **Chat channels (optional):** your Telegram or WhatsApp identifier and messages you send to our bot if you connect chat alerts.
+- **Email alerts (optional):** the email address you enter for a job alert, the job list you chose, the country your request came from, and when you confirmed or stopped it. We send nothing but the confirmation link until you open it, and every alert has a link that stops it.
 - **Activity:** jobs you save, skip, apply to, or request referrals for, and the application statuses you record.
 
 ## How we use your data

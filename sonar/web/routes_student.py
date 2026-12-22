@@ -17,7 +17,7 @@ from sonar.channels.bot import connect_code
 from sonar.db import get_db
 from sonar.markets import ALL_CITIES, CITIES_BY_MARKET, MARKET_LABELS, MARKETS, effective_markets
 from sonar.models import (
-    Application, ChannelLink, InterviewInvite, Job, Match, Profile, ReferralRequest, ResumeFile, SavedJob, Screening,
+    AlertSubscription, Application, ChannelLink, InterviewInvite, Job, Match, Profile, ReferralRequest, ResumeFile, SavedJob, Screening,
     Task, User,
 )
 from sonar.queue import enqueue
@@ -725,6 +725,9 @@ def export_data(user: User = Depends(require_user), s: Session = Depends(get_db)
                               for r in s.scalars(select(ReferralRequest).where(ReferralRequest.user_id == user.id))],
         "saved_jobs": [job(j) for j in s.scalars(select(Job).join(SavedJob, SavedJob.job_id == Job.id)
                                                  .where(SavedJob.user_id == user.id))],
+        "email_alerts": [{"list": a.keywords, "confirmed_at": iso(a.confirmed_at), "stopped_at": iso(a.stopped_at)}
+                         for a in s.scalars(select(AlertSubscription).where(
+                             AlertSubscription.email == (user.email or "").strip().lower()))],
         "chats": [{"channel": c.channel, "connected_at": iso(c.created_at)}
                   for c in s.scalars(select(ChannelLink).where(ChannelLink.user_id == user.id))],
     }
@@ -769,6 +772,7 @@ def delete_account(request: Request, confirm: str = Form(""), user: User = Depen
         return RedirectResponse("/app/settings", 303)
     p = s.get(Profile, user.id)
     path = p.resume_path if p else ""
+    s.execute(delete(AlertSubscription).where(AlertSubscription.email == (user.email or "").strip().lower()))
     s.execute(delete(User).where(User.id == user.id))
     s.flush()
     if path:

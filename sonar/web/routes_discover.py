@@ -143,7 +143,10 @@ def _group(title: str, links: list) -> Optional[dict]:
 
 def hub(s: Session) -> list[dict]:
     c = counts(s)
+    from sonar.web import routes_sponsors
+
     groups = [
+        *({**g, "title": f"US jobs at H-1B sponsors: {g['title'].lower()}"} for g in routes_sponsors._links(s)),
         _group("Jobs by country", [_link(c, f"/{p}", f"Jobs in {name}") for p, name in PLACES.values()]),
         _group("Remote jobs by role", [_link(c, f"/remote-jobs/{r}", f"Remote {lc(role_jobs(r))}") for r in ROLES]),
     ]
@@ -164,6 +167,14 @@ def links_for_job(s: Session, job: Job) -> list[dict]:
     c = counts(s)
     role = job.role_category if job.role_category in ROLES else ""
     out = []
+    if job.market == "us" and job.h1b and job.visa != "no":
+        from sonar.web import routes_sponsors
+
+        n = routes_sponsors.data(s)["pages"]
+        for path, label in ([(f"{routes_sponsors.BASE}/{role}", f"{role_jobs(role)} at H-1B sponsors")] if role else []) + \
+                [(routes_sponsors.BASE, "All US jobs at H-1B sponsors")]:
+            if path in n:
+                out.append({"href": path, "label": label, "count": n[path]})
     for city in (job.cities or [])[:2]:
         if city in ALL_CITIES:
             if role:

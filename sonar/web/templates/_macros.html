@@ -1,7 +1,7 @@
 {% macro company_logo(company, size='') -%}
 {% set src = logo_url(company) %}<span class="co-logo{% if size %} {{ size }}{% endif %}{% if not src %} tone-{{ (company or '?')|length % 5 }}{% endif %}" aria-hidden="true">{% if src %}<img src="{{ src }}" alt="" width="40" height="40" loading="lazy" decoding="async">{% else %}{{ (company or '?')[:1]|upper }}{% endif %}</span>
 {%- endmacro %}
-{% macro job_row(job, extra=None, fit=None, badge='') -%}
+{% macro job_row(job, extra=None, fit=None, badge='', show_h1b=True) -%}
 {% set pay = (job.stipend_min|inr ~ ('–' ~ job.stipend_max|inr if job.stipend_max and job.stipend_max != job.stipend_min else '') ~ '/mo') if job.stipend_min else job.salary_range|pay_short %}
 {% set place = job.location|loc_short(job.remote) %}
 <li class="row" id="job-{{ job.id }}">
@@ -13,7 +13,7 @@
       {%- if fit %}<span class="fit">{{ fit }}% fit</span>{% endif %}
       {%- if pay %}<span class="f-pay">{{ pay }}</span>{% endif %}
       {%- for f in job|row_facts %}<span>{{ f }}</span>{% endfor %}
-      {%- if job.visa == 'yes' %}<span class="f-good">Sponsors visas</span>{% elif job.market == 'us' and job.h1b and job.visa != 'no' %}<span class="f-good" title="H-1B petitions approved for {{ job.company }} in fiscal 2026 (USCIS)">{{ '{:,}'.format(job.h1b) }} H-1B in 2026</span>{% endif %}
+      {%- if job.visa == 'yes' %}<span class="f-good">Sponsors visas</span>{% elif show_h1b and job.market == 'us' and job.h1b and job.visa != 'no' %}<span class="f-good" title="H-1B petitions approved for {{ job.company }} in fiscal 2026 (USCIS)">{{ '{:,}'.format(job.h1b) }} H-1B in 2026</span>{% endif %}
       {%- if badge %}<span class="f-good">{{ badge }}</span>{% endif %}
       {%- if job.has_email %}<span class="f-good">Direct email</span>{% endif %}
       {%- if job.is_featured %}<span class="f-good">Featured</span>{% endif %}
@@ -23,4 +23,14 @@
   <time class="row-age{% if (now() - job.posted_at).total_seconds() < 21600 %} is-new{% endif %}" datetime="{{ job.posted_at.isoformat() }}" title="Posted {{ job.posted_at.strftime('%d %b, %H:%M UTC') }}">{{ job.posted_at|age }}</time>
   {{ caller() if caller is defined else '' }}
 </li>
+{%- endmacro %}
+{% macro alert_box(path, title, surface, exp='', field='', user=None) -%}
+{% if alerts_on() %}
+<form class="alert-box" method="post" action="/alerts" data-ph-event="alert_asked" data-ph-surface="{{ surface }}">
+  <p class="alert-t"><strong>{{ title }}</strong><span>Free once a week. <a href="/pricing">Pro</a> sends them through the day.</span></p>
+  <input type="hidden" name="path" value="{{ path }}">{% if exp %}<input type="hidden" name="exp" value="{{ exp }}">{% endif %}{% if field %}<input type="hidden" name="field" value="{{ field }}">{% endif %}
+  <input class="alert-hp" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+  <div class="alert-in"><label><span class="visually-hidden">Your email</span><input type="email" name="email" required maxlength="320" autocomplete="email" placeholder="Your email"{% if user and user.email %} value="{{ user.email }}"{% endif %}></label><button class="btn btn-primary" type="submit">Email me</button></div>
+</form>
+{% endif %}
 {%- endmacro %}

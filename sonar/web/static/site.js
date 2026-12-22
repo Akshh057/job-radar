@@ -186,3 +186,17 @@ document.addEventListener("change", (e) => {
   const form = e.target.closest("form[data-autosubmit]");
   if (form) form.requestSubmit();
 });
+
+/* <input data-filter="#rows"> hides the table rows whose first cell doesn't contain what is typed. */
+document.querySelectorAll("[data-filter]").forEach((box) => {
+  const rows = [...document.querySelectorAll(`${box.dataset.filter} > tr`)].map((tr) => [tr, tr.cells[0].textContent.toLowerCase()]);
+  const none = document.querySelector("[data-filter-empty]");
+  const run = () => {
+    const q = box.value.trim().toLowerCase();
+    let n = 0;
+    rows.forEach(([tr, name]) => { tr.hidden = !name.includes(q); if (!tr.hidden) n += 1; });
+    if (none) none.hidden = n > 0;
+  };
+  box.addEventListener("input", run);
+  if (box.value) run();
+});

@@ -598,7 +598,8 @@ Index(
 
 
 class AlertSubscription(Base):
-    """Email-only alert sign-ups from the public board (kept from v1)."""
+    """Job alerts by email, no account needed (sonar.services.job_alerts). `keywords` is the job list's own
+    address, e.g. "/visa-sponsorship-jobs/software?exp=0-1". Nothing is sent until confirmed_at is set."""
 
     __tablename__ = "alert_subscriptions"
     __table_args__ = (UniqueConstraint("email", "keywords"),)
@@ -609,6 +610,12 @@ class AlertSubscription(Base):
     keywords: Mapped[str] = mapped_column(String(300), default="")
     city: Mapped[str] = mapped_column(String(100), default="")
     market: Mapped[str] = mapped_column(String(20), default="india")
+    country: Mapped[str] = mapped_column(String(8), default="", server_default="")
+    ref_source: Mapped[str] = mapped_column(String(100), default="", server_default="")
+    confirm_sent_at: Mapped[Optional[datetime]] = mapped_column(TS)
+    confirmed_at: Mapped[Optional[datetime]] = mapped_column(TS)
+    stopped_at: Mapped[Optional[datetime]] = mapped_column(TS)
+    last_sent_at: Mapped[Optional[datetime]] = mapped_column(TS)
     created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
 
 

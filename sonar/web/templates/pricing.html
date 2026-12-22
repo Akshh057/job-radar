@@ -17,13 +17,13 @@
     <section class="pr-card" aria-labelledby="pr-free">
       <h2 id="pr-free">Free</h2>
       <p class="pr-price">{{ '₹0' if inr else '$0' }}</p>
-      <ul><li>Every job, with all filters</li><li>One list of matches a day</li><li>{{ settings().free_applies_per_day }} written applications a day</li><li>Referral finder, resume score and tracker</li></ul>
+      <ul><li>Every job, with all filters</li><li>One list of matches a day on Telegram</li><li>New jobs from any US or Europe list by email, once a week</li><li>{{ settings().free_applies_per_day }} written applications a day</li><li>Referral finder, resume score and tracker</li></ul>
       {% if not user %}<a class="btn" rel="nofollow" href="/login?ref=pricing">Start free</a>{% else %}<a class="btn" href="/app">See your matches</a>{% endif %}
     </section>
     <section class="pr-card pr-pro" aria-labelledby="pr-pro">
       <h2 id="pr-pro">Pro</h2>
       <p class="pr-price">{{ pay_price(plans[0][0]) }} <span>for {{ plans[0][1] }}</span></p>
-      <ul><li>Who posted each hidden job, their email and the original post</li><li>Matches on Telegram the minute they're found</li><li>Unlimited written applications*</li><li>Everything in Free</li></ul>
+      <ul><li>Who posted each hidden job, their email and the original post</li><li>New jobs by email through the day, like every new software job at an H-1B sponsor</li><li>Matches on Telegram the minute they're found</li><li>Unlimited written applications*</li><li>Everything in Free</li></ul>
       <div class="pr-buy">{% for p, label in plans %}{{ buy(p, label, loop.first) }}{% endfor %}</div>
       <p class="pr-note">One payment. It never renews, so there's nothing to cancel.</p>
     </section>
@@ -32,6 +32,7 @@
     <h2 id="pr-q">Before you pay</h2>
     <div>
       <details open><summary>Do I need an account first?</summary><p>No. Pay, then sign in with the email you paid with, and Pro is there.</p></details>
+      <details><summary>How do email alerts work?</summary><p>Open a list, like <a href="/visa-sponsorship-jobs">US jobs at H-1B sponsors</a>, and enter your email. Free sends what's new once a week. Pro checks through the day, sends at most one email an hour, and none from midnight to 6am New York time.</p></details>
       <details><summary>What happens when it ends?</summary><p>You're back on Free, and you keep your matches, applications and tracker. If you pay again early, the new days add on to what's left.</p></details>
       <details><summary>Does every hidden job have an email?</summary><p>No. Some posts ask you to message the poster or use a link. Pro shows whatever the post gives, and each job says "Direct email" when there is one.</p></details>
       {% if settings().trial_days %}<details><summary>Can I try Pro first?</summary><p>Yes, once, free for {{ '24 hours' if settings().trial_days == 1 else settings().trial_days ~ ' days' }}, from Settings. No card.</p></details>{% endif %}

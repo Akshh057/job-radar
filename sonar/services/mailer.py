@@ -1,7 +1,8 @@
 """Emails from HiringSonar itself (not from a student's Gmail), sent through Resend.
 
-Off until RESEND_API_KEY and EMAIL_FROM are set. Used for one thing today: a single
-"your checkout is still open" note to someone who started paying and didn't finish.
+Off until RESEND_API_KEY and EMAIL_FROM are set. Used for sign-in codes (sonar.services.email_login),
+job alerts (sonar.services.job_alerts) and a single "your checkout is still open" note to someone
+who started paying and didn't finish.
 """
 
 from __future__ import annotations
@@ -36,12 +37,14 @@ def enabled() -> bool:
     return bool(st.resend_api_key and st.email_from)
 
 
-def send(to: str, subject: str, text: str, *, unsubscribe_url: str = "") -> str:
-    """Send one plain-text email. Returns Resend's id."""
+def send(to: str, subject: str, text: str, *, unsubscribe_url: str = "", html: str = "") -> str:
+    """Send one email (plain text, plus HTML when given). Returns Resend's id."""
     st = get_settings()
     if not enabled():
         raise MailError("email not configured")
     body: dict = {"from": st.email_from, "to": [to], "subject": subject, "text": text}
+    if html:
+        body["html"] = html
     if st.support_email and not st.support_email.endswith("@example.com"):
         body["reply_to"] = st.support_email
     if unsubscribe_url:

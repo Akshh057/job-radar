@@ -138,6 +138,10 @@ class Settings(BaseSettings):
     # Emails from HiringSonar itself (checkout reminders), sent through Resend. Off until both are set.
     resend_api_key: str = ""
     email_from: str = ""  # e.g. "HiringSonar <hello@mail.hiringsonar.com>", on a domain verified in Resend
+    # Job alerts by email (sonar.services.job_alerts). Resend's free tier is 100 emails a day in all.
+    alert_emails_per_day: int = 60
+    alert_confirms_per_day: int = 25
+    email_postal_address: str = ""  # shown at the foot of alert emails; US law asks for one in marketing email
     legal_entity: str = "HiringSonar"
     legal_city: str = "India"
 

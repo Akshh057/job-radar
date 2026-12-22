@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% from "_macros.html" import alert_box %}
+{% block body_class %}sp-page{% endblock %}
+{% block title %}H-1B sponsors hiring now: {{ '{:,}'.format(rows|length) }} companies with {{ year }} approvals · {{ settings().app_name }}{% endblock %}
+{% block description %}{{ '{:,}'.format(rows|length) }} companies with open US jobs and H-1B petitions approved in fiscal {{ year }}, with how many were for people joining and how many jobs are open. From USCIS records.{% endblock %}
+{% block robots %}{% if rows|length < 5 %}<meta name="robots" content="noindex,follow">{% endif %}{% endblock %}
+{% block canonical %}<link rel="canonical" href="{{ settings().base_url }}/h1b-sponsors">{% endblock %}
+{% block page_head %}
+  <h1>H-1B sponsors hiring now</h1>
+  <p class="lede">{{ '{:,}'.format(rows|length) }} compan{{ 'y' if rows|length == 1 else 'ies' }} with H-1B petitions approved in fiscal {{ year }} and {{ '{:,}'.format(jobs) }} open US jobs. Updated {{ updated.strftime('%-d %B %Y') }}.</p>
+{% endblock %}
+{% block main %}
+<div class="wrap">
+  {{ alert_box(alert_path, 'Get new jobs at H-1B sponsors by email', 'sponsors', user=user) }}
+  <label class="sp-find"><span class="visually-hidden">Find a company</span><input type="search" placeholder="Find a company" autocomplete="off" data-filter="#sp-rows"></label>
+  <table class="table sp-table">
+    <thead><tr><th>Company</th><th class="num">Approved</th><th class="num sp-wide">For people joining</th><th class="num"><span class="sp-wide">Open </span>US jobs</th></tr></thead>
+    <tbody id="sp-rows">
+      {% for r in rows %}<tr><td><a href="/hiring/{{ r.slug }}">{{ r.name }}</a></td><td class="num">{{ '{:,}'.format(r.approved) }}</td><td class="num sp-wide">{{ '{:,}'.format(r.rec.hired) if r.rec else '' }}</td><td class="num">{{ r.jobs }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <p class="muted" data-filter-empty hidden>No sponsor by that name has a US job here right now.</p>
+  <div class="list-about">
+    <p class="lede-below">Approvals are USCIS records for October 2025 to September 2026, matched to each company by its legal name. When we aren’t sure two names are the same company, we leave it out. “For people joining” counts new H-1B hires and people moving from another employer, not renewals. Past approvals don’t promise sponsorship for one job.</p>
+    <nav class="related" aria-label="Jobs at H-1B sponsors">
+      {% for group in groups %}<section class="related-group"><h2>{{ group.title }}</h2>
+        <ul class="chip-links">{% for l in group.links %}<li><a href="{{ l.href }}">{{ l.label }}{% if l.count %} <span class="n">{{ '{:,}'.format(l.count) }}</span>{% endif %}</a></li>{% endfor %}</ul></section>{% endfor %}
+      <section class="related-group"><h2>All of them</h2><ul class="chip-links"><li><a href="/visa-sponsorship-jobs">US jobs at H-1B sponsors</a></li></ul></section>
+    </nav>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="/static/site.js?v=20" defer></script>{% endblock %}

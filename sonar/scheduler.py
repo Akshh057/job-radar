@@ -35,6 +35,7 @@ def schedule() -> list[tuple[str, int, bool]]:
         ("followups_scan", 1800, True),
         ("daily_digest", 900, s.free_alerts == "digest"),  # each free user once a day, in their morning
         ("checkout_reminders", 900, bool(s.resend_api_key and s.email_from)),  # one email per unfinished checkout
+        ("job_alerts", 600, bool(s.resend_api_key and s.email_from)),  # email alerts that are due
         ("fetch_logos", 300, True),  # company logos for the job lists, a few dozen at a time
         ("cleanup", 86400, True),
     ]

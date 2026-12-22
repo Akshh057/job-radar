@@ -51,7 +51,7 @@ MAX_FILES = 6000
 CLEAN_EVERY = 200  # writes between clean-ups
 
 _PATHS = re.compile(
-    r"^/(?:|jobs|us-jobs|europe-jobs|remote-jobs|remote-internships|hidden-jobs|us-hidden-jobs|new-grad-jobs|visa-sponsorship-jobs|off-campus-drives|blog|browse"
+    r"^/(?:|jobs|us-jobs|europe-jobs|remote-jobs|remote-internships|hidden-jobs|us-hidden-jobs|new-grad-jobs|visa-sponsorship-jobs(?:/[\w-]+){0,2}|h1b-sponsors|off-campus-drives|blog|browse"
     r"|funded-startups|india-jobs(?:/[\w-]+)?|(?:us|europe)-jobs/[\w-]+|remote-jobs/[\w-]+(?:/[\w-]+)?"
     r"|jobs-in/[\w-]+(?:/[\w-]+)?"
     r"|fresher-jobs(?:/[\w-]+)?|internships/[\w-]+|hiring(?:/[^/]+)?|roles/[\w-]+"

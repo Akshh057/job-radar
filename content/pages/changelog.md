@@ -5,6 +5,12 @@ description: Updates and improvements to {app}.
 
 Questions or something broken? Email {support_email}.
 
+## December 2026
+
+**Does this company sponsor H-1B?** Every company page now shows its H-1B petitions approved in fiscal 2026 from US government records, how many were for people joining, and what its open postings say. [See every sponsor hiring now](/h1b-sponsors).
+
+**Job alerts by email.** Enter your email under a US or Europe job list and we send what's new once a week, with no account. Pro sends it through the day.
+
 ## November 2026
 
 **Send-only Gmail.** Connecting Gmail now asks for one permission: send email as you. We can't read your mail, so follow-ups wait for your tap, and you mark replies in your tracker.

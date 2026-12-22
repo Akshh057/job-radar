@@ -112,7 +112,7 @@ def test_city_report_and_company_pages(client):
     assert r.status_code == 200 and "Fresher hiring in Pune" in r.text and "₹25,000" in r.text
     assert client.get("/reports/fresher-hiring/atlantis").status_code == 404
     c = client.get("/hiring/kestrel-pay")
-    assert c.status_code == 200 and "Kestrel Pay is hiring freshers" in c.text
+    assert c.status_code == 200 and "Jobs at Kestrel Pay" in c.text and "3 roles posted" in c.text
     assert client.get("/hiring/nobody-at-all").status_code == 404
     assert "/hiring/kestrel-pay" in client.get("/hiring").text
     sm = client.get("/sitemap.xml").text

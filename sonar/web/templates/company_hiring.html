@@ -1,34 +1,74 @@
 {% extends "base.html" %}
-{% from "_macros.html" import job_row %}
-{% block title %}{{ company }} fresher hiring: {{ jobs|length }} opening{{ 's' if jobs|length != 1 }} · {{ settings().app_name }}{% endblock %}
-{% block description %}{{ company }} posted {{ jobs|length }} fresher and intern opening{{ 's' if jobs|length != 1 }} in the last 60 days{% if cities %}, in {{ cities[:3]|join(', ') }}{% endif %}. Every fact below comes from the posts themselves.{% endblock %}
+{% from "_macros.html" import job_row, company_logo, alert_box %}
+{% set s_ = '' if total == 1 else 's' %}
+{% block body_class %}co-page{% endblock %}
+{% block title %}{% if rec %}Does {{ company }} sponsor H-1B? {{ '{:,}'.format(rec.approved) }} approved in {{ year }}{% if us %}, {{ us }} open US job{{ '' if us == 1 else 's' }}{% endif %}{% else %}{{ company }} jobs: {{ total }} open role{{ s_ }}{% if cities %} in {{ cities[:2]|join(', ') }}{% endif %}{% endif %} · {{ settings().app_name }}{% endblock %}
+{% block description %}{% if rec %}{{ company }} had {{ '{:,}'.format(rec.approved) }} H-1B petitions approved in fiscal {{ year }} (USCIS), {{ '{:,}'.format(rec.hired) }} of them for people joining the company.{% if us %} See its {{ us }} open US job{{ '' if us == 1 else 's' }} and what the postings say about sponsorship.{% endif %}{% else %}{{ company }} posted {{ total }} role{{ s_ }} in the last 60 days{% if cities %}, in {{ cities[:3]|join(', ') }}{% endif %}. See every one, with the date it was posted.{% endif %}{% endblock %}
 {% block canonical %}<link rel="canonical" href="{{ settings().base_url }}/hiring/{{ slug }}">{% endblock %}
 {% block page_head %}
-  <h1 class="h-long">{{ company }} is hiring freshers</h1>
-  <p class="lede">{{ jobs|length }} opening{{ 's' if jobs|length != 1 }} in the last 60 days{% if week %}, {{ week }} of them this week{% endif %}. Updated {{ updated.strftime('%d %b %Y') }}.</p>
-  <div class="ph-actions"><a class="btn btn-primary" rel="nofollow" href="/login?ref=company:{{ slug }}">Get {{ company }} openings first</a><a class="btn" href="/hiring">All companies</a></div>
+  <div class="co-head">{{ company_logo(company, 'is-big') }}
+  <h1 class="h-long">{% if rec %}Does {{ company }} sponsor H-1B?{% else %}Jobs at {{ company }}{% endif %}</h1></div>
+  {% if rec %}
+  <p class="lede">{{ company }} had <strong>{{ '{:,}'.format(rec.approved) }} H-1B petition{{ '' if rec.approved == 1 else 's' }} approved</strong> in fiscal {{ year }}, by US government (USCIS) records.
+    {% if us %}{{ 'It has' if total else '' }} {{ us }} US job{{ '' if us == 1 else 's' }} posted here in the last 60 days.{% else %}It has no US jobs posted here right now.{% endif %}</p>
+  {% else %}
+  <p class="lede">{{ total }} role{{ s_ }} posted in the last 60 days{% if week %}, {{ week }} this week{% endif %}.</p>
+  {% endif %}
 {% endblock %}
 {% block main %}
-<div class="wrap">
-  <div class="stats">
-    <div class="stat"><b>{{ jobs|length }}</b><span>openings, last 60 days</span></div>
-    <div class="stat"><b>{{ interns }}</b><span>internships</span></div>
-    <div class="stat"><b>{{ hidden }}</b><span>posted only on LinkedIn or X</span></div>
-    {% if pay_range %}<div class="stat"><b>{{ pay_range[0]|inr }}{% if pay_range[1] != pay_range[0] %}+{% endif %}</b><span>lowest stated pay a month{% if pay_range[1] != pay_range[0] %}, up to {{ pay_range[1]|inr }}{% endif %}</span></div>{% endif %}
+<div class="wrap co-grid">
+  <div class="co-main">
+    <h2 class="sec-title">{% if rec and us %}Open US jobs at {{ company }}{% elif total %}Open roles{% else %}No open roles right now{% endif %}</h2>
+    {% if jobs %}
+    <ul class="feed">{% for j in jobs %}{{ job_row(j, show_h1b=not rec) }}{% endfor %}</ul>
+    {% if total > jobs|length %}<p class="muted">Showing {{ jobs|length }} of {{ total }}. <a href="/jobs?q={{ company|urlencode }}">Search all {{ company }} jobs</a></p>{% endif %}
+    {% else %}
+    <p class="muted">We’ll email you when {{ company }} posts one.</p>
+    {% endif %}
   </div>
-  <div class="grid-2" style="margin-bottom:2.5rem">
-    <div class="card"><h2>What we know</h2>
+  <aside class="co-side">
+    {{ alert_box(alert_path, 'Get new ' ~ company ~ ' jobs by email', 'company', user=user) }}
+    {% if rec %}
+    <section class="card co-first" aria-labelledby="co-h1b">
+      <h2 id="co-h1b">H-1B record, fiscal {{ year }}</h2>
+      <dl class="co-facts">
+        <div><dt>Approved</dt><dd>{{ '{:,}'.format(rec.approved) }}</dd></div>
+        <div><dt>For people joining</dt><dd>{{ '{:,}'.format(rec.hired) }}</dd></div>
+        <div><dt>Renewals for staff</dt><dd>{{ '{:,}'.format(rec.renewal) }}</dd></div>
+        <div><dt>Denied</dt><dd>{{ '{:,}'.format(rec.denied) }}</dd></div>
+      </dl>
+      <p class="small muted">People joining: {{ '{:,}'.format(rec.new) }} new and {{ '{:,}'.format(rec.transfer) }} moving from another employer. The rest of the approvals are changes to existing petitions. Source: <a href="https://www.uscis.gov/tools/reports-and-studies/h-1b-employer-data-hub" rel="nofollow noopener" target="_blank">USCIS</a>, October 2025 to September 2026.</p>
+    </section>
+    {% endif %}
+    {% if us %}
+    <section class="card" aria-labelledby="co-says">
+      <h2 id="co-says">What its US postings say</h2>
+      <dl class="co-facts">
+        <div><dt>Offer sponsorship</dt><dd>{{ offers }}</dd></div>
+        <div><dt>Rule it out</dt><dd>{{ refuses }}</dd></div>
+        <div><dt>Don’t mention it</dt><dd>{{ us - offers - refuses }}</dd></div>
+      </dl>
+      <p class="small muted">{% if rec %}Past approvals don’t promise sponsorship for one job. Ask the recruiter early.{% else %}We couldn’t match {{ company }} to a USCIS record, so we can’t say whether it has sponsored before. Ask the recruiter.{% endif %}</p>
+    </section>
+    {% endif %}
+    {% if cities or roles or interns or hidden %}
+    <section class="card" aria-labelledby="co-know">
+      <h2 id="co-know">About these roles</h2>
       <ul class="tip-list">
-        {% if cities %}<li>Locations named: {{ cities|join(', ') }}.</li>{% endif %}
-        {% if roles %}<li>Kinds of roles: {{ roles|join(', ') }}.</li>{% endif %}
-        <li>Newest post: {{ jobs[0].posted_at|age }} ago.</li>
+        {% if roles %}<li>{{ roles|join(', ') }}</li>{% endif %}
+        {% if cities %}<li>{{ cities|join(', ') }}</li>{% endif %}
+        {% if remote %}<li>{{ remote }} remote</li>{% endif %}
+        {% if interns %}<li>{{ interns }} internship{{ '' if interns == 1 else 's' }}</li>{% endif %}
+        {% if hidden %}<li>{{ hidden }} found in a hiring post, not on a job board</li>{% endif %}
       </ul>
-    </div>
-    <div class="card"><h2>What we don’t know</h2>
-      <p class="muted" style="margin:0">Eligibility, test or drive dates and selection steps beyond what each post says. Open a post for its details, and apply soon: replies go to the earliest applicants.</p>
-    </div>
-  </div>
-  <h2 class="sec-title">Openings at {{ company }}</h2>
-  <ul class="feed">{% for j in jobs %}{{ job_row(j) }}{% endfor %}</ul>
+    </section>
+    {% endif %}
+  </aside>
+  {% if peers %}
+  <nav class="co-peers" aria-label="Similar sponsors">
+    <h2 class="sec-title">Sponsors of a similar size, hiring now</h2>
+    <ul class="chip-links">{% for c in peers %}<li><a href="/hiring/{{ c.slug }}">{{ c.name }} <span class="n">{{ '{:,}'.format(c.approved) }}</span></a></li>{% endfor %}<li><a href="/h1b-sponsors">Every sponsor hiring now</a></li></ul>
+  </nav>
+  {% endif %}
 </div>
 {% endblock %}

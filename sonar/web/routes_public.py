@@ -207,7 +207,8 @@ def _query_jobs(s: Session, q: str = "", market: str = "", city: str = "", job_t
         # The visitor's own market first within each day; crawlers (no CF-IPCountry) see all markets.
         keys.append(case((Job.market == prefer_market, 0), else_=1))
     senior = literal(0)
-    if field == job_fields.TECH and not role:
+    tech = field == job_fields.TECH and not role or role in ("software", "data")
+    if tech:
         # Software, data and AI work first; staff and director roles after the rest, unless the
         # person picked an experience level.
         core = Job.rank == quality.CORE
@@ -229,7 +230,7 @@ def _query_jobs(s: Session, q: str = "", market: str = "", city: str = "", job_t
     by = [a.c[f"k{i}"] for i in range(len(keys))] + [a.c.turn]
     # Tech, no level picked: senior and other roles take turns, so neither crowds the other out.
     pos = func.row_number().over(partition_by=[*by, a.c.senior], order_by=[a.c.at.desc(), a.c.id])
-    order = [*by, pos, a.c.senior] if field == job_fields.TECH and not role and not exp else by
+    order = [*by, pos, a.c.senior] if tech and not exp else by
     ids = s.scalars(select(a.c.id).order_by(*order, a.c.at.desc(), a.c.id).offset((page - 1) * PAGE).limit(PAGE)).all()
     found = {j.id: j for j in s.scalars(select(Job).where(Job.id.in_(ids)))} if ids else {}
     jobs = [found[i] for i in ids if i in found]
@@ -245,7 +246,7 @@ def _list(request: Request, s: Session, user, *, h1: str, title: str, descriptio
           intro: str = "", answer="", related: Optional[list] = None, min_index: int = 0, h1_count: bool = False,
           **filters):
     from sonar import ai
-    from sonar.services import company_intel
+    from sonar.services import company_intel, job_alerts, mailer
 
     page = max(1, int(request.query_params.get("page", 1) or 1))
     q = request.query_params.get("q", "")
@@ -322,6 +323,8 @@ def _list(request: Request, s: Session, user, *, h1: str, title: str, descriptio
         "h1_count": h1_count, "posted": posted, "posted_links": posted_links,
         "visa_href": visa_href if can_visa else "", "visa_on": visa_on,
         "exp": exp, "exp_links": [] if fixed_exp else exp_links,
+        # Lists that can be followed by email (not India's, and not a search, which an alert can't hold).
+        "alert": job_alerts.watch(canonical) if mailer.enabled() and not q else None,
     })
 
 
@@ -822,31 +825,6 @@ def us_hidden_jobs(request: Request, s: Session = Depends(get_db), user=Depends(
                  market="us", extra=Job.is_hidden.is_(True))
 
 
-def _top_sponsors(s: Session, n: int = 24) -> dict:
-    """Companies hiring in the US on the site now, by H-1B approvals last year."""
-    rows = s.execute(select(Job.company, func.max(Job.h1b)).where(
-        _recent(30), Job.market == "us", Job.rank > quality.UNLISTED, Job.h1b > 0, Job.visa != "no", Job.company != "")
-        .group_by(Job.company).having(func.count() >= 2).order_by(func.max(Job.h1b).desc()).limit(n)).all()
-    return {"title": "Hiring now, by H-1B approvals in 2026",
-            "links": [{"label": c, "href": f"/hiring/{slugify(c)}", "count": k} for c, k in rows]}
-
-
-@router.get("/visa-sponsorship-jobs")
-def visa_jobs(request: Request, field: str = "", s: Session = Depends(get_db), user=Depends(current_user)):
-    return _list(request, s, user, h1="US jobs at companies that sponsor H-1B",
-                 title="US jobs at H-1B sponsors, with each company's approvals",
-                 description="US jobs at companies that had H-1B petitions approved in fiscal 2026, or whose posting offers sponsorship. Postings that refuse are left out.",
-                 canonical="/visa-sponsorship-jobs",
-                 intro="These companies had H-1B petitions approved in fiscal 2026, by US government (USCIS) records, or say in "
-                       "the posting that they sponsor. Jobs whose posting refuses are left out. Past approvals don't promise "
-                       "sponsorship for one job, so ask the recruiter early.",
-                 market="us", visa="sponsors", min_index=5, field=field if field in job_fields.LABELS else "",
-                 related=[_top_sponsors(s), {"title": "More US jobs", "links": [
-                     {"label": "Software jobs, hiding ones that won't sponsor", "href": "/jobs?market=us&field=tech&visa=1", "count": 0},
-                     {"label": "New grad jobs", "href": "/new-grad-jobs", "count": 0},
-                     {"label": "Jobs posted by founders and hiring managers", "href": "/us-hidden-jobs", "count": 0}]}])
-
-
 @router.get("/new-grad-jobs")
 @router.get("/new-grad-jobs/{city_slug}")
 def new_grad_jobs(request: Request, city_slug: Optional[str] = None, field: str = "", s: Session = Depends(get_db), user=Depends(current_user)):
@@ -1005,6 +983,8 @@ def job_page(request: Request, job_id: str, slug: str = "", peek: str = "", s: S
                                                 "brief_badge": brief_badge,
                                                 "tg_channel": channel_for(job),
                                                 "bot": bot_user,
+                                                "role_label": routes_discover.lc(ROLE_LABELS[job.role_category])
+                                                if job.role_category in routes_discover.ROLES else "",
                                                 "canonical": f"/jobs/{job.id}/{slugify(job.title + ' ' + job.company)}"})
     if _is_human_get(request) and not peek:  # peek: the list opened it beside itself, nobody chose it yet
         # One atomic UPDATE at the very end: the row is locked only until the request commits,
@@ -1127,29 +1107,6 @@ def companies_hiring(request: Request, s: Session = Depends(get_db), user=Depend
     return render(request, "companies.html", {"user": user, "rows": rows})
 
 
-@router.get("/hiring/{company_slug}")
-def company_hiring(request: Request, company_slug: str, s: Session = Depends(get_db), user=Depends(current_user)):
-    jobs = s.scalars(
-        select(Job)
-        .options(defer(Job.raw_text), defer(Job.search), defer(Job.work_profile))
-        .where(_recent(60), Job.company != "", _company_slug() == company_slug)
-        .order_by(Job.posted_at.desc())
-        .limit(60)
-    ).all()
-    if not jobs:
-        _404()
-    company = jobs[0].company
-    week = sum(1 for j in jobs if j.posted_at >= datetime.now(timezone.utc) - timedelta(days=7))
-    cities = sorted({c for j in jobs for c in (j.cities or [])})
-    roles = sorted({ROLE_LABELS.get(j.role_category, "") for j in jobs if j.role_category} - {""})
-    pays = [j.stipend_min for j in jobs if j.stipend_min]
-    return render(request, "company_hiring.html", {
-        "user": user, "company": company, "jobs": jobs, "week": week, "cities": cities, "roles": roles,
-        "pay_range": (min(pays), max(pays)) if pays else None, "slug": company_slug,
-        "interns": sum(1 for j in jobs if j.job_type == "internship"),
-        "hidden": sum(1 for j in jobs if j.is_hidden), "updated": datetime.now(timezone.utc)})
-
-
 @router.get("/for-companies")
 def for_companies(request: Request, s: Session = Depends(get_db), user=Depends(current_user)):
     from sonar.models import Profile
@@ -1251,7 +1208,10 @@ def sitemap(s: Session = Depends(get_db)):
     urls += [(f"/new-grad-jobs/{slugify(c)}", "") for c in sorted(US_CITIES)]
     from sonar.web import routes_discover
 
+    from sonar.web import routes_sponsors
+
     urls += [(p, "") for p in sorted(routes_discover.live_pages(s))]
+    urls += [(p, "") for p in routes_sponsors.live_pages(s)]
     urls += [("/hiring", ""), ("/changelog", "")]
     urls += [(f"/reports/fresher-hiring/{slugify(c)}", "") for c in sorted(INDIAN_CITIES)]
     urls += [(f"/reports/us-new-grad-hiring/{slugify(c)}", "") for c in sorted(US_CITIES)]

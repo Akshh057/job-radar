@@ -16,6 +16,7 @@ import csv
 import re
 from functools import lru_cache
 from pathlib import Path
+from typing import NamedTuple, Optional
 
 YEAR = 2026
 FILE = Path(__file__).resolve().parent.parent / "data" / "h1b_2026.csv"
@@ -77,42 +78,70 @@ def key(name: str) -> str:
     return re.sub(r"\s+", "", _LEGAL.sub(" ", _words(name)))
 
 
+class Record(NamedTuple):
+    """One employer's petitions last year. `approved` is every kind; the next three are parts of it."""
+
+    approved: int = 0
+    new: int = 0       # "New employment": someone starting on an H-1B at this employer
+    transfer: int = 0  # "Change of employer": someone who moved here from another H-1B employer
+    renewal: int = 0   # "Continuation": the same person at the same employer
+    denied: int = 0
+
+    @property
+    def hired(self) -> int:
+        """People who joined on an H-1B, rather than staff whose paperwork was renewed or changed."""
+        return self.new + self.transfer
+
+    def plus(self, other: "Record") -> "Record":
+        return Record(*(a + b for a, b in zip(self, other)))
+
+
 @lru_cache(maxsize=1)
-def _table() -> tuple[dict[str, int], dict[str, int]]:
-    """(approvals by employer key, approvals by exact legal name). A "doing business as" name counts too,
+def _records() -> tuple[dict[str, Record], dict[str, Record]]:
+    """(record by employer key, record by exact legal name). A "doing business as" name counts too,
     unless it is short: "HEX INC DBA HEXTRONICS" is not Hex."""
-    by_key: dict[str, int] = {}
-    by_name: dict[str, int] = {}
+    by_key: dict[str, Record] = {}
+    by_name: dict[str, Record] = {}
     if not FILE.exists():
         return by_key, by_name
     with FILE.open(newline="", encoding="utf-8") as f:
         for r in csv.DictReader(f):
-            n, count = r["employer"], int(r["approved"])
-            by_name[n] = count
+            n = r["employer"]
+            rec = Record(*(int(r[k]) for k in Record._fields))
+            by_name[n] = rec
             parts = re.split(r"\b(?:d ?b ?a|dba|doing business as)\b", n, flags=re.I)
             keys = {key(n)} | {k for k in map(key, parts) if len(k) >= 5}
             for k in keys - {""}:
-                by_key[k] = by_key.get(k, 0) + count
+                by_key[k] = by_key.get(k, Record()).plus(rec)
     return by_key, by_name
 
 
 @lru_cache(maxsize=20000)
-def approved(company: str) -> int:
-    """H-1B petitions approved for this company in the last fiscal year; 0 when we aren't sure it's the same one."""
+def record(company: str) -> Optional[Record]:
+    """This company's petitions in the last fiscal year; None when we aren't sure it's the same one."""
     name = (company or "").strip().rstrip(",").lower()
     if not name or name in _NOT:
-        return 0
-    by_key, by_name = _table()
+        return None
+    by_key, by_name = _records()
     if name in _LEGAL_NAMES:
-        return sum(by_name.get(n, 0) for n in _LEGAL_NAMES[name])
+        total = Record()
+        for n in _LEGAL_NAMES[name]:
+            total = total.plus(by_name.get(n, Record()))
+        return total if total.approved else None
     k = key(company)
     if len(k) < 3:
-        return 0
+        return None
     if k in by_key:
         # One or two petitions under a short, common word ("MOTIVE INC") may well be someone else.
-        return by_key[k] if by_key[k] >= 3 or len(k) > 8 else 0
+        return by_key[k] if by_key[k].approved >= 3 or len(k) > 8 else None
     if len(k) >= 6:
         for w in _PLACE + (_KIND if len(k) >= _LONG else ()):
             if k + w in by_key:
                 return by_key[k + w]
-    return 0
+    return None
+
+
+def approved(company: str) -> int:
+    """H-1B petitions approved for this company in the last fiscal year; 0 when we aren't sure."""
+    rec = record(company)
+    return rec.approved if rec else 0

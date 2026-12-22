@@ -34,7 +34,7 @@ UNLISTED, CORE, REST = 0, 1, 2
 
 # Chips on the job lists: key -> (label, lowest years, highest years or None)
 BANDS: dict[str, tuple[str, int, Optional[int]]] = {
-    "0-1": ("Fresher, 0–1 years", 0, 1),
+    "0-1": ("Entry level, 0–1 years", 0, 1),
     "2-4": ("2–4 years", 2, 4),
     "5-7": ("5–7 years", 5, 7),
     "8+": ("8+ years", 8, None),

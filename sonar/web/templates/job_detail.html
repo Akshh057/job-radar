@@ -6,7 +6,7 @@
 {% block head %}{% if ld %}<script type="application/ld+json">{{ ld|safe }}</script>{% endif %}{% endblock %}
 {% set src = {'linkedin':'LinkedIn','x':'X','hn':'Hacker News','bluesky':'Bluesky','yc':'Y Combinator','remotive':'Remotive','remoteok':'RemoteOK','himalayas':'Himalayas','arbeitnow':'Arbeitnow','jobicy':'Jobicy','wwr':'We Work Remotely','greenhouse':'the company careers page','lever':'the company careers page','ashby':'the company careers page','smartrecruiters':'the company careers page'}.get(job.source, job.source) %}
 {% block main %}
-{% from "_macros.html" import company_logo %}
+{% from "_macros.html" import company_logo, alert_box %}
 <div class="wrap jd-grid">
   <header class="jd-hero">
     <div class="jd-eyebrow">
@@ -123,7 +123,10 @@
         {% endif %}
       {% endif %}
     </div>
-    {% if not user %}
+    {% set follow = alert_path_for(job) if alerts_on() else '' %}
+    {% if follow and not user %}
+    {{ alert_box(follow, ('US ' if job.market == 'us' else 'Europe ') ~ (role_label ~ ' ' if role_label else '') ~ 'jobs' ~ (' at H-1B sponsors' if '/visa-' in follow else '') ~ ', by email', 'job_detail', user=user) }}
+    {% elif not user %}
     <div class="card card-dark"><h2>Get jobs like this</h2>
       <p>New openings like this land in your chat the minute they're posted. Reply stop any time.</p>
       {% if bot %}<a class="btn btn-primary" style="width:100%" href="https://t.me/{{ bot }}?start=ref-job">Chat on Telegram</a>{% endif %}
@@ -176,7 +179,7 @@
     {% if job.summary and job.summary[:80] not in job.raw_text %}<p class="jd-summary">{{ job.summary }}</p>{% endif %}
     {% if job.market == 'us' and (job.visa or job.h1b) %}
     <div class="jd-visa{% if job.visa == 'no' %} is-no{% endif %}"><strong>{% if job.visa == 'no' %}This posting says no visa sponsorship.{% elif job.visa == 'yes' %}This posting offers visa sponsorship.{% else %}This posting doesn't mention visa sponsorship.{% endif %}</strong>
-      {% if job.h1b %}{{ job.company }} had {{ '{:,}'.format(job.h1b) }} H-1B {{ 'petition' if job.h1b == 1 else 'petitions' }} approved in fiscal 2026 (<a href="https://www.uscis.gov/tools/reports-and-studies/h-1b-employer-data-hub" rel="nofollow noopener" target="_blank">USCIS</a>).{% if not job.visa %} Ask the recruiter about this role.{% endif %}{% endif %}</div>
+      {% if job.h1b %}{{ job.company }} had <a href="/hiring/{{ job.company|slug }}">{{ '{:,}'.format(job.h1b) }} H-1B {{ 'petition' if job.h1b == 1 else 'petitions' }} approved in fiscal 2026</a>, by USCIS records.{% if not job.visa %} Ask the recruiter about this role.{% endif %}{% endif %}</div>
     {% endif %}
     <h2>What they're asking for</h2>
     {% if asks.experience or asks.degree or asks.skills %}

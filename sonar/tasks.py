@@ -212,6 +212,13 @@ def _checkout_reminders(payload: dict) -> None:
         mailer.remind_abandoned_checkouts(s)
 
 
+@handler("job_alerts")
+def _job_alerts(payload: dict) -> None:
+    from sonar.services import job_alerts
+
+    job_alerts.send_due()
+
+
 @handler("followups_scan")
 def _followups_scan(payload: dict) -> None:
     actions.process_followups()

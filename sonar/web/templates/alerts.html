@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Job alerts by email · {{ settings().app_name }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block main %}
+<div class="wrap al">
+{% if view == 'sent' %}
+  <h1>Check your inbox</h1>
+  <p class="lede">We sent a link to <strong>{{ asked.email }}</strong>. Open it to start “{{ asked.label }}”.</p>
+  <p class="muted">Not there in a minute? Look in spam. Wrong address? <a href="{{ asked.path }}">Go back</a> and enter it again.</p>
+{% elif view == 'stop' %}
+  {% if stopped %}
+  <h1>{% if every %}All your job alerts are off{% else %}That alert is off{% endif %}</h1>
+  <p class="lede">You can start one again from any job list.</p>
+  <a class="btn btn-primary" href="/visa-sponsorship-jobs">Browse jobs</a>
+  {% elif t %}
+  <h1>Stop this alert?</h1>
+  <p class="lede">“{{ label }}”</p>
+  <div class="btn-row">
+    <form method="post" action="/alerts/stop"><input type="hidden" name="t" value="{{ t }}"><button class="btn btn-primary" type="submit">Stop it</button></form>
+    <form method="post" action="/alerts/stop"><input type="hidden" name="t" value="{{ t }}"><input type="hidden" name="every" value="1"><button class="btn" type="submit">Stop all my alerts</button></form>
+  </div>
+  {% else %}
+  <h1>This link doesn’t work</h1>
+  <p class="lede">It may be old or cut short. Reply to the email and we’ll stop it for you.</p>
+  {% endif %}
+{% elif not email %}
+  <h1>Job alerts by email</h1>
+  <p class="lede">Open the link in any alert email to see yours, or <a href="/login?next=/alerts" rel="nofollow">sign in</a>.</p>
+  <a class="btn btn-primary" href="/visa-sponsorship-jobs">Start one from a job list</a>
+{% elif not rows %}
+  <h1>You have no job alerts</h1>
+  <p class="lede">Open a job list and enter your email to start one.</p>
+  <a class="btn btn-primary" href="/visa-sponsorship-jobs">US jobs at H-1B sponsors</a>
+{% else %}
+  <h1>{% if new %}Your alert is on{% else %}Your job alerts{% endif %}</h1>
+  <p class="lede">{% if new %}The first email is on its way to <strong>{{ email }}</strong>.{% else %}Sent to <strong>{{ email }}</strong>.{% endif %} {% if pro_until %}Pro is on until {{ pro_until.strftime('%-d %B') }}, so new jobs come through the day.{% else %}After that, new jobs come once a week.{% endif %}</p>
+  {% if not pro_until %}
+  {% set q = pay_quick(request) %}
+  {% if q %}
+  <section class="card al-pro" data-ph-view="paywall_viewed" data-ph-surface="alerts">
+    <h2>Get them the day they’re posted</h2>
+    <p>Pro sends new jobs through the day, at most one email an hour. It also shows who posted each hidden job, with their email when the post gives one.</p>
+    <div class="btn-row">
+      <form method="post" action="/alerts/pro" data-ph-event="checkout_started" data-ph-surface="alerts" data-ph-plan="{{ q.plan }}"><input type="hidden" name="t" value="{{ t }}"><input type="hidden" name="plan" value="{{ q.plan }}"><button class="btn btn-primary" type="submit">{{ q.price }} for {{ q.period }}</button></form>
+      {% if q.week %}<form method="post" action="/alerts/pro" data-ph-event="checkout_started" data-ph-surface="alerts" data-ph-plan="{{ q.week.plan }}"><input type="hidden" name="t" value="{{ t }}"><input type="hidden" name="plan" value="{{ q.week.plan }}"><button class="btn" type="submit">{{ q.week.price }} for 7 days</button></form>{% endif %}
+    </div>
+    <p class="small muted">One payment. It never renews.</p>
+  </section>
+  {% endif %}
+  {% endif %}
+  <ul class="al-list">
+    {% for tok, sub, w in rows %}
+    <li><div><a href="{{ w.path }}">{{ w.label }}</a><span class="muted small">{% if sub.last_sent_at %}Last email {{ sub.last_sent_at|age }} ago{% else %}First email on its way{% endif %}</span></div>
+      <form method="post" action="/alerts/stop"><input type="hidden" name="t" value="{{ tok }}"><button class="btn" type="submit" aria-label="Stop {{ w.label }}">Stop</button></form></li>
+    {% endfor %}
+  </ul>
+  <p class="muted small">Follow another list: <a href="/visa-sponsorship-jobs">H-1B sponsors</a>, <a href="/h1b-sponsors">one company</a>, <a href="/us-jobs">US jobs</a>, <a href="/europe-jobs">Europe jobs</a>.</p>
+{% endif %}
+</div>
+{% endblock %}

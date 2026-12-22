@@ -129,3 +129,26 @@ def test_fallback_reads_a_job_bot_post_correctly():
     assert ".NET" not in r["tags"] and ".net" not in [t.lower() for t in r["tags"]]
     assert extractor.extract_location_and_market("We're hiring a designer.") == ("", "global")  # not "remote"
     assert ".NET" in extractor.extract_tags("Backend role, C# and .NET 8")
+
+
+def test_us_jobs_at_h1b_sponsors_go_first(bsky):
+    from sonar import quality
+
+    _remote("https://x.com/acme/status/90")
+    us = dict(market="us", remote=False, location="New York, NY", cities=["New York"], is_hidden=False, source="greenhouse")
+    a = _remote("https://boards.example/1", company="Stripe", **us)
+    _remote("https://boards.example/2", company="Databricks", raw_text="We do not sponsor visas for this role.", **us)
+    _remote("https://boards.example/3", company="Silentco", **us)
+    with session_scope() as s:
+        quality.backfill(s)
+    with session_scope() as s:
+        assert social.post_fresh_jobs(s) == 1
+        assert "bsky" in s.get(Job, a).posted_channels
+    text = bsky[0]["text"]
+    assert "Senior Backend Engineer at Stripe" in text and "340 H-1B petitions approved in 2026 (USCIS)" in text
+    assert "📍 New York, NY" in text and "#H1B" in text and "#RemoteJobs" not in text and len(text) <= 280
+    assert "utm_campaign=h1b" in str(bsky[0])
+    with session_scope() as s:  # then the remote job: the refusal and the unknown company never go out
+        assert social.post_fresh_jobs(s) == 1
+        assert social.post_fresh_jobs(s) == 0
+    assert "at Acme" in bsky[1]["text"]

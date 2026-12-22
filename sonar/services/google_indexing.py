@@ -173,7 +173,9 @@ def index_recent_jobs(limit: int = 100) -> dict[str, int]:
 def index_seo_pages() -> dict[str, int]:
     """Submit high-value US & Global SEO/GEO landing pages and blog guides to IndexNow."""
     from sonar import content
+    from sonar.db import session_scope
     from sonar.markets import US_CITIES
+    from sonar.web import routes_sponsors
     from sonar.web.deps import slugify
 
     base = get_settings().base_url.rstrip("/")
@@ -188,6 +190,8 @@ def index_seo_pages() -> dict[str, int]:
     paths += [f"/reports/us-new-grad-hiring/{slugify(c)}" for c in sorted(US_CITIES)]
     paths += [f"/us-jobs/{r}" for r in ("software", "data", "product", "design", "marketing", "sales", "finance", "operations")]
     paths += [f"/blog/{p.slug}" for p in content.posts()]
+    with session_scope() as s:
+        paths += routes_sponsors.live_pages(s)
     urls = [f"{base}{p}" for p in dict.fromkeys(paths)]
     ok = len(urls) if indexnow_notify(urls) else 0
     return {"total": len(urls), "indexnow": ok}

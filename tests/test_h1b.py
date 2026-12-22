@@ -11,8 +11,15 @@ from tests.factories import make_job
 
 
 def test_totals_match_the_uscis_page():
-    _, names = h1b._table()
-    assert names["AMAZON COM SERVICES LLC"] == 12010 and names["GOOGLE LLC"] == 6163 and names["NVIDIA CORPORATION"] == 2436
+    _, names = h1b._records()
+    assert [names[n].approved for n in ("AMAZON COM SERVICES LLC", "GOOGLE LLC", "NVIDIA CORPORATION")] == [12010, 6163, 2436]
+
+
+def test_new_hires_are_told_apart_from_renewals():
+    google = h1b.record("Google")
+    assert (google.new, google.transfer, google.renewal, google.denied) == (2201, 1217, 2275, 85)
+    assert google.hired == 3418 and google.hired + google.renewal <= google.approved
+    assert h1b.record("Sierra") is None
 
 
 @pytest.mark.parametrize("company,count", [("Stripe", 340), ("OpenAI", 424), ("NVIDIA", 2436), ("Spotify", 92), ("Gusto,", 68), ("Walmart", 2392)])
@@ -26,7 +33,7 @@ def test_an_uncertain_company_shows_nothing(company):
 
 
 def test_every_hand_written_name_is_in_the_file():
-    _, names = h1b._table()
+    _, names = h1b._records()
     assert not [n for v in h1b._LEGAL_NAMES.values() for n in v if n not in names]
 
 
