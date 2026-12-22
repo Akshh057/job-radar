@@ -129,7 +129,7 @@ def llms_txt():
 - Applies from the job seeker's own Gmail; they choose send-now or review-first.
 - Every listing passes a scam check (fees, earn-per-day pitches, impersonation) before it is shown.
 - Candidates who aren't selected after an exclusive interview are told why.
-- Free plan: one daily digest of job matches and {s.free_applies_per_day} tailored applications a day; {s.trial_days}-day Pro trial with no card. Pro: instant alerts the minute roles are posted, ₹99 for 7 days or ₹299 for 30 days in India, and $5 for 7 days, $10 for 30 days or $99 a year everywhere else. New jobs from any US or Europe list also come by email with no account: weekly on Free, through the day on Pro.
+- Free plan: every job to read, {s.free_apply_links_per_week} company apply links a week, one daily digest of job matches and {s.free_applies_per_day} tailored applications a day; {s.trial_days}-day Pro trial with no card. Pro: every apply link, instant alerts the minute roles are posted, ₹99 for 7 days or ₹299 for 30 days in India, and $5 for 7 days, $10 for 30 days or $99 a year everywhere else. New jobs from any US or Europe list also come by email with no account: weekly on Free, through the day on Pro.
 
 ## Pages
 

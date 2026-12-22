@@ -9,7 +9,7 @@
 {% macro buy(plan, label, main) %}{% if pay_enabled(plan) %}
 <form method="post" action="{{ '/app/upgrade' if user and user.role == 'student' else '/pay/guest' }}" data-ph-event="checkout_started" data-ph-surface="pricing" data-ph-plan="{{ plan }}"><input type="hidden" name="plan" value="{{ plan }}"><button class="btn {{ 'pr-main' if main else 'pr-alt' }}" type="submit">{{ pay_price(plan) }} for {{ label }}</button></form>{% endif %}{% endmacro %}
 {% block page_head %}
-  <h1>Free to search. {{ pay_price(plans[0][0]) }} to go faster.</h1>
+  <h1>Free to search. {{ pay_price(plans[0][0]) }} to apply to all of it.</h1>
 {% endblock %}
 {% block main %}
 <div class="wrap pr">
@@ -17,13 +17,13 @@
     <section class="pr-card" aria-labelledby="pr-free">
       <h2 id="pr-free">Free</h2>
       <p class="pr-price">{{ '₹0' if inr else '$0' }}</p>
-      <ul><li>Every job, with all filters</li><li>One list of matches a day on Telegram</li><li>New jobs from any US or Europe list by email, once a week</li><li>{{ settings().free_applies_per_day }} written applications a day</li><li>Referral finder, resume score and tracker</li></ul>
+      <ul><li>Every job to read, with all filters</li><li>{{ settings().free_apply_links_per_week }} apply links a week</li><li>One list of matches a day on Telegram</li><li>New jobs from any US or Europe list by email, once a week</li><li>{{ settings().free_applies_per_day }} written applications a day</li><li>Referral finder, resume score and tracker</li></ul>
       {% if not user %}<a class="btn" rel="nofollow" href="/login?ref=pricing">Start free</a>{% else %}<a class="btn" href="/app">See your matches</a>{% endif %}
     </section>
     <section class="pr-card pr-pro" aria-labelledby="pr-pro">
       <h2 id="pr-pro">Pro</h2>
       <p class="pr-price">{{ pay_price(plans[0][0]) }} <span>for {{ plans[0][1] }}</span></p>
-      <ul><li>Who posted each hidden job, their email and the original post</li><li>New jobs by email through the day, like every new software job at an H-1B sponsor</li><li>Matches on Telegram the minute they're found</li><li>Unlimited written applications*</li><li>Everything in Free</li></ul>
+      <ul><li>The apply link on every job, on the company's own site</li><li>Who posted each hidden job, their email and the original post</li><li>New jobs by email through the day, like every new software job at an H-1B sponsor</li><li>Matches on Telegram the minute they're found</li><li>Unlimited written applications*</li><li>Everything in Free</li></ul>
       <div class="pr-buy">{% for p, label in plans %}{{ buy(p, label, loop.first) }}{% endfor %}</div>
       <p class="pr-note">One payment. It never renews, so there's nothing to cancel.</p>
     </section>

@@ -20,7 +20,7 @@ Students looking for internships, recent graduates, and experienced professional
 
 ## Price
 
-The free plan includes {free_applies} applications a day sent through us; everything else has no limit. See [pricing](/pricing).
+The free plan includes {free_links} company apply links a week and {free_applies} applications a day sent through us. See [pricing](/pricing).
 
 ## Open data
 

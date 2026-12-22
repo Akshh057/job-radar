@@ -13,7 +13,7 @@ from sonar.channels.bot import read_link_token
 from sonar.db import get_db
 from sonar.models import ChannelLink, Job, Profile, User
 from sonar import payments
-from sonar.services import email_login, gmail, invites
+from sonar.services import applies, email_login, gmail, invites
 from sonar.settings import get_settings
 from sonar.web.deps import current_user, flash, render, require_user
 from sonar.web.ratelimit import email_code_limit, signin_limit
@@ -154,7 +154,7 @@ def _after_sign_in(request: Request, s: Session, user: User) -> None:
     """Start the signed-in session, and hand over any Pro paid for before signing up."""
     paid_email = request.session.get("guest_paid_email", "")
     claimed = payments.claim_guest_pro(s, user)
-    request.session.clear()
+    applies.clear_session(request.session)
     request.session["uid"] = user.id
     if claimed:
         flash(request, f"Pro is on until {user.plan_until:%d %b}. Thanks for paying.")
@@ -248,5 +248,5 @@ def email_verify(request: Request, code: str = Form(""), s: Session = Depends(ge
 
 @router.post("/logout")
 def logout(request: Request):
-    request.session.clear()
+    applies.clear_session(request.session)
     return RedirectResponse("/", 303)

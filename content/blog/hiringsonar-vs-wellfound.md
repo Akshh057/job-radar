@@ -18,7 +18,7 @@ category: Comparisons
 | **Direct hiring-manager email** | Extracted directly from the post when shared | Hidden behind Wellfound's messaging inbox |
 | **Alert speed** | Instant Telegram/web alerts within minutes of posting (Pro) | Daily/weekly digest emails |
 | **Scam & ghost-job filtering** | Drops fee-based, impersonation, and stale reposts automatically | Relies on manual moderation |
-| **Pricing (US / Global)** | Free daily digest; 24-hour free Pro trial; $5 for 7 days, $10 for 30 days or $99 for a year | Free for job seekers (paid recruiter marketplace) |
+| **Pricing (US / Global)** | Free to read, with 3 apply links a week and a daily digest; 24-hour free Pro trial; $5 for 7 days, $10 for 30 days or $99 for a year | Free for job seekers (paid recruiter marketplace) |
 
 ## When Wellfound is better
 

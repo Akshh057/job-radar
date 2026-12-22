@@ -17,7 +17,7 @@ from sonar.channels.bot import connect_code
 from sonar.db import get_db
 from sonar.markets import ALL_CITIES, CITIES_BY_MARKET, MARKET_LABELS, MARKETS, effective_markets
 from sonar.models import (
-    AlertSubscription, Application, ChannelLink, InterviewInvite, Job, Match, Profile, ReferralRequest, ResumeFile, SavedJob, Screening,
+    AlertSubscription, Application, ApplyOpen, ChannelLink, InterviewInvite, Job, Match, Profile, ReferralRequest, ResumeFile, SavedJob, Screening,
     Task, User,
 )
 from sonar.queue import enqueue
@@ -725,6 +725,9 @@ def export_data(user: User = Depends(require_user), s: Session = Depends(get_db)
                               for r in s.scalars(select(ReferralRequest).where(ReferralRequest.user_id == user.id))],
         "saved_jobs": [job(j) for j in s.scalars(select(Job).join(SavedJob, SavedJob.job_id == Job.id)
                                                  .where(SavedJob.user_id == user.id))],
+        "apply_links_opened": [{"job": job(j), "opened_at": iso(at)} for j, at in s.execute(
+            select(Job, ApplyOpen.created_at).join(ApplyOpen, ApplyOpen.job_id == Job.id)
+            .where(ApplyOpen.user_id == user.id).order_by(ApplyOpen.created_at))],
         "email_alerts": [{"list": a.keywords, "confirmed_at": iso(a.confirmed_at), "stopped_at": iso(a.stopped_at)}
                          for a in s.scalars(select(AlertSubscription).where(
                              AlertSubscription.email == (user.email or "").strip().lower()))],

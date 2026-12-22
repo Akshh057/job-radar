@@ -77,7 +77,8 @@ def test_careers_page_jobs_stay_open(client):
     jid = make_job(url=url, title="Backend Engineer", is_hidden=False, source="greenhouse", apply_contact=url,
                    direct_email="", poster_name="")
     html = client.get(f"/jobs/{jid}").text
-    assert url in html and "Sign up to see the contact" not in html
+    # The whole job is open; its link is counted (tests/test_apply_limit.py).
+    assert f"/jobs/{jid}/go" in html and "Sign up to see the contact" not in html
 
 
 def test_api_and_homepage_leave_out_the_contact(client):

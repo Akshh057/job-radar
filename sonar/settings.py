@@ -156,6 +156,8 @@ class Settings(BaseSettings):
     digest_max_items: int = 5
     # Post-only jobs: the poster's name and how to reach them show only to Pro and trial users.
     contact_paywall: bool = True
+    # Career-page jobs: how many company apply links the free plan opens in any 7 days. 0 = no limit.
+    free_apply_links_per_week: int = 3
     trial_days: int = 1
     # Offer the free trial right at the contact lock too (job page, draft). Off: 17 trials there,
     # 15 grabbed one contact in a minute and left, none paid. The trial stays on Settings/Matches.

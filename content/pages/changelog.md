@@ -7,6 +7,8 @@ Questions or something broken? Email {support_email}.
 
 ## December 2026
 
+**Apply links.** Every job is still free to find and read. The free plan now opens {free_links} company apply links in any 7 days, and [Pro](/pricing) opens all of them.
+
 **Does this company sponsor H-1B?** Every company page now shows its H-1B petitions approved in fiscal 2026 from US government records, how many were for people joining, and what its open postings say. [See every sponsor hiring now](/h1b-sponsors).
 
 **Job alerts by email.** Enter your email under a US or Europe job list and we send what's new once a week, with no account. Pro sends it through the day.

@@ -667,7 +667,7 @@ def try_demo(
         raw = (raw_texts.get(j.id) or "")[:2800]
         jdict = {
             "id": j.id, "title": j.title, "company": j.company,
-            "raw_text": raw if shown is j else contact.redact(raw, j.poster_name),
+            "raw_text": raw if not shown.contact_locked else contact.redact(raw, j.poster_name),
             "summary": shown.summary, "skills": j.skills or [], "work_profile": j.work_profile or {},
             "poster_name": shown.poster_name, "post_url": shown.post_url, "direct_email": shown.direct_email,
             "apply_contact": shown.apply_contact,
@@ -915,6 +915,31 @@ def _job_description_html(job: Job, asks: dict) -> str:
     return "".join(parts) or _html.escape(job.title or "Open role")
 
 
+@router.get("/jobs/{job_id}/go")
+def job_apply_link(request: Request, job_id: str, s: Session = Depends(get_db), user=Depends(current_user)):
+    """Open the company's own page for a job. The free plan opens a few a week (sonar.services.applies)."""
+    from sonar.services import applies
+    from sonar.web.ratelimit import client_ip, hit
+
+    job = s.get(Job, job_id) or _404()
+    page = f"/jobs/{job.id}"
+    headers = {"Cache-Control": "private, no-store", "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "origin"}
+    if "prefetch" in (request.headers.get("sec-purpose", "") + request.headers.get("purpose", "")):
+        return Response(status_code=204, headers=headers)  # the browser guessing ahead, not a click
+    url = contact.apply_url(job)
+    if not url or not contact.unlocked(user, job):
+        return RedirectResponse(page, 303, headers=headers)
+    if contact.metered(user, job):
+        visitor = request.session.get(applies.VISITOR, "")
+        got = applies.allowance(s, user, visitor, job)
+        # Someone without cookies looks new every time, so an address has a daily ceiling too.
+        if got.locked or (user is None and hit(f"apply-link:{client_ip(request)}", 150, 86400)):
+            return RedirectResponse(page + "#apply", 303, headers=headers)
+        if not got.opened and _is_human_get(request):
+            applies.record(s, user, applies.visitor_id(request.session), job)
+    return RedirectResponse(url, 303, headers=headers)
+
+
 @router.get("/jobs/{job_id}/{slug}")
 @router.get("/jobs/{job_id}")
 def job_page(request: Request, job_id: str, slug: str = "", peek: str = "", s: Session = Depends(get_db), user=Depends(current_user)):
@@ -973,7 +998,10 @@ def job_page(request: Request, job_id: str, slug: str = "", peek: str = "", s: S
         has_chat = bool(s.scalar(select(func.count()).select_from(ChannelLink).where(ChannelLink.user_id == user.id)))
         if bot_user and not has_chat:
             tg_connect_url = f"https://t.me/{bot_user}?start={connect_code(user.id)}"
-    resp = render(request, "job_detail.html", {"user": user, "job": shown, "ld": ld_json, "similar": similar,
+    from sonar.services import applies
+
+    free = applies.allowance(s, user, request.session.get(applies.VISITOR, ""), job)
+    resp = render(request, "job_detail.html", {"user": user, "job": shown, "free": free, "ld": ld_json, "similar": similar,
                                                 "tips": tips_for(job.role_category), "saved": saved,
                                                 "has_resume": has_resume, "has_chat": has_chat,
                                                 "tg_connect_url": tg_connect_url,
@@ -1181,7 +1209,7 @@ def offline(request: Request):
 
 @router.get("/robots.txt", response_class=PlainTextResponse)
 def robots():
-    private = "Disallow: /app\nDisallow: /company\nDisallow: /auth\nDisallow: /login\nDisallow: /screen\nDisallow: /admin\nDisallow: /boost\nDisallow: /try\n"
+    private = "Disallow: /app\nDisallow: /company\nDisallow: /auth\nDisallow: /login\nDisallow: /screen\nDisallow: /admin\nDisallow: /boost\nDisallow: /try\nDisallow: /jobs/*/go\n"
     ai = "".join(f"User-agent: {b}\nAllow: /\n{private}\n" for b in AI_BOTS)
     return f"User-agent: *\n{private}\n{ai}Sitemap: {get_settings().base_url}/sitemap.xml\nSitemap: {get_settings().base_url}/sitemap-h1b.xml\n"
 

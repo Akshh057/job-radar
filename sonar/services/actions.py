@@ -117,7 +117,8 @@ def notify_matches(s, user_id: int, max_items: int = 3, digest: bool = False, ke
                 {"label": "Skip", "data": f"s:{job.id}"},
             ]
             links = [{"label": "Open post" if job.is_hidden else "Open listing",
-                      "url": shown.post_url or f"{base_url}/jobs/{job.id}"}]
+                      # Chat has no sign-in, so a counted link goes to the job page, which shows what's left.
+                      "url": f"{base_url}/jobs/{job.id}" if contact.metered(user, job) else shown.post_url or f"{base_url}/jobs/{job.id}"}]
         msg_key = f"match:{m.id}:{key_suffix}" if key_suffix else f"match:{m.id}"
         notify(s, user_id, msg_key, text, buttons, links=links,
                template_params=[f"{job.title} at {job.company or 'a company'} ({_age(job)})"])

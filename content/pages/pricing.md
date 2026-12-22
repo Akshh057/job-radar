@@ -1,14 +1,15 @@
 ---
 title: Pricing
-description: {app} is free to use. Pro sends each job match the minute it's posted and removes the daily limit on tailored applications.
+description: Reading every job on {app} is free, with {free_links} apply links a week. Pro opens every apply link and hidden job contact, and sends matches the minute they're posted.
 ---
 
-{app} is **free to use**. Pro is about speed: hiring posts fill up fast, and Pro tells you the minute one fits.
+Reading every job is **free**, and you can open {free_links} company apply links a week. Pro opens all of them, shows who posted each hidden job, and tells you the minute a new one fits.
 
 | | Free | Trial | Pro |
 | --- | --- | --- | --- |
 | Price | $0, forever | $0 for {trial_days} days | $10 for 30 days, $5 for 7 days or $99 for a year (in India: ₹99 for 7 days or ₹299 for 30 days) |
 | Card needed | No | No | Yes, one payment |
+| Apply links to company sites | {free_links} a week | Unlimited | Unlimited |
 | Matches for your profile, on Telegram | One digest a day | The minute they're found | The minute they're found |
 | New jobs from a list by email, such as [US jobs at H-1B sponsors](/visa-sponsorship-jobs) | Once a week | Through the day | Through the day |
 | Who posted a hidden job, and their email or link | No | Yes | Yes |

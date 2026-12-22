@@ -258,17 +258,17 @@
 {% set usd = pay_enabled('pro_month_usd') %}
 <section class="hs-sec price" aria-labelledby="price-title">
   <div class="hs-grid">
-    <div class="sec-top"><h2 id="price-title" class="sec-h">Free to search. {{ pay_price('pro_month_usd') }} to go faster.</h2></div>
+    <div class="sec-top"><h2 id="price-title" class="sec-h">Free to search. {{ pay_price('pro_month_usd') }} to apply to all of it.</h2></div>
     <div class="plan">
       <h3>Free</h3>
       <p class="plan-n">$0</p>
-      <ul class="incl"><li>Every job on the site, with all filters</li><li>One list of matches a day</li><li>{{ settings().free_applies_per_day }} written applications a day</li></ul>
+      <ul class="incl"><li>Every job to read, with all filters</li><li>{{ settings().free_apply_links_per_week }} apply links a week</li><li>One list of matches a day</li><li>{{ settings().free_applies_per_day }} written applications a day</li></ul>
       <a class="hs-btn hs-btn-ghost" rel="nofollow" href="/login?ref=home-free">Start free</a>
     </div>
     <div class="plan plan-pro">
       <h3>Pro</h3>
       <p class="plan-n">{{ pay_price('pro_month_usd') }} <span>for 30 days</span></p>
-      <ul class="incl"><li>Who posted each hidden job and how to reach them</li><li>Matches on Telegram the minute they’re found</li><li>Unlimited written applications</li></ul>
+      <ul class="incl"><li>The apply link on every job</li><li>Who posted each hidden job and how to reach them</li><li>Matches on Telegram the minute they’re found</li><li>Unlimited written applications</li></ul>
       <a class="hs-btn hs-btn-light" href="/pricing">See Pro</a>
       <p class="plan-note">Or {{ pay_price('pro_week_usd') }} for a week. One payment, never renews. In India, from {{ pay_price('pro_week') }}.</p>
     </div>
@@ -283,7 +283,7 @@
   ('I’m a new grad, or I have ten years behind me. Is this for me?', 'Yes. Every list has an experience filter, and your matches only include jobs at your level.'),
   ('I need visa sponsorship. Can you help?', 'Turn on the visa filter on any US list. It hides jobs whose posting says they do not sponsor, and shows the ones that do first.'),
   ('Which countries do you cover?', 'The United States, the UK and Europe, India, and remote jobs open to anyone.'),
-  ('Is it really free?', 'Searching, saving and a daily list of matches are free, with ' ~ settings().free_applies_per_day ~ ' written applications a day. Pro adds the contact on hidden jobs and instant alerts.'),
+  ('Is it really free?', 'Reading every job, saving and a daily list of matches are free, with ' ~ settings().free_apply_links_per_week ~ ' apply links a week and ' ~ settings().free_applies_per_day ~ ' written applications a day. Pro opens every apply link and the contact on hidden jobs, and sends instant alerts.'),
 ] %}
 <section class="hs-sec faq" aria-labelledby="faq-title">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{% for q, a in qa %}{"@type":"Question","name":{{ q|tojson }},"acceptedAnswer":{"@type":"Answer","text":{{ a|tojson }}}}{% if not loop.last %},{% endif %}{% endfor %}]}</script>

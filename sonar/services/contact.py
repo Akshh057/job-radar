@@ -6,6 +6,9 @@ place, pay, what they ask for, the post's own words) stays open to everyone. Who
 how to reach them is Pro: the poster's name, title and profile, the email, the DM or apply
 contact, and the link to the original post (which shows all of that).
 
+Career-page and job-board jobs show everything, but on the free plan their link goes through
+/jobs/{id}/go, which counts a few free opens a week (sonar.services.applies).
+
 `view(job, user)` returns the job as that person may see it. Everything that renders a job
 for someone (pages, JSON, alerts, the homepage) goes through it, so the contact never reaches
 a free or signed-out visitor, a crawler or the cached copy of a page.
@@ -52,6 +55,21 @@ def unlocked(user: Any, job: Any) -> bool:
     if not getattr(job, "is_hidden", False):
         return True  # career pages and job boards: the listing is public anyway
     return is_pro(user)
+
+
+def metered(user: Any, job: Any) -> bool:
+    """True when opening this job's own page counts towards the free weekly allowance."""
+    s = get_settings()
+    return bool(s.contact_paywall and s.free_apply_links_per_week > 0
+                and not getattr(job, "is_hidden", False) and not is_pro(user))
+
+
+def apply_url(job: Any) -> str:
+    """Where to apply: the link the post gives, or the listing itself. "" when neither is a web address."""
+    for url in (job.apply_contact, job.post_url):
+        if (url or "").startswith(("http://", "https://")):
+            return url
+    return ""
 
 
 def _phone(m: re.Match) -> str:
@@ -114,8 +132,36 @@ class LockedJob:
         return id(object.__getattribute__(self, "_job"))
 
 
+class MeteredJob:
+    """A career-page job on the free plan: all of it, with its outside link counted at /jobs/{id}/go."""
+
+    contact_locked = False
+
+    def __init__(self, job: Any):
+        object.__setattr__(self, "_job", job)
+
+    def __getattr__(self, name: str) -> Any:
+        job = object.__getattribute__(self, "_job")
+        value = getattr(job, name)
+        if name in ("post_url", "apply_contact") and (value or "").startswith(("http://", "https://")):
+            return f"{get_settings().base_url}/jobs/{job.id}/go"
+        return value
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        raise AttributeError("MeteredJob is read-only")
+
+    def __eq__(self, other: Any) -> bool:
+        other = object.__getattribute__(other, "_job") if isinstance(other, (LockedJob, MeteredJob)) else other
+        return object.__getattribute__(self, "_job") is other
+
+    def __hash__(self) -> int:
+        return id(object.__getattribute__(self, "_job"))
+
+
 def view(job: Any, user: Any) -> Any:
-    """The job as this person may see it: the job itself, or a LockedJob."""
-    if job is None or isinstance(job, LockedJob) or unlocked(user, job):
+    """The job as this person may see it: the job itself, a LockedJob or a MeteredJob."""
+    if job is None or isinstance(job, (LockedJob, MeteredJob)):
         return job
-    return LockedJob(job)
+    if not unlocked(user, job):
+        return LockedJob(job)
+    return MeteredJob(job) if metered(user, job) else job

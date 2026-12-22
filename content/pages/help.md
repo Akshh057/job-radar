@@ -5,7 +5,7 @@ description: How {app} finds jobs, applies from your Gmail, gets referrals and e
 
 ## Is it free?
 
-Yes. Alerts, matches, referrals, resume tailoring and the tracker are free. The free plan sends up to {free_applies} applications a day for you; a {trial_days}-day unlimited trial needs no card and simply ends.
+Mostly. Reading every job, alerts, matches, referrals, resume tailoring and the tracker are free, and you can open {free_links} company apply links in any 7 days. [Pro](/pricing) opens all of them. The free plan sends up to {free_applies} applications a day for you; a {trial_days}-day unlimited trial needs no card and simply ends.
 
 ## Does it send anything without asking me?
 
@@ -25,7 +25,7 @@ An opening someone posted on LinkedIn or X ("we're hiring, DM me") instead of a 
 
 ## What about jobs on company career pages?
 
-We also watch company career pages for entry-level roles. Those are applied to through the company's own page; we link you straight there and track it.
+We also watch company career pages for entry-level roles. Those are applied to through the company's own page; we link you straight there and track it. The free plan opens {free_links} of those links in any 7 days, and [Pro](/pricing) opens all of them.
 
 ## How is my match score worked out?
 

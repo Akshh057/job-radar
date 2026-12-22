@@ -619,6 +619,20 @@ class AlertSubscription(Base):
     created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
 
 
+class ApplyOpen(Base):
+    """A company apply link opened on the free plan (sonar.services.applies)."""
+
+    __tablename__ = "apply_opens"
+    __table_args__ = (Index("ix_apply_opens_user", "user_id", "created_at"),
+                      Index("ix_apply_opens_visitor", "visitor", "created_at"))
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    user_id: Mapped[Optional[int]] = mapped_column(BigInteger, ForeignKey("users.id", ondelete="CASCADE"))
+    visitor: Mapped[str] = mapped_column(String(32), default="", server_default="")
+    job_id: Mapped[str] = mapped_column(String(32), ForeignKey("jobs.id", ondelete="CASCADE"), index=True)
+    created_at: Mapped[datetime] = mapped_column(TS, default=utcnow, server_default=func.now())
+
+
 class FeaturedSubmission(Base):
     __tablename__ = "featured_submissions"
 

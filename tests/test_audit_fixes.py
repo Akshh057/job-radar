@@ -313,14 +313,15 @@ def test_external_roles_show_apply_and_track_with_external_url(client):
     uid = make_student(email="ext@example.com")
     url = "https://boards.greenhouse.io/stripe/jobs/777"
     jid = make_job(url=url, title="Backend Engineer", direct_email="", apply_type="link", apply_contact=url,
-                   is_hidden=False, source="greenhouse")  # a careers-page listing: its link is public
+                   is_hidden=False, source="greenhouse")  # a careers-page listing: its link is counted on the free plan
+    go = f"{get_settings().base_url}/jobs/{jid}/go"
     with session_scope() as s:
         s.add(Match(user_id=uid, job_id=jid, score=80, reasons=["software"], status="new"))
     login(client, "ext@example.com")
     matches_html = client.get("/app").text
-    assert "Apply &amp; track" in matches_html and f'data-open-apply="{url}"' in matches_html
+    assert "Apply &amp; track" in matches_html and f'data-open-apply="{go}"' in matches_html
     detail_html = client.get(f"/jobs/{jid}").text
-    assert "Apply &amp; track" in detail_html and f'data-open-apply="{url}"' in detail_html
+    assert "Apply &amp; track" in detail_html and f'data-open-apply="{go}"' in detail_html
 
 
 def test_referrer_harvests_from_existing_jobs_and_renders_sonar_and_outreach_kit(client, monkeypatch):
