@@ -940,6 +940,21 @@ def job_apply_link(request: Request, job_id: str, s: Session = Depends(get_db), 
     return RedirectResponse(url, 303, headers=headers)
 
 
+@router.get("/jobs/{job_id}/contact")
+def job_contact(request: Request, job_id: str, s: Session = Depends(get_db), user=Depends(current_user)):
+    """Show a hidden job's contact with the account's free one (sonar.services.contact), signing in first if needed."""
+    job = s.get(Job, job_id) or _404()
+    page = f"/jobs/{job.id}"
+    headers = {"Cache-Control": "private, no-store", "X-Robots-Tag": "noindex, nofollow"}
+    if "prefetch" in (request.headers.get("sec-purpose", "") + request.headers.get("purpose", "")):
+        return Response(status_code=204, headers=headers)
+    if not user:
+        return RedirectResponse(f"/login?next={page}/contact&ref=job-contact", 303, headers=headers)
+    if job.is_hidden and user.role == "student" and not contact.unlocked(user, job) and contact.open_free(s, user, job):
+        request.session["ph_event"] = {"name": "free_contact_opened", "props": {"market": job.market or ""}}
+    return RedirectResponse(page + "#apply", 303, headers=headers)
+
+
 @router.get("/jobs/{job_id}/{slug}")
 @router.get("/jobs/{job_id}")
 def job_page(request: Request, job_id: str, slug: str = "", peek: str = "", s: Session = Depends(get_db), user=Depends(current_user)):
@@ -981,7 +996,7 @@ def job_page(request: Request, job_id: str, slug: str = "", peek: str = "", s: S
     ld_json = ld and json.dumps(ld).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
 
     from sonar.channels.bot import connect_code
-    from sonar.models import ChannelLink, Profile
+    from sonar.models import AlertSubscription, ChannelLink, Profile
     from sonar.services import company_intel
     from sonar.web import routes_discover
 
@@ -990,20 +1005,25 @@ def job_page(request: Request, job_id: str, slug: str = "", peek: str = "", s: S
     saved = bool(user and s.get(SavedJob, (user.id, job.id)))
     has_resume = False
     has_chat = False
+    has_alert = False
     tg_connect_url = ""
     bot_user = get_settings().telegram_bot_username
     if user:
         prof = s.get(Profile, user.id)
         has_resume = bool(prof and prof.resume_text)
         has_chat = bool(s.scalar(select(func.count()).select_from(ChannelLink).where(ChannelLink.user_id == user.id)))
+        has_alert = bool(user.email and s.scalar(select(func.count()).select_from(AlertSubscription).where(
+            AlertSubscription.email == user.email.strip().lower(), AlertSubscription.stopped_at.is_(None))))
         if bot_user and not has_chat:
             tg_connect_url = f"https://t.me/{bot_user}?start={connect_code(user.id)}"
     from sonar.services import applies
 
     free = applies.allowance(s, user, request.session.get(applies.VISITOR, ""), job)
-    resp = render(request, "job_detail.html", {"user": user, "job": shown, "free": free, "ld": ld_json, "similar": similar,
+    resp = render(request, "job_detail.html", {"user": user, "job": shown, "free": free,
+                                                "free_contacts": contact.free_left(user) if shown.contact_locked else 0,
+                                                "used_free_contact": bool(user and job.id in contact._opened(user) and not contact.is_pro(user)), "ld": ld_json, "similar": similar,
                                                 "tips": tips_for(job.role_category), "saved": saved,
-                                                "has_resume": has_resume, "has_chat": has_chat,
+                                                "has_resume": has_resume, "has_chat": has_chat, "has_alert": has_alert,
                                                 "tg_connect_url": tg_connect_url,
                                                 "asks": asks,
                                                 "more_links": routes_discover.links_for_job(s, job),
@@ -1209,7 +1229,7 @@ def offline(request: Request):
 
 @router.get("/robots.txt", response_class=PlainTextResponse)
 def robots():
-    private = "Disallow: /app\nDisallow: /company\nDisallow: /auth\nDisallow: /login\nDisallow: /screen\nDisallow: /admin\nDisallow: /boost\nDisallow: /try\nDisallow: /jobs/*/go\n"
+    private = "Disallow: /app\nDisallow: /company\nDisallow: /auth\nDisallow: /login\nDisallow: /screen\nDisallow: /admin\nDisallow: /boost\nDisallow: /try\nDisallow: /jobs/*/go\nDisallow: /jobs/*/contact\n"
     ai = "".join(f"User-agent: {b}\nAllow: /\n{private}\n" for b in AI_BOTS)
     return f"User-agent: *\n{private}\n{ai}Sitemap: {get_settings().base_url}/sitemap.xml\nSitemap: {get_settings().base_url}/sitemap-h1b.xml\n"
 

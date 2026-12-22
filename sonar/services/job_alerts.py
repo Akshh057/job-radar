@@ -4,7 +4,7 @@ An alert is a job list someone wants to hear about, kept as that page's own addr
 ("/visa-sponsorship-jobs/software?exp=0-1"), so the email holds the same jobs as the page.
 
 - They type an email under a list, and get one message with a link. Nothing else is sent until they open it.
-- Free: the new jobs once a week. Pro (or trial): through the day, at most one email an hour, none overnight in the US.
+- Free: the new jobs once a week. Pro (or trial): through the day, at most one email an hour, none overnight.
 - Every email stops with one click, for that alert or for all of them.
 
 Resend's free tier is 100 emails a day, shared with sign-in codes and checkout reminders, so alerts
@@ -33,6 +33,7 @@ log = logging.getLogger("sonar.alerts")
 WEEK = timedelta(days=7)
 PRO_GAP = timedelta(hours=1)
 QUIET_UTC = range(5, 11)  # midnight to 6am in New York
+QUIET_UTC_INDIA = (18, 19, 20, 21, 22, 23, 0)  # 11:30pm to 6:30am in India
 MAX_JOBS = 10  # in one email
 MAX_ALERTS = 10  # per email address
 RESEND_CONFIRM_AFTER = timedelta(minutes=10)
@@ -59,8 +60,7 @@ def _now() -> datetime:
 # ---------------------------------------------------------------- which lists can be followed
 
 def watch(path: str, exp: str = "", field: str = "", s: Optional[Session] = None) -> Optional[Watch]:
-    """The list at this address, or None. India pages keep their Telegram alerts instead."""
-    from sonar.markets import INDIAN_CITIES
+    """The list at this address, or None."""
     from sonar.web import routes_discover as d
     from sonar.web import routes_sponsors
     from sonar.web.routes_public import CITY_SLUGS, ROLE_LABELS
@@ -82,8 +82,9 @@ def watch(path: str, exp: str = "", field: str = "", s: Optional[Session] = None
         name = routes_sponsors.company_name(s, rest[0])
         if name:
             label, filters = f"{name} jobs", {"extra": routes_sponsors.company_is(rest[0])}
-    elif head in ("us-jobs", "europe-jobs") and (not rest or role and len(rest) == 1):
-        market, place = ("us", "US") if head == "us-jobs" else ("europe", "Europe")
+    elif head in ("us-jobs", "europe-jobs", "india-jobs") and (not rest or role and len(rest) == 1):
+        market, place = {"us-jobs": ("us", "US"), "europe-jobs": ("europe", "Europe"),
+                         "india-jobs": ("india", "India")}[head]
         label, filters = f"{place} {d.lc(ROLE_LABELS[role]) + ' ' if role else ''}jobs", {"market": market, "role": role}
     elif head == "remote-jobs" and role and len(rest) == 2 and rest[1] in ("us", "europe"):
         label = f"Remote {d.lc(ROLE_LABELS[role])} jobs open to {d.REMOTE_FOR[rest[1]][1]}"
@@ -91,7 +92,7 @@ def watch(path: str, exp: str = "", field: str = "", s: Optional[Session] = None
     elif head == "jobs-in" and rest and len(rest) <= 2:
         city = CITY_SLUGS.get(rest[0], "")
         role = rest[1] if len(rest) == 2 else ""
-        if city and city not in INDIAN_CITIES and (not role or role in d.ROLES):
+        if city and (not role or role in d.ROLES):
             label = f"{ROLE_LABELS[role] + ' jobs' if role else 'Jobs'} in {city}"
             filters = {"city": city, "city_exact": True, "role": role}
     elif head == "new-grad-jobs" and not rest:
@@ -111,13 +112,18 @@ def watch(path: str, exp: str = "", field: str = "", s: Optional[Session] = None
 
 
 def for_job(job) -> str:
-    """The list to offer under one job: the sponsor list for a sponsor's job, else its country and role."""
+    """The list to offer under one job: the sponsor list for a sponsor's job, else its place and role."""
+    from sonar.markets import INDIAN_CITIES
+    from sonar.web.deps import slugify
     from sonar.web.routes_discover import ROLES
 
     role = f"/{job.role_category}" if job.role_category in ROLES else ""
     if job.market == "us":
         sponsor = job.visa != "no" and (job.visa == "yes" or job.h1b)
         return ("/visa-sponsorship-jobs" if sponsor else "/us-jobs") + role
+    if job.market == "india":
+        city = next((c for c in job.cities or [] if c in INDIAN_CITIES), "")
+        return (f"/jobs-in/{slugify(city)}" if city else "/india-jobs") + role
     return f"/europe-jobs{role}" if job.market == "europe" else ""
 
 
@@ -172,6 +178,9 @@ def ask(s: Session, email: str, w: Watch, *, verified: bool = False, country: st
     # Counted per address too, across every list, so nobody can fill a stranger's inbox.
     if hit(f"mail:confirm:{email}", 5, 86400):
         raise AlertError("We've already sent that address a few links today. Check the inbox and spam folder.")
+    # India sends most of the visitors; half the day's emails stay free for everyone else.
+    if country == "IN" and hit("mail:confirm:in", max(1, get_settings().alert_confirms_per_day // 2), 86400):
+        raise AlertError("We can't send more confirmation emails today. Sign in with Google instead, then ask again.")
     if hit("mail:confirm", get_settings().alert_confirms_per_day, 86400):
         raise AlertError("We can't send more confirmation emails today. Sign in with Google instead, then ask again.")
     link = _url("/alerts/confirm", t=confirm_token(sub.id))
@@ -302,9 +311,9 @@ def compose(sub: AlertSubscription, w: Watch, jobs: list, total: int, pro: bool,
 def _due(sub: AlertSubscription, pro: bool, now: datetime) -> bool:
     if sub.last_sent_at is None:
         return True  # the first one goes out right after they confirm, whatever the hour
-    if pro:
-        return now.hour not in QUIET_UTC and sub.last_sent_at <= now - PRO_GAP
-    return now.hour not in QUIET_UTC and sub.last_sent_at <= now - WEEK
+    if now.hour in (QUIET_UTC_INDIA if sub.country == "IN" else QUIET_UTC):
+        return False
+    return sub.last_sent_at <= now - (PRO_GAP if pro else WEEK)
 
 
 def _new_jobs(s: Session, w: Watch, since: datetime) -> tuple[list, int]:

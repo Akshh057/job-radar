@@ -9,6 +9,9 @@ contact, and the link to the original post (which shows all of that).
 Career-page and job-board jobs show everything, but on the free plan their link goes through
 /jobs/{id}/go, which counts a few free opens a week (sonar.services.applies).
 
+Each free account also opens FREE_CONTACTS hidden jobs' contacts, once ever (`open_free`), so
+people can see that it works before they pay.
+
 `view(job, user)` returns the job as that person may see it. Everything that renders a job
 for someone (pages, JSON, alerts, the homepage) goes through it, so the contact never reaches
 a free or signed-out visitor, a crawler or the cached copy of a page.
@@ -19,6 +22,10 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from sqlalchemy import select
+from sqlalchemy.orm import Session, object_session
+
+from sonar.models import ContactOpen, User
 from sonar.settings import get_settings
 
 # The fields that say who posted the job and how to reach them.
@@ -54,7 +61,45 @@ def unlocked(user: Any, job: Any) -> bool:
     """True when this person may see who posted the job and how to reach them."""
     if not getattr(job, "is_hidden", False):
         return True  # career pages and job boards: the listing is public anyway
-    return is_pro(user)
+    return is_pro(user) or job.id in _opened(user)
+
+
+def _opened(user: Any) -> set[str]:
+    """Jobs whose contact this person opened free. Read once per request: lists ask for every row."""
+    if not isinstance(user, User):
+        return set()
+    got = user.__dict__.get("_contacts_opened")
+    if got is None:
+        s = object_session(user)
+        if s is None:
+            return set()
+        got = set(s.scalars(select(ContactOpen.job_id).where(ContactOpen.user_id == user.id)))
+        user.__dict__["_contacts_opened"] = got
+    return got
+
+
+def free_left(user: Any) -> int:
+    """How many contacts this free account can still open. Signed out: what a new account gets."""
+    n = get_settings().free_contacts
+    if user is None:
+        return max(0, n)
+    if getattr(user, "role", "") != "student" or is_pro(user):
+        return 0
+    return max(0, n - len(_opened(user)))
+
+
+def open_free(s: Session, user: User, job: Any) -> bool:
+    """Use one of the free contacts on this job. False when none are left."""
+    s.execute(select(User.id).where(User.id == user.id).with_for_update())  # two taps at once count once
+    user.__dict__.pop("_contacts_opened", None)
+    if unlocked(user, job):
+        return True
+    if free_left(user) <= 0:
+        return False
+    s.add(ContactOpen(user_id=user.id, job_id=job.id))
+    s.flush()
+    _opened(user).add(job.id)
+    return True
 
 
 def metered(user: Any, job: Any) -> bool:

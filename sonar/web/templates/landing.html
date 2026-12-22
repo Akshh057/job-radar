@@ -262,7 +262,7 @@
     <div class="plan">
       <h3>Free</h3>
       <p class="plan-n">$0</p>
-      <ul class="incl"><li>Every job to read, with all filters</li><li>{{ settings().free_apply_links_per_week }} apply links a week</li><li>One list of matches a day</li><li>{{ settings().free_applies_per_day }} written applications a day</li></ul>
+      <ul class="incl"><li>Every job to read, with all filters</li><li>{{ settings().free_apply_links_per_week }} apply links a week</li>{% if settings().free_contacts %}<li>{{ settings().free_contacts }} hidden job contact</li>{% endif %}<li>One list of matches a day</li><li>{{ settings().free_applies_per_day }} written applications a day</li></ul>
       <a class="hs-btn hs-btn-ghost" rel="nofollow" href="/login?ref=home-free">Start free</a>
     </div>
     <div class="plan plan-pro">

@@ -23,6 +23,8 @@ hiringsonar.com {
 	handle_path /relay/* {
 		reverse_proxy https://us.i.posthog.com {
 			header_up Host us.i.posthog.com
+			# Without this PostHog sees Cloudflare's address and puts most visitors in the wrong country.
+			header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}
 			header_down -Access-Control-Allow-Origin
 		}
 	}

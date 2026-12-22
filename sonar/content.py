@@ -62,6 +62,7 @@ def _fill(text: str) -> str:
             .replace("{support_email}", s.support_email).replace("{legal_entity}", s.legal_entity)
             .replace("{legal_city}", s.legal_city).replace("{free_applies}", str(s.free_applies_per_day))
             .replace("{free_links}", str(s.free_apply_links_per_week))
+            .replace("{free_contacts}", str(s.free_contacts))
             .replace("{trial_days}", str(s.trial_days)))
 
 

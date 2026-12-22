@@ -633,6 +633,16 @@ class ApplyOpen(Base):
     created_at: Mapped[datetime] = mapped_column(TS, default=utcnow, server_default=func.now())
 
 
+class ContactOpen(Base):
+    """A hidden job's contact opened free by someone without Pro (sonar.services.contact)."""
+
+    __tablename__ = "contact_opens"
+
+    user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    job_id: Mapped[str] = mapped_column(String(32), ForeignKey("jobs.id", ondelete="CASCADE"), primary_key=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(TS, default=utcnow, server_default=func.now())
+
+
 class FeaturedSubmission(Base):
     __tablename__ = "featured_submissions"
 

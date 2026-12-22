@@ -60,7 +60,7 @@ _PATHS = re.compile(
 # Job pages are kept only for crawlers: people's visits are counted on the page, so they always
 # go to the database. Crawlers (AI search reads tens of thousands of these) get the stored copy,
 # so a burst of crawling can't slow the server down or time out.
-_JOB_PATH = re.compile(r"^/jobs/[0-9a-z]{6,40}(?:/(?!tailor$)[\w-]+)?$")
+_JOB_PATH = re.compile(r"^/jobs/[0-9a-z]{6,40}(?:/(?!(?:tailor|go|contact)$)[\w-]+)?$")
 BOT_UA = re.compile(
     r"bot|crawler|spider|slurp|mediapartners|facebookexternalhit|whatsapp|telegrambot|"
     r"linkedinbot|twitterbot|applebot|bingpreview|headless|lighthouse|uptime|monitor|pingdom|curl|wget|"

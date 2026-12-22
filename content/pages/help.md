@@ -21,7 +21,7 @@ One permission: **send email as you**. We can't read any of your email, so when 
 
 ## What is a hidden job?
 
-An opening someone posted on LinkedIn or X ("we're hiring, DM me") instead of a job portal. Fewer people see them, so being early matters.
+An opening someone posted on LinkedIn or X ("we're hiring, DM me") instead of a job portal. Fewer people see them, so being early matters. Who posted it and how to reach them is part of [Pro](/pricing); a free account opens {free_contacts} to see how it works.
 
 ## What about jobs on company career pages?
 

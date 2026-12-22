@@ -43,7 +43,7 @@ We use [PostHog](https://posthog.com/privacy) to understand which pages and feat
 
 ## Apply links you open
 
-On the free plan we record which company apply links you opened and when, to count the weekly allowance. If you are not signed in, that is tied to a random number in your session cookie, not to your name or email address. Deleting your account deletes the records tied to it.
+On the free plan we record which company apply links you opened and when, to count the weekly allowance, and which hidden job contact you opened free. If you are not signed in, that is tied to a random number in your session cookie, not to your name or email address. Deleting your account deletes the records tied to it.
 
 ## Who sees what
 

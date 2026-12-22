@@ -12,7 +12,7 @@ Reading every job is **free**, and you can open {free_links} company apply links
 | Apply links to company sites | {free_links} a week | Unlimited | Unlimited |
 | Matches for your profile, on Telegram | One digest a day | The minute they're found | The minute they're found |
 | New jobs from a list by email, such as [US jobs at H-1B sponsors](/visa-sponsorship-jobs) | Once a week | Through the day | Through the day |
-| Who posted a hidden job, and their email or link | No | Yes | Yes |
+| Who posted a hidden job, and their email or link | {free_contacts}, once | Every job | Every job |
 | Match score with reasons | Yes | Yes | Yes |
 | Resume tailoring | Yes | Yes | Yes |
 | Referral finder | Yes | Yes | Yes |

@@ -156,10 +156,32 @@ def test_a_strangers_inbox_cannot_be_filled(client, mail):
 
 def test_bad_input(client, mail):
     assert client.post("/alerts", data={"email": "a@b.com", "path": "/admin"}).status_code == 404
-    assert client.post("/alerts", data={"email": "a@b.com", "path": "/india-jobs"}).status_code == 404
+    assert client.post("/alerts", data={"email": "a@b.com", "path": "/india-jobs/nonsense"}).status_code == 404
     client.post("/alerts", data={"email": "not an email", "path": "/us-jobs"})
     client.post("/alerts", data={"email": "bot@example.com", "path": "/us-jobs", "website": "x"})
     assert mail == []
+
+
+def test_india_lists_and_their_share_of_the_daily_emails(client, mail, monkeypatch):
+    assert job_alerts.watch("/india-jobs/software").label == "India software jobs"
+    assert job_alerts.watch("/jobs-in/pune/operations").label == "Operations jobs in Pune"
+    monkeypatch.setattr(get_settings(), "alert_confirms_per_day", 2)
+    india = {"cf-ipcountry": "IN"}
+    for who in ("a@x.com", "b@x.com"):
+        client.post("/alerts", data={"email": who, "path": "/jobs-in/pune"}, headers=india)
+    client.post("/alerts", data={"email": "us@x.com", "path": "/us-jobs"}, headers={"cf-ipcountry": "US"})
+    assert [m["to"] for m in mail] == ["a@x.com", "us@x.com"]
+
+
+def test_india_gets_no_email_at_night():
+    from sonar.models import AlertSubscription
+
+    sent = NOON - timedelta(days=9)
+    india = AlertSubscription(email="a@x.com", country="IN", last_sent_at=sent)
+    us = AlertSubscription(email="b@x.com", country="US", last_sent_at=sent)
+    night_in_india, night_in_ny = NOON.replace(hour=20), NOON.replace(hour=7)
+    assert not job_alerts._due(india, True, night_in_india) and job_alerts._due(us, True, night_in_india)
+    assert job_alerts._due(india, False, night_in_ny) and not job_alerts._due(us, False, night_in_ny)
 
 
 def test_the_daily_cap_leaves_room_for_sign_in_codes(client, mail, monkeypatch):
@@ -182,7 +204,7 @@ def test_lists_that_can_be_followed(path, exp, label, address):
     assert (w.label.replace("–", "-"), w.path) == (label, address)
 
 
-@pytest.mark.parametrize("path", ["", "/", "/jobs", "/jobs-in/pune", "/visa-sponsorship-jobs/nope", "/visa-sponsorship-jobs/new-york/software", "/a/b/c/d"])
+@pytest.mark.parametrize("path", ["", "/", "/jobs", "/jobs-in/nowhere", "/visa-sponsorship-jobs/nope", "/visa-sponsorship-jobs/new-york/software", "/a/b/c/d"])
 def test_lists_that_cannot(path):
     assert job_alerts.watch(path) is None
 

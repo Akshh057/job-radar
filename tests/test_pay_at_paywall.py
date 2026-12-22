@@ -10,11 +10,13 @@ from sonar.settings import get_settings
 
 from tests.factories import make_job, make_student
 from tests.test_contact_paywall import _hidden_job
+
 from tests.test_web import login
 
 
 @pytest.fixture
 def dodo(monkeypatch):
+    monkeypatch.setenv("FREE_CONTACTS", "0")  # the lock once the free contact is used (tests/test_free_contact.py)
     monkeypatch.setenv("DODO_API_KEY", "test_key")
     monkeypatch.setenv("DODO_PRODUCT_PRO_WEEK", "pdt_week")
     monkeypatch.setenv("DODO_PRODUCT_PRO_MONTH", "pdt_month")

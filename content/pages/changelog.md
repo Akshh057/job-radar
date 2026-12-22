@@ -7,6 +7,10 @@ Questions or something broken? Email {support_email}.
 
 ## December 2026
 
+**Your first contact is free.** A free account now opens {free_contacts} hidden job contact: who posted it and how to reach them. [Pro](/pricing) opens all of them.
+
+**Email alerts for India.** Every India list and city page now has alerts by email too.
+
 **Apply links.** Every job is still free to find and read. The free plan now opens {free_links} company apply links in any 7 days, and [Pro](/pricing) opens all of them.
 
 **Does this company sponsor H-1B?** Every company page now shows its H-1B petitions approved in fiscal 2026 from US government records, how many were for people joining, and what its open postings say. [See every sponsor hiring now](/h1b-sponsors).

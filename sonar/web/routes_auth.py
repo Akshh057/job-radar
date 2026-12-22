@@ -62,6 +62,7 @@ def login_page(request: Request, next: str = "/app", role: str = "student", user
     m = re.match(r"^/jobs/([A-Za-z0-9]{6,32})", nxt)
     job = s.get(Job, m.group(1)) if m else None  # signing in to apply: keep the job in view
     return render(request, "login.html", {"next": nxt, "role": _safe_role(role), "job": job,
+                                          "to_contact": bool(job and job.is_hidden and nxt.endswith("/contact")),
                                           "paid_email": request.session.get("guest_paid_email", "")})
 
 

@@ -54,8 +54,9 @@ class Product:
         return self.amount
 
 
-_PRO = ("Job matches sent the minute they're posted, plus unlimited tailored applications, "
-        "for {n}. One payment, never renews.")
+# Shown on Dodo's payment page: say what they tapped to get.
+_PRO = ("See who posted each hidden job and how to reach them, open every apply link, and get new "
+        "matches the minute they're posted, for {n}. One payment, never renews.")
 
 PRODUCTS: dict[str, Product] = {
     "pro_week_usd": Product("pro_week_usd", "HiringSonar Pro, 7 days", _PRO.format(n="7 days"), 500, 7, "USD"),
@@ -326,7 +327,7 @@ def verify_webhook(body: bytes, wid: str, ts: str, sig_header: str, secret: Opti
 # ---- one-time setup: create the products in Dodo and print their ids
 
 def create_products() -> list[str]:
-    """Create any missing product (matched by metadata), bring old prices up to date in Dodo, and
+    """Create any missing product (matched by metadata), bring old prices and descriptions up to date in Dodo, and
     return the .env lines to set."""
     existing = _dodo("GET", "/products?page_size=100").get("items", [])
     lines = []
@@ -339,8 +340,17 @@ def create_products() -> list[str]:
                 "name": prod.name, "description": prod.description, "tax_category": "digital_products",
                 "metadata": {"hiringsonar": key}, "price": price,
             })
-        elif (now := _dodo("GET", f"/products/{found['product_id']}").get("price") or {}).get("price") != prod.amount:
-            _dodo("PATCH", f"/products/{found['product_id']}", {"price": price}, empty_ok=True)
-            print(f"# {key}: price changed from {now.get('price')} to {prod.amount}")
+        else:
+            now = _dodo("GET", f"/products/{found['product_id']}")
+            was = (now.get("price") or {}).get("price")
+            change: dict = {}
+            if was != prod.amount:
+                change["price"] = price
+                print(f"# {key}: price changed from {was} to {prod.amount}")
+            if (now.get("description") or "") != prod.description:
+                change["description"] = prod.description
+                print(f"# {key}: description updated")
+            if change:
+                _dodo("PATCH", f"/products/{found['product_id']}", change, empty_ok=True)
         lines.append(f"DODO_PRODUCT_{key.upper()}={found['product_id']}")
     return lines
