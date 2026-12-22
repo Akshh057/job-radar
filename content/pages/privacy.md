@@ -21,6 +21,7 @@ This Privacy Policy explains how {legal_entity} ("{app}", "we", "our") collects,
 - Match your profile against recent hiring posts and career-page listings.
 - Draft tailored job applications, referral messages, follow-ups, and resume feedback from your uploaded resume and the job listing.
 - Send emails from your Gmail address **only** when you approve a draft, tap a follow-up button, or explicitly enable auto-apply.
+- Occasionally email you about your {app} account, such as a new thing your plan includes. Every one has an unsubscribe link.
 - Show an anonymized candidate summary to partner companies only if you opt in.
 
 ## Google API Services User Data Policy (Limited Use)

@@ -58,6 +58,8 @@ class User(Base):
     email_opt_out: Mapped[bool] = mapped_column(Boolean, default=False)  # no emails from HiringSonar itself
     # Free plan: when the last daily digest of matches went out (sonar.services.actions.send_digests).
     last_digest_at: Mapped[Optional[datetime]] = mapped_column(TS)
+    # The one email saying their account opens a contact free (sonar.services.free_contact_email).
+    free_contact_email_at: Mapped[Optional[datetime]] = mapped_column(TS)
     # Which page or campaign brought them in (?ref=...), for growth reporting.
     ref_source: Mapped[str] = mapped_column(String(100), default="")
     # Two-letter ISO country code from Cloudflare CF-IPCountry at signup (e.g. 'US', 'IN', 'GB').

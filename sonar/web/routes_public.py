@@ -806,12 +806,13 @@ def fresher_jobs(request: Request, city_slug: Optional[str] = None, field: str =
 
 
 @router.get("/hidden-jobs")
-def hidden_jobs(request: Request, s: Session = Depends(get_db), user=Depends(current_user)):
+def hidden_jobs(request: Request, role: str = "", market: str = "", s: Session = Depends(get_db), user=Depends(current_user)):
     return _list(request, s, user, h1="Hidden jobs", title="Hidden jobs: roles never posted on job portals",
                  description="Openings shared only as LinkedIn, X, Bluesky, or Hacker News posts by founders and hiring managers.",
                  canonical="/hidden-jobs",
                  intro="Most good roles are announced as a post by someone on the team, never listed on a job portal. "
                        "These are the ones we found in the last 30 days.",
+                 role=role if role in ROLE_LABELS else "", market=market if market in MARKETS else "",
                  extra=Job.is_hidden.is_(True))
 
 
