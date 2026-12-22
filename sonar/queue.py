@@ -40,11 +40,13 @@ STALE_AFTER_SCRAPE = timedelta(minutes=60)
 # Long, bulk work (a LinkedIn scrape takes ~10 minutes). A worker serving all kinds runs these
 # on their own thread, so a person's "Apply for me" or referral search never waits behind them.
 SCRAPE_KINDS = ["scrape_linkedin", "scrape_boards", "scrape_feeds", "scrape_hn", "scrape_x", "discover_funded",
-                "enrich_companies", "fetch_logos", "index_job", "cleanup"]
+                "enrich_companies", "fetch_logos", "cleanup"]
 # Turning found posts into jobs and matches has a third lane: a post must reach people minutes after
 # it goes up, not once the scrape that found it (or the next one) has finished.
 INGEST_KINDS = ["ingest_post", "match_job", "reextract"]
-BACKGROUND_KINDS = SCRAPE_KINDS + INGEST_KINDS
+# Telling search engines about new jobs: thousands at once after a big import, and nothing should wait for it.
+PING_KINDS = ["index_job"]
+BACKGROUND_KINDS = SCRAPE_KINDS + INGEST_KINDS + PING_KINDS
 
 
 class PermanentError(Exception):
@@ -209,7 +211,7 @@ def _loop(stop: dict, kinds: Optional[list[str]], skip: Optional[list[str]], idl
 def work(kinds: Optional[Iterable[str]] = None, idle_sleep: float = 1.0, once: bool = False,
          requeue_on_start: bool = False) -> None:
     """Worker loop. Run as many of these processes as the load needs. Serving all kinds, it runs
-    three lanes: scrapes and ingest on a thread each, everything people wait on in the main loop."""
+    four lanes: scrapes, ingest and search engine pings on a thread each, everything people wait on in the main loop."""
     import sonar.tasks  # noqa: F401  registers handlers
 
     kinds_list = list(kinds) if kinds else None
@@ -226,7 +228,7 @@ def work(kinds: Optional[Iterable[str]] = None, idle_sleep: float = 1.0, once: b
             log.info("requeued %s tasks cut off by the last restart", n)
     log.info("worker %s:%s started kinds=%s", socket.gethostname(), os.getpid(), kinds_list or "all")
     if kinds_list is None and not once:
-        for name, lane in (("scrape-lane", SCRAPE_KINDS), ("ingest-lane", INGEST_KINDS)):
+        for name, lane in (("scrape-lane", SCRAPE_KINDS), ("ingest-lane", INGEST_KINDS), ("ping-lane", PING_KINDS)):
             threading.Thread(target=_loop, args=(stop, lane, None, idle_sleep * 3, False), name=name, daemon=True).start()
         _loop(stop, None, BACKGROUND_KINDS, idle_sleep, False)
     else:

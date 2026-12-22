@@ -38,3 +38,11 @@ def test_ingest_has_its_own_lane():
         queue.enqueue(s, "scrape_linkedin", {})
         queue.enqueue(s, "ingest_post", {"post_url": "x"})
     assert queue.claim_one(queue.INGEST_KINDS)["kind"] == "ingest_post"
+
+
+def test_pings_never_hold_up_a_scrape():
+    with session_scope() as s:
+        queue.enqueue(s, "index_job", {"job_id": "x"})
+        queue.enqueue(s, "scrape_linkedin", {})
+    assert queue.claim_one(queue.SCRAPE_KINDS)["kind"] == "scrape_linkedin"
+    assert queue.claim_one(queue.PING_KINDS)["kind"] == "index_job"
