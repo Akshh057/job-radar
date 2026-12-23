@@ -1,13 +1,15 @@
 """One email to people who signed up before accounts opened a hidden-job contact free (23 Dec 2026).
 
-The owner approved the text and the pace. Each person gets it once, newest sign-ups first, in the
-daytime in India (where nearly all of them are), FREE_CONTACT_EMAILS_PER_DAY a day. Nobody who opted
+The owner approved the text and asked for it to go out as fast as possible. Each person gets it once,
+newest sign-ups first, in the daytime in India (where nearly all of them are). Resend's free plan sends
+100 emails a day in all, sign-in codes included, so FREE_CONTACT_EMAILS_PER_DAY stays under that. Nobody who opted
 out, has Pro, or already used the free contact gets it. FREE_CONTACT_EMAILS_PER_DAY=0 stops it.
 """
 
 from __future__ import annotations
 
 import logging
+import time
 from datetime import datetime, timezone
 from typing import Optional
 from urllib.parse import urlencode
@@ -22,7 +24,8 @@ from sonar.settings import get_settings
 log = logging.getLogger("sonar.free_contact_email")
 LAUNCHED = datetime(2026, 12, 22, 18, 52, tzinfo=timezone.utc)  # later sign-ups see it on the site
 HOURS_UTC = range(4, 13)  # 9:30am to 6:30pm in India
-PER_RUN = 2  # spread over the day, not all at once
+PER_RUN = 100  # as many as the day's limit allows, in one go
+GAP_SECONDS = 0.6  # stay under Resend's requests-per-second limit
 
 
 def jobs_url(s: Session, user: User) -> str:
@@ -96,6 +99,7 @@ def send_some(now: Optional[datetime] = None) -> int:
                 break  # try again next run
             user.free_contact_email_at = now  # saved on its own, so a later failure never sends it twice
             sent += 1
+        time.sleep(GAP_SECONDS)  # after the row is saved and unlocked
     if sent:
         log.info("sent %d free contact emails", sent)
     return sent

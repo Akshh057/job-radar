@@ -141,7 +141,7 @@ class Settings(BaseSettings):
     # Job alerts by email (sonar.services.job_alerts). Resend's free tier is 100 emails a day in all.
     alert_emails_per_day: int = 60
     alert_confirms_per_day: int = 25
-    free_contact_emails_per_day: int = 25  # one email per person who signed up before 23 Dec 2026; 0 stops it
+    free_contact_emails_per_day: int = 70  # to sign-ups before 23 Dec 2026; leaves 30 of Resend's free 100 for sign-in codes; 0 stops it
     email_postal_address: str = ""  # shown at the foot of alert emails; US law asks for one in marketing email
     legal_entity: str = "HiringSonar"
     legal_city: str = "India"

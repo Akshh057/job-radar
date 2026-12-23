@@ -18,6 +18,7 @@ DAY = fce.LAUNCHED.replace(hour=6) + timedelta(days=1)
 
 @pytest.fixture
 def mail(monkeypatch):
+    monkeypatch.setattr(fce, "GAP_SECONDS", 0)
     monkeypatch.setenv("RESEND_API_KEY", "re_test")
     monkeypatch.setenv("EMAIL_FROM", "HiringSonar <hello@mail.example.com>")
     get_settings.cache_clear()
@@ -67,7 +68,7 @@ def test_daily_limit_night_and_off_switch(mail, monkeypatch):
         _person(f"p{i}@x.com", i + 1)
     assert fce.send_some(DAY.replace(hour=20)) == 0  # 1:30am in India
     monkeypatch.setattr(get_settings(), "free_contact_emails_per_day", 3)
-    assert [fce.send_some(DAY) for _ in range(3)] == [2, 1, 0]
+    assert [fce.send_some(DAY) for _ in range(2)] == [3, 0]
     assert fce.send_some(DAY + timedelta(days=1)) == 1
     _person("p9@x.com")
     monkeypatch.setattr(get_settings(), "free_contact_emails_per_day", 0)
