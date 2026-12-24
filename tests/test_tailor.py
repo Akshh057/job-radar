@@ -32,11 +32,11 @@ def model(monkeypatch):
     """A stand-in AI. `calls` holds what it was asked; `bullets` is what it answers."""
     monkeypatch.setattr(get_settings(), "gemini_api_key", "fake")
     monkeypatch.setattr(get_settings(), "ai_rpm", 0)
-    box = SimpleNamespace(calls=[], bullets=[GOOD], missing=["Excel"])
+    box = SimpleNamespace(calls=[], bullets=[GOOD], missing=["Excel"], headline="Marketing Executive")
 
     def generate(**kw):
         box.calls.append(kw)
-        return SimpleNamespace(parsed=ai.TailoredResume(headline="Marketer", bullets=list(box.bullets), missing_skills=list(box.missing)))
+        return SimpleNamespace(parsed=ai.TailoredResume(headline=box.headline, bullets=list(box.bullets), missing_skills=list(box.missing)))
 
     ai._resting.clear()
     ai.set_client(SimpleNamespace(models=SimpleNamespace(generate_content=generate)))
@@ -75,6 +75,23 @@ def test_only_lists_skills_the_post_really_asks_for(model):
     model.missing = ["Excel", "TikTok", "influencer outreach", "newsletters", "C++", ""]
     job = {**JOB, "raw_text": "Influencer outreach, Excel, newsletters. No C++ needed."}
     assert ai.tailor_resume(_student(RESUME), job).missing_skills == ["Excel", "influencer outreach", "C++"]
+
+
+def test_a_skill_the_job_wants_is_never_claimed(model):
+    """The live model wrote 'Instagram management and MS Excel analysis' for a resume with no Excel."""
+    model.headline = "Marketing Executive experienced in Instagram ads and MS Excel analysis"
+    model.missing = ["MS Excel"]
+    model.bullets = [GOOD, "Tracked Instagram ads in MS Excel.", "Built dashboards in Python."]
+    tr = ai.tailor_resume(_student(RESUME), JOB)
+    assert tr.headline == "" and tr.bullets == [GOOD]
+    model.headline = "Marketing Executive skilled in Instagram ads and newsletters"
+    assert ai.tailor_resume(_student(RESUME), JOB).headline == model.headline
+
+
+def test_padding_is_dropped_but_rewording_is_kept(model):
+    ok = "Managed Instagram ads on Rs 1.5 lakh monthly, reducing cost per lead from Rs 210 to Rs 140."
+    model.bullets = [ok, "Wrote newsletters to 12,000 subscribers, expanding brand reach and driving customer engagement."]
+    assert ai.tailor_resume(_student(RESUME), JOB).bullets == [ok]
 
 
 def test_page_asks_for_a_resume_then_shows_the_result(client, model):

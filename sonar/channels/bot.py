@@ -204,7 +204,7 @@ def _handle_button(s, link, uid: int, data: str, key: str) -> None:
         if not tr:
             _reply(s, link, key, "Couldn't rewrite your resume just now. Try again in a minute.")
             return
-        msg = f"For {job.title}:\n{tr.headline}\n\n" + "\n".join(f"• {b}" for b in tr.bullets)
+        msg = f"For {job.title}:\n" + (f"{tr.headline}\n\n" if tr.headline else "\n") + "\n".join(f"• {b}" for b in tr.bullets)
         if tr.missing_skills:
             msg += "\n\nThey also ask for: " + ", ".join(tr.missing_skills)
         _reply(s, link, key, msg)

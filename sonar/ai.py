@@ -972,8 +972,8 @@ def write_followup(student: dict, job: dict, original_body: str, n: int) -> str:
 
 
 class TailoredResume(BaseModel):
-    headline: str = Field(description="One-line resume headline for this role, using only what the resume shows")
-    bullets: list[str] = Field(description="5-7 rewritten resume bullets, most relevant to the role first, all true to the resume")
+    headline: str = Field(description="One-line resume headline for this role, using only words and skills from the resume, never the job's")
+    bullets: list[str] = Field(description="All the resume's work and project bullets, up to 7, rewritten, most relevant to the role first, all true to the resume")
     missing_skills: list[str] = Field(description="Skills the post asks for that the resume does not show")
 
 
@@ -981,10 +981,12 @@ class TailoredResume(BaseModel):
 _TAILOR_SYSTEM = (
     "You edit resumes. You reorder and reword a person's own resume bullets so the ones that matter most "
     "for one job come first. Every fact comes from the resume: never add a task, tool, skill, employer, "
-    "number or result that is not written there, even if the job asks for it. "
+    "number or result that is not written there, even if the job asks for it. Never add a purpose, benefit "
+    "or outcome the resume does not state, like 'to support brand goals' or 'driving engagement'. "
     "Results are the most valuable part. When a bullet has a number, amount, percentage or before-and-after "
     "result, keep all of it, written exactly as in the resume (Rs 1.5 lakh, 12,000, 31%). Never shorten a "
-    "bullet by dropping its result. Start each bullet with a plain past-tense verb. One sentence each, "
+    "bullet by dropping its result. Return every work and project bullet, up to 7: ones that matter less for "
+    "this job go last, they are not left out or cut down. Start each bullet with a plain past-tense verb. One sentence each, "
     "normal punctuation, no markdown, no buzzwords."
 )
 _NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
@@ -998,6 +1000,42 @@ def _mentions(text: str, skill: str) -> bool:
     """True when every word of the skill is in the text ('Excel reporting' in 'reporting in MS Excel')."""
     words = re.findall(r"[a-z0-9+#&.]+", skill.lower().replace("/", " "))
     return bool(words) and all(re.search(rf"(?<![a-z0-9]){re.escape(w.rstrip('.'))}", text.lower()) for w in words)
+
+
+# Words a headline may use that say nothing about what the person has done.
+_PLAIN = {"and", "the", "with", "for", "from", "who", "has", "have", "can", "experience", "experienced", "skilled",
+          "skills", "professional", "background", "expertise", "specialist", "specializing", "specialising", "focused",
+          "proficient", "across", "using", "years", "candidate", "graduate", "person", "work", "working", "hands-on",
+          "each", "every", "over", "into", "than", "that", "this", "their", "while", "which", "about", "through",
+          "three", "four", "five", "seven", "eight", "nine", "weekly", "monthly", "daily",
+          "managed", "achieving", "achieved", "reducing", "reduced", "reduction", "resulting", "reaching", "growing"}
+
+
+def _all_from(resume: str, headline: str) -> bool:
+    """True when every meaningful word of the headline is in the resume, in some form (market/marketing)."""
+    have = {w[:5] for w in re.findall(r"[a-z0-9+#]+", resume.lower())}
+    words = [w for w in re.findall(r"[a-z0-9+#-]+", headline.lower()) if len(w) > 2 and w not in _PLAIN]
+    return all(p[:5] in have for w in words for p in w.split("-") if len(p) > 2 and p not in _PLAIN)
+
+
+MAX_NEW_WORDS = 2  # rewording a bullet swaps a verb or two; more than this is new content
+
+
+def _new_words(resume: str, line: str) -> int:
+    have = {w[:5] for w in re.findall(r"[a-z]+", resume.lower())}
+    return len({w[:5] for w in re.findall(r"[a-z]+", line.lower()) if len(w) > 3 and w not in _PLAIN} - have)
+
+
+def _claims_ok(resume: str, line: str, missing: list[str]) -> bool:
+    """False when a line claims a figure or skill the resume doesn't have, or pads it with things the
+    person never said ("expanding brand reach and engagement")."""
+    if _new_words(resume, line) > MAX_NEW_WORDS:
+        return False
+    from sonar.career import _extract_skills_in
+
+    skills = set(_extract_skills_in(line)) - set(_extract_skills_in(resume))
+    claimed = [k for k in [*skills, *missing] if _mentions(line, k) and not _mentions(resume, k)]
+    return _numbers(line) <= _numbers(resume) and not claimed
 
 
 def has_resume(student: dict) -> bool:
@@ -1019,8 +1057,10 @@ def tailor_resume(student: dict, job: dict) -> Optional[TailoredResume]:
             raise
         log.warning("resume tailor unavailable", exc_info=True)
         return None
-    known = _numbers(resume)
-    tr.bullets = [b.strip() for b in tr.bullets if b.strip() and _numbers(b) <= known]  # a figure they never gave
+    # Instructions alone didn't hold: a test headline claimed the MS Excel the job wanted.
+    tr.bullets = [b.strip() for b in tr.bullets if b.strip() and _claims_ok(resume, b, tr.missing_skills)]
+    if not (_all_from(resume, tr.headline) and _claims_ok(resume, tr.headline, tr.missing_skills)):
+        tr.headline = ""
     # The page says "the post also asks for": only what the post really says and the resume doesn't.
     post = f"{job.get('title') or ''} {job['raw_text']}"
     tr.missing_skills = [k for k in tr.missing_skills if _mentions(post, k) and not _mentions(resume, k)][:8]

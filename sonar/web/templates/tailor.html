@@ -18,7 +18,7 @@
   {% if not has_resume %}
   {% elif tr %}
     <div class="card">
-      <h2>{{ tr.headline }}</h2>
+      <h2>{{ tr.headline or "Your bullets for this job" }}</h2>
       <ul id="tailor-bullets">{% for b in tr.bullets %}<li style="margin-bottom:6px">{{ b }}</li>{% endfor %}</ul>
       <button class="btn" type="button" data-copy="#tailor-bullets">Copy bullets</button>
     </div>
