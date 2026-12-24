@@ -102,3 +102,53 @@ def test_clicks_are_sent_through_the_loaded_library(client, monkeypatch):
     monkeypatch.setattr(get_settings(), "posthog_key", "phc_test")
     js = client.get("/pricing").text.split('addEventListener("click"')[1].split("var loaded")[0]
     assert js.count("w.posthog.capture(") == 2 and "ph.capture(" not in js.replace("posthog.capture(", "")
+
+
+def _more(n, **kw):
+    return [make_job(url=f"https://www.linkedin.com/posts/more-{i}", title=f"Data Intern {i}", company=f"Co {i}",
+                     poster_name=f"Poster{i} Name{i}", direct_email=f"hire{i}@co{i}.in", raw_text="Hiring now.", **kw)
+            for i in range(n)]
+
+
+def test_more_hidden_jobs_are_offered_right_after_the_free_contact(client):
+    make_student(email="free@example.com", name="Asha Rao")
+    jid = _hidden_job()
+    _more(5)
+    make_job(url="https://jobs.example.com/x", title="Portal Role", is_hidden=False, source="greenhouse")
+    make_job(url="https://www.linkedin.com/posts/us", title="Role Abroad", market="us")
+    login(client, "free@example.com", name="Asha Rao")
+    before = client.get(f"/jobs/{jid}").text
+    assert "more hidden jobs like this" not in before  # only once they've seen a contact work
+    html = client.get(f"/jobs/{jid}/contact").text
+    card = html.split('class="card jd-more"')[1].split("</section>")[0]
+    assert "3 more hidden jobs like this" in card and "See all 3 contacts" in card and 'action="/app/upgrade"' in card
+    assert card.count("<li>") == 3 and "h•••••@co" in card
+    assert "hire" not in card and "Poster" not in card  # nothing about who posted them
+    assert "Also opens 2 more hidden" in card
+    assert "Portal Role" not in card and "Role Abroad" not in card
+    assert 'data-ph-surface="after_free_contact"' in card
+
+
+def test_after_paying_the_same_card_shows_the_contacts(client):
+    from datetime import datetime, timedelta, timezone
+
+    from sonar.models import User
+
+    uid = make_student(email="free@example.com", name="Asha Rao")
+    jid = _hidden_job()
+    _more(3)
+    login(client, "free@example.com", name="Asha Rao")
+    client.get(f"/jobs/{jid}/contact")
+    with session_scope() as s:
+        u = s.get(User, uid)
+        u.plan, u.plan_until = "unlimited", datetime.now(timezone.utc) + timedelta(days=30)
+    card = client.get(f"/jobs/{jid}").text.split('class="card jd-more"')[1].split("</section>")[0]
+    assert "hire0@co0.in" in card and "See all" not in card and "paywall_viewed" not in card
+
+
+def test_no_empty_offer_when_nothing_is_similar(client):
+    make_student(email="free@example.com", name="Asha Rao")
+    jid = _hidden_job()
+    login(client, "free@example.com", name="Asha Rao")
+    html = client.get(f"/jobs/{jid}/contact").text
+    assert "jd-more" not in html and "Pro opens every other contact" in html

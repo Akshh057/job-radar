@@ -242,6 +242,20 @@ body.job-page > main.plain { padding-top: clamp(1rem, 2vw, 1.75rem); }
 .btn.btn-quiet-jd { flex: 1; width: 100%; min-height: 2.125rem; padding: 0 .625rem; border: 0; background: transparent;
   color: var(--ink-soft); font-weight: 600; font-size: .8125rem; text-decoration: none; border-radius: 8px; }
 .btn.btn-quiet-jd:hover { background: var(--paper); color: var(--ink); }
+/* Shown once the free contact is open: more hidden jobs like it, contacts still locked */
+.jd-more h2 { margin: 0 0 .25rem; font-size: 1.0625rem; letter-spacing: -.02em; }
+.jd-more-list { list-style: none; margin: 0; padding: 0; }
+.jd-more-list li { display: flex; flex-direction: column; gap: .1875rem; padding: .75rem 0; border-bottom: 1px solid var(--line); }
+.jd-more-list li:last-child { border-bottom: 0; }
+.jd-more-list a { font-weight: 600; line-height: 1.35; color: var(--ink); text-decoration: none; overflow-wrap: anywhere; }
+.jd-more-list a:hover { color: var(--violet); text-decoration: underline; }
+.jd-more-who { display: flex; align-items: baseline; gap: .375rem; font-weight: 600; color: var(--violet); overflow-wrap: anywhere; }
+.jd-more-lock { flex: none; transform: translateY(1px); }
+.jd-more form { margin: 0; }
+.btn.jd-more-pay { width: 100%; height: auto; margin-top: .25rem; padding: .625rem .5rem; flex-wrap: wrap; gap: 0 .3em;
+  font-size: .9375rem; line-height: 1.35; }
+.jd-more-pay span { white-space: nowrap; }
+.jd-more > p { margin: .5rem 0 0; }
 .jd-body h2:first-child { margin-top: 0; }
 
 /* A message shown after Save / Skip while you stay in the middle of a list */

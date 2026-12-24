@@ -51,7 +51,7 @@
         <p class="small muted">Go straight to {% if job.is_hidden %}the original post{% else %}the company listing{% endif %}.</p>
         {% endif %}
       </div>
-      {% if used_free_contact %}<p class="small" style="margin:0 0 12px"><strong>This one's free.</strong> <a href="/app/settings?next=/jobs/{{ job.id }}#plan" data-ph-event="upgrade_cta_clicked" data-ph-surface="free_contact">Pro opens every other contact</a>{% set q = pay_quick(request) %}{% if q %}, {{ q.price }} for {{ q.period }}{% endif %}.</p>{% endif %}
+      {% if used_free_contact and more_hidden %}<p class="small" style="margin:0 0 12px"><strong>This one's free.</strong></p>{% elif used_free_contact %}<p class="small" style="margin:0 0 12px"><strong>This one's free.</strong> <a href="/app/settings?next=/jobs/{{ job.id }}#plan" data-ph-event="upgrade_cta_clicked" data-ph-surface="free_contact">Pro opens every other contact</a>{% set q = pay_quick(request) %}{% if q %}, {{ q.price }} for {{ q.period }}{% endif %}.</p>{% endif %}
       {% if job.contact_locked or out %}
         {% set free_one = free_contacts and not out and (not user or user.role == 'student') %}
         <div class="jd-lock" data-ph-view="paywall_viewed" data-ph-surface="{{ lock_surface }}" style="margin:0 0 12px">
@@ -145,6 +145,31 @@
         {% endif %}
       {% endif %}
     </div>
+    {% if more_hidden %}
+    {% set n = more_hidden|length %}
+    <section class="card jd-more" aria-labelledby="more-hidden"{% if used_free_contact %} data-ph-view="paywall_viewed" data-ph-surface="after_free_contact"{% endif %}>
+      <h2 id="more-hidden">{{ "One more hidden job" if n == 1 else n ~ " more hidden jobs" }} like this</h2>
+      <ul class="jd-more-list">{% for m in more_hidden %}
+        <li>
+          <a href="/jobs/{{ m.id }}/{{ (m.title ~ ' ' ~ m.company)|slug }}">{{ m.title }}</a>
+          <span class="muted small">{{ m.company or "Company not named" }} · {{ m.posted_at|age }} ago</span>
+          {% if not m.contact_locked %}<span class="small jd-more-who">{{ m.direct_email or m.poster_name or "Contact open" }}</span>
+          {% elif m.email_hint %}<span class="small jd-more-who"><svg class="jd-more-lock" aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span class="visually-hidden">Locked: </span>{{ m.email_hint }}</span>
+          {% else %}<span class="small jd-more-who"><svg class="jd-more-lock" aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Who posted it, and the post</span>{% endif %}
+        </li>{% endfor %}
+      </ul>
+      {% if used_free_contact %}
+      {% set quick = pay_quick(request) %}
+      {% set see = "See this contact" if n == 1 else "See all " ~ n ~ " contacts" %}
+      {% if quick %}
+      <form method="post" action="/app/upgrade" data-ph-event="checkout_started" data-ph-surface="after_free_contact" data-ph-plan="{{ quick.plan }}"><input type="hidden" name="plan" value="{{ quick.plan }}"><input type="hidden" name="next" value="/jobs/{{ job.id }}"><button class="btn btn-apply-hero btn-lg jd-more-pay" type="submit"><span>{{ see }} ·</span><span>{{ quick.price }} for {{ quick.period }}</span></button></form>
+      {% else %}
+      <a class="btn btn-apply-hero btn-lg jd-more-pay" href="/app/settings?next=/jobs/{{ job.id }}#plan" data-ph-event="upgrade_cta_clicked" data-ph-surface="after_free_contact">{{ see }} with Pro</a>
+      {% endif %}
+      <p class="muted small">{% if more_hidden_total > n %}Also opens {{ "{:,}".format(more_hidden_total - n) }} more hidden {{ role_label ~ " " if role_label else "" }}jobs from the last 14 days. {% endif %}{% if quick %}One payment, never renews.{% endif %}</p>
+      {% endif %}
+    </section>
+    {% endif %}
     {% set follow = alert_path_for(job) if alerts_on() else '' %}
     {% set offer = alert_offer(follow) if follow and (not user or user.role == 'student' and not has_alert) else None %}
     {% if offer %}

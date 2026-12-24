@@ -932,12 +932,16 @@ def job_apply_link(request: Request, job_id: str, s: Session = Depends(get_db), 
         return RedirectResponse(page, 303, headers=headers)
     if contact.metered(user, job):
         visitor = request.session.get(applies.VISITOR, "")
+        if user is None and not visitor:
+            # Nobody who has opened a job page arrives without its id: this is a script reading links
+            # (11,000 a day from 10,000 addresses, 24 Dec 2026) or a shared link. Show the job first.
+            return RedirectResponse(page + "#apply", 303, headers=headers)
         got = applies.allowance(s, user, visitor, job)
         # Someone without cookies looks new every time, so an address has a daily ceiling too.
         if got.locked or (user is None and hit(f"apply-link:{client_ip(request)}", 150, 86400)):
             return RedirectResponse(page + "#apply", 303, headers=headers)
         if not got.opened and _is_human_get(request):
-            applies.record(s, user, applies.visitor_id(request.session), job)
+            applies.record(s, user, visitor or applies.visitor_id(request.session), job)
     return RedirectResponse(url, 303, headers=headers)
 
 
@@ -1019,10 +1023,15 @@ def job_page(request: Request, job_id: str, slug: str = "", peek: str = "", s: S
             tg_connect_url = f"https://t.me/{bot_user}?start={connect_code(user.id)}"
     from sonar.services import applies
 
+    if user is None and contact.metered(user, job) and _is_human_get(request):
+        applies.visitor_id(request.session)  # the apply link opens only for someone who has seen a job page
     free = applies.allowance(s, user, request.session.get(applies.VISITOR, ""), job)
+    used_free_contact = bool(user and job.id in contact._opened(user))
+    more_hidden, more_hidden_total = _more_hidden(s, job, user) if used_free_contact else ([], 0)
     resp = render(request, "job_detail.html", {"user": user, "job": shown, "free": free,
                                                 "free_contacts": contact.free_left(user) if shown.contact_locked else 0,
-                                                "used_free_contact": bool(user and job.id in contact._opened(user) and not contact.is_pro(user)), "ld": ld_json, "similar": similar,
+                                                "used_free_contact": used_free_contact and not contact.is_pro(user),
+                                                "more_hidden": more_hidden, "more_hidden_total": more_hidden_total, "ld": ld_json, "similar": similar,
                                                 "tips": tips_for(job.role_category), "saved": saved,
                                                 "has_resume": has_resume, "has_chat": has_chat, "has_alert": has_alert,
                                                 "tg_connect_url": tg_connect_url,
@@ -1065,6 +1074,28 @@ def _similar(s: Session, job: Job, n: int = 5) -> list:
         if len(rows) >= n:
             break
     return rows
+
+
+def _more_hidden(s: Session, job: Job, user: Any, n: int = 3) -> tuple[list, int]:
+    """Hidden jobs to offer someone who has just opened a free contact: same role and country, their
+    level first, then those with an email in the post, newest first, one per company. As this person
+    may see them (contact locked unless Pro), with how many there are in all."""
+    opened = contact._opened(user) | {job.id}
+    base = [Job.id.notin_(opened), Job.is_hidden.is_(True), Job.rank > quality.UNLISTED, Job.is_repeat.is_(False),
+            Job.role_category == job.role_category, Job.market == job.market, _recent(14)]
+    known = job.level and job.level != "unknown"
+    order = ([(Job.level == job.level).desc()] if known else []) + [(Job.direct_email != "").desc(), Job.posted_at.desc()]
+    rows, companies = [], {(job.company or "").strip().lower()} - {""}
+    for j in s.scalars(select(Job).where(*base).order_by(*order).limit(n * 5)):
+        name = (j.company or "").strip().lower()
+        if name and name in companies:
+            continue
+        companies.add(name)
+        rows.append(contact.view(j, user))
+        if len(rows) == n:
+            break
+    total = s.scalar(select(func.count()).select_from(Job).where(*base)) or 0 if rows else 0
+    return rows, total
 
 
 @router.get("/tools/stipend-calculator")

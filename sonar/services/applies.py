@@ -5,7 +5,8 @@ Every job stays free to find and read, and anyone can open a few apply links wit
 stays open for the week. Links go through /jobs/{id}/go, which counts them here.
 
 Signed-in people are counted by account; everyone else by a random id in their session cookie,
-which signing in or out keeps, so doing either doesn't start a new allowance.
+which signing in or out keeps, so doing either doesn't start a new allowance. A job page hands out
+that id; /go without one leads back to the job page, so scripts can't collect links straight from /go.
 """
 
 from __future__ import annotations
@@ -62,7 +63,7 @@ def record(s: Session, user: Optional[User], visitor: str, job: Job) -> None:
 
 
 def visitor_id(session: dict[str, Any]) -> str:
-    """This browser's id, made the first time it opens an apply link."""
+    """This browser's id, made the first time it opens a job page with an apply link."""
     if not session.get(VISITOR):
         session[VISITOR] = secrets.token_urlsafe(12)
     return session[VISITOR]
