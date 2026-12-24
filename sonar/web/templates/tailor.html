@@ -3,8 +3,20 @@
 {% block main %}
 <div class="wrap" style="max-width:720px">
   <h1>Resume for {{ job.title }}</h1>
-  <p class="lede">{{ job.company }}. Your resume bullets reordered and reworded for this post. Nothing added that isn't already in your resume.</p>
-  {% if tr %}
+  {% if not has_resume %}
+  <p class="lede">{% if job.company %}{{ job.company }}. {% endif %}Add your resume and we'll reorder and reword it for this job, using only what's already in it.</p>
+  <form method="post" action="/app/resume/upload" enctype="multipart/form-data" class="card" id="add-resume" style="min-width:0" data-ph-view="resume_prompt_viewed" data-ph-surface="tailor">
+    <h2>Add your resume first</h2>
+    <input type="hidden" name="next" value="/app/jobs/{{ job.id }}/tailor">
+    <label class="file-pick" for="resume-file"><input id="resume-file" name="resume" type="file" accept=".pdf,application/pdf" title="" required><span class="btn">Choose resume (PDF)</span><span class="file-name" data-empty="No file chosen">No file chosen</span></label>
+    <p class="small muted">On a phone? Pick it from Files, Downloads or Google Drive. Under 5 MB.</p>
+    <button class="btn btn-primary" type="submit" data-ph-event="resume_uploaded" data-ph-surface="tailor">Add resume and tailor it</button>
+  </form>
+  {% else %}
+  <p class="lede">{% if job.company %}{{ job.company }}. {% endif %}Your resume bullets reordered and reworded for this post. Nothing added that isn't already in your resume.</p>
+  {% endif %}
+  {% if not has_resume %}
+  {% elif tr %}
     <div class="card">
       <h2>{{ tr.headline }}</h2>
       <ul id="tailor-bullets">{% for b in tr.bullets %}<li style="margin-bottom:6px">{{ b }}</li>{% endfor %}</ul>
@@ -12,8 +24,9 @@
     </div>
     {% if tr.missing_skills %}<div class="card"><h2>The post also asks for</h2><div class="why">{% for s in tr.missing_skills %}<span class="tag">{{ s }}</span>{% endfor %}</div><p class="small muted">Worth mentioning in your email if you have them, or learning the basics before the interview.</p></div>{% endif %}
   {% else %}
-    <div class="card"><p class="muted" style="margin:0">Resume tailoring needs an AI key configured on the server (GEMINI_API_KEY or GROQ_API_KEY).</p></div>
+    <div class="card"><h2>Not ready yet</h2><p class="muted">We couldn't rewrite your resume just now. Give it a minute and try again.</p><a class="btn btn-primary" href="/app/jobs/{{ job.id }}/tailor">Try again</a></div>
   {% endif %}
   <p><a class="btn" href="/jobs/{{ job.id }}">Back to the job</a></p>
 </div>
 {% endblock %}
+{% block scripts %}{{ super() }}{% if not has_resume %}<script src="/static/profile.js?v=4" defer></script>{% endif %}{% endblock %}

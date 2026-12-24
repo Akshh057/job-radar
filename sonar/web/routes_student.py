@@ -302,6 +302,7 @@ def resume_upload(request: Request, resume: UploadFile = File(...), next: str = 
 
             logging.getLogger("sonar.web").warning("draft rewrite after resume upload failed", exc_info=True)
     flash(request, "Resume added. Your email is rewritten from it." if rewrote else
+          "Resume added." if back.endswith("/tailor") else
           "Resume added. Your matches are ready under Matches.")
     return RedirectResponse(back, 303)
 
@@ -421,9 +422,13 @@ def unskip(request: Request, job_id: str, user: User = Depends(require_user), s:
 @router.get("/jobs/{job_id}/tailor")
 def tailor(request: Request, job_id: str, user: User = Depends(require_user), s: Session = Depends(get_db)):
     job = s.get(Job, job_id) or _404()
-    with ai.time_limit(WEB_AI_SECONDS):
-        tr = ai.tailor_resume(actions._student(s, user.id), actions._job(job))
-    return render(request, "tailor.html", _ctx(s, user, job=job, tr=tr))
+    student = actions._student(s, user.id)
+    has_resume = ai.has_resume(student)
+    tr = None
+    if has_resume:
+        with ai.time_limit(WEB_AI_SECONDS):
+            tr = ai.tailor_resume(student, actions._job(job))
+    return render(request, "tailor.html", _ctx(s, user, job=job, tr=tr, has_resume=has_resume))
 
 
 @router.get("/applications")

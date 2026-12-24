@@ -918,7 +918,7 @@ def write_referral_ask(
     company_brief: Optional[dict] = None,
 ) -> Email:
     brief = company_brief or job.get("company_brief")
-    if not get_settings().ai_enabled:
+    if not get_settings().ai_enabled or not has_resume(student):  # no resume: the AI would invent a background
         return _template_referral(student, job, referrer, by_email, brief)
     said = referrer.get("evidence", "")
     proofs = _select_matched_proofs(student, job, brief)
@@ -972,26 +972,62 @@ def write_followup(student: dict, job: dict, original_body: str, n: int) -> str:
 
 
 class TailoredResume(BaseModel):
-    headline: str = Field(description="One-line headline for this role")
-    bullets: list[str] = Field(description="4-6 rewritten resume bullets, strongest first, all true to the resume")
+    headline: str = Field(description="One-line resume headline for this role, using only what the resume shows")
+    bullets: list[str] = Field(description="5-7 rewritten resume bullets, most relevant to the role first, all true to the resume")
     missing_skills: list[str] = Field(description="Skills the post asks for that the resume does not show")
 
 
+# Not the cold-email voice (_WRITER_SYSTEM): that one bans commas, which turned 12,000 into 12000.
+_TAILOR_SYSTEM = (
+    "You edit resumes. You reorder and reword a person's own resume bullets so the ones that matter most "
+    "for one job come first. Every fact comes from the resume: never add a task, tool, skill, employer, "
+    "number or result that is not written there, even if the job asks for it. "
+    "Results are the most valuable part. When a bullet has a number, amount, percentage or before-and-after "
+    "result, keep all of it, written exactly as in the resume (Rs 1.5 lakh, 12,000, 31%). Never shorten a "
+    "bullet by dropping its result. Start each bullet with a plain past-tense verb. One sentence each, "
+    "normal punctuation, no markdown, no buzzwords."
+)
+_NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
+
+
+def _numbers(text: str) -> set[str]:
+    return {n.replace(",", "") for n in _NUMBER.findall(text or "")}
+
+
+def _mentions(text: str, skill: str) -> bool:
+    """True when every word of the skill is in the text ('Excel reporting' in 'reporting in MS Excel')."""
+    words = re.findall(r"[a-z0-9+#&.]+", skill.lower().replace("/", " "))
+    return bool(words) and all(re.search(rf"(?<![a-z0-9]){re.escape(w.rstrip('.'))}", text.lower()) for w in words)
+
+
+def has_resume(student: dict) -> bool:
+    return bool((student.get("resume_text") or "").strip())
+
+
 def tailor_resume(student: dict, job: dict) -> Optional[TailoredResume]:
-    if not get_settings().ai_enabled:
+    """The person's resume bullets, reworded for this job. None without a resume (the AI would invent
+    a background) or when no model answered."""
+    if not get_settings().ai_enabled or not has_resume(student):
         return None
-    user = (
-        f"Rewrite this person's resume bullets to fit the role. Reorder and reword only; never "
-        f"add anything not in the resume.\n\nRole post:\n{job['raw_text'][:3000]}\n\n"
-        f"Resume:\n{student['resume_text'][:8000]}"
-    )
+    resume = student["resume_text"][:8000]
+    user = f"Job post:\n{job['raw_text'][:3000]}\n\nResume:\n{resume}\n\nRewrite the resume bullets for this job."
     try:
-        return _parse(TailoredResume, _WRITER_SYSTEM, user, writer=True)
+        # The fast model: the slower writer timed out or was busy on every real visit (Dec 2026), costing 6 seconds.
+        tr = _parse(TailoredResume, _TAILOR_SYSTEM, user)
     except Exception:
         if _remaining() is None:
             raise
         log.warning("resume tailor unavailable", exc_info=True)
         return None
+    known = _numbers(resume)
+    tr.bullets = [b.strip() for b in tr.bullets if b.strip() and _numbers(b) <= known]  # a figure they never gave
+    # The page says "the post also asks for": only what the post really says and the resume doesn't.
+    post = f"{job.get('title') or ''} {job['raw_text']}"
+    tr.missing_skills = [k for k in tr.missing_skills if _mentions(post, k) and not _mentions(resume, k)][:8]
+    if not tr.bullets:
+        log.warning("resume tailor: nothing true to the resume came back")
+        return None
+    return tr
 
 
 # ---------------------------------------------------------------- templates (no-AI fallback)
@@ -1087,7 +1123,8 @@ def _template_referral(
             raw_p = raw_p[:125].rsplit(" ", 1)[0]
         if raw_p:
             proof = f" {raw_p}."
-    resume = "Attached my resume below." if by_email else "Happy to share my resume here if it looks like a fit."
+    resume = ("Attached my resume below." if by_email and has_resume(student)
+              else "Happy to share my resume here if it looks like a fit.")
     sender = clean_human_text(_first(student["name"]))
     body = (
         f"{greeting}\n\n"

@@ -175,8 +175,8 @@ def test_tailor_page_no_stale_claude_message(client):
     jid = make_job(url="https://linkedin.com/posts/t1")
     login(client, "tailor@example.com")
     page = client.get(f"/app/jobs/{jid}/tailor").text
-    assert "ANTHROPIC_API_KEY" not in page and "Claude" not in page
-    assert "GEMINI_API_KEY" in page
+    assert "API_KEY" not in page and "Claude" not in page
+    assert "Try again" in page
 
 
 def test_admin_shows_featured_submissions(client):

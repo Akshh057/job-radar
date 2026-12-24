@@ -195,9 +195,14 @@ def _handle_button(s, link, uid: int, data: str, key: str) -> None:
         job = s.get(Job, arg)
         if not job:
             return
-        tr = ai.tailor_resume(actions._student(s, uid), actions._job(job))
+        student = actions._student(s, uid)
+        if not ai.has_resume(student):
+            _reply(s, link, key, "Add your resume first and I'll rewrite it for this job.",
+                   links=[{"label": "Add my resume", "url": actions._dash(f"/jobs/{job.id}/tailor")}])
+            return
+        tr = ai.tailor_resume(student, actions._job(job))
         if not tr:
-            _reply(s, link, key, "Resume tailoring needs the AI key configured.")
+            _reply(s, link, key, "Couldn't rewrite your resume just now. Try again in a minute.")
             return
         msg = f"For {job.title}:\n{tr.headline}\n\n" + "\n".join(f"• {b}" for b in tr.bullets)
         if tr.missing_skills:
