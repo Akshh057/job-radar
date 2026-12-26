@@ -1,4 +1,4 @@
-"""Each free account opens one hidden job's contact, so people see that it works before paying."""
+"""FREE_CONTACTS: free accounts can open a hidden job's contact. Off by default; only people we emailed one keep it."""
 
 import pytest
 from fastapi.testclient import TestClient
@@ -19,6 +19,7 @@ def client(monkeypatch):
     from sonar.web.app import create_app
 
     monkeypatch.setattr(payments, "enabled", lambda k: True)
+    monkeypatch.setattr(get_settings(), "free_contacts", 1)
     return TestClient(create_app(), headers={"user-agent": "Mozilla/5.0 (iPhone)", "cf-ipcountry": "IN"})
 
 
@@ -88,6 +89,38 @@ def test_it_can_be_switched_off(client, monkeypatch):
     assert "See this contact free" not in client.get(f"/jobs/{jid}").text
     login(client, "free@example.com")
     assert _clean(client.get(f"/jobs/{jid}/contact").text) == [] and _opens() == 0
+
+
+def test_off_by_default_and_the_page_goes_straight_to_the_price(client, monkeypatch):
+    from sonar.settings import Settings
+
+    assert Settings.model_fields["free_contacts"].default == 0
+    monkeypatch.setattr(get_settings(), "free_contacts", 0)
+    jid = _hidden_job()
+    html = client.get(f"/jobs/{jid}").text
+    assert "See the contact ·" in html and "on us" not in html and 'action="/pay/guest"' in html
+    r = client.get(f"/jobs/{jid}/contact", follow_redirects=False)  # an old link: no sign-in for nothing
+    assert r.headers["location"] == f"/jobs/{jid}#apply"
+    assert "first contact is free" not in client.get(f"/login?next=/jobs/{jid}/contact").text
+    for page in ("/", "/pricing", "/pricing.md", "/help", "/changelog", "/llms.txt"):
+        text = client.get(page).text
+        assert "1 hidden job contact" not in text and "{free_contacts}" not in text and "0 hidden" not in text, page
+
+
+def test_people_we_emailed_one_still_have_it(client, monkeypatch):
+    from datetime import datetime, timezone
+
+    from sonar.models import User
+
+    monkeypatch.setattr(get_settings(), "free_contacts", 0)
+    uid = make_student(email="told@example.com", name="Asha Rao")
+    with session_scope() as s:
+        s.get(User, uid).free_contact_email_at = datetime.now(timezone.utc)
+    one, two = _hidden_job(), _second()
+    login(client, "told@example.com", name="Asha Rao")
+    assert "See this contact free" in client.get(f"/jobs/{one}").text
+    assert "kabir.m@swiggy.in" in client.get(f"/jobs/{one}/contact").text
+    assert _clean(client.get(f"/jobs/{two}/contact").text) == [] and _opens() == 1
 
 
 def test_us_job_shows_its_h1b_record_in_search_results(client):

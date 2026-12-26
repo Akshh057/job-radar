@@ -19,6 +19,7 @@ DAY = fce.LAUNCHED.replace(hour=6) + timedelta(days=1)
 @pytest.fixture
 def mail(monkeypatch):
     monkeypatch.setattr(fce, "GAP_SECONDS", 0)
+    monkeypatch.setenv("FREE_CONTACTS", "1")
     monkeypatch.setenv("RESEND_API_KEY", "re_test")
     monkeypatch.setenv("EMAIL_FROM", "HiringSonar <hello@mail.example.com>")
     get_settings.cache_clear()
@@ -49,6 +50,12 @@ def test_newest_first_once_each_with_a_link_to_their_kind_of_job(mail):
     assert text.startswith("Hi Asha,") and "/hidden-jobs?role=data&market=india&utm_source=email" in text
     assert "/hidden-jobs?utm_source=email" in mail[1][2]
     assert "/email/unsubscribe?t=" in text and mail[0][3]["unsubscribe_url"] in text
+
+
+def test_nobody_is_promised_one_once_it_is_off(mail, monkeypatch):
+    monkeypatch.setattr(get_settings(), "free_contacts", 0)
+    _person("new@x.com")
+    assert fce.send_some(DAY) == 0 and mail == []
 
 
 def test_who_never_gets_it(mail):

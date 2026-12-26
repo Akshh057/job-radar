@@ -954,7 +954,8 @@ def job_contact(request: Request, job_id: str, s: Session = Depends(get_db), use
     if "prefetch" in (request.headers.get("sec-purpose", "") + request.headers.get("purpose", "")):
         return Response(status_code=204, headers=headers)
     if not user:
-        return RedirectResponse(f"/login?next={page}/contact&ref=job-contact", 303, headers=headers)
+        to = f"/login?next={page}/contact&ref=job-contact" if contact.free_left(None) else page + "#apply"
+        return RedirectResponse(to, 303, headers=headers)
     if job.is_hidden and user.role == "student" and not contact.unlocked(user, job) and contact.open_free(s, user, job):
         request.session["ph_event"] = {"name": "free_contact_opened", "props": {"market": job.market or ""}}
     return RedirectResponse(page + "#apply", 303, headers=headers)

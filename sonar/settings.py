@@ -159,9 +159,9 @@ class Settings(BaseSettings):
     contact_paywall: bool = True
     # Career-page jobs: how many company apply links the free plan opens in any 7 days. 0 = no limit.
     free_apply_links_per_week: int = 3
-    # Hidden jobs: how many posters' contacts each free account opens, once ever, so people see that it
-    # works before paying. 0 = none.
-    free_contacts: int = 1
+    # Hidden jobs: how many posters' contacts each free account opens, once ever. 0 = none, Pro only.
+    # Was 1 from 23 to 27 Dec 2026: 134 people used it, 2 opened checkout, nobody paid.
+    free_contacts: int = 0
     trial_days: int = 1
     # Offer the free trial right at the contact lock too (job page, draft). Off: 17 trials there,
     # 15 grabbed one contact in a minute and left, none paid. The trial stays on Settings/Matches.

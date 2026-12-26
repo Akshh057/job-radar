@@ -18,7 +18,7 @@
         <p style="margin:4px 0 0"><strong>{{ job.title }}</strong></p>
         <p class="small muted" style="margin:2px 0 0">{{ job.company or 'Company not named' }}{% if job.location %} · {{ job.location }}{% endif %}</p>
       </div>
-      <p class="lede">{% if to_contact %}Your first contact is free. You come straight back to this job with it open.{% else %}One tap with Google brings you straight back to this job. We draft the application for you, and you track every reply in one place.{% endif %}</p>
+      <p class="lede">{% if to_contact and settings().free_contacts %}Your first contact is free. You come straight back to this job with it open.{% elif to_contact %}You come straight back to this job.{% else %}One tap with Google brings you straight back to this job. We draft the application for you, and you track every reply in one place.{% endif %}</p>
     {% else %}
       <h1>Fresh jobs, in a minute.</h1>
       <p class="lede">Sign in with Google, upload your resume, and pick the roles and cities you want. Your first matches arrive today.</p>

@@ -9,8 +9,8 @@ contact, and the link to the original post (which shows all of that).
 Career-page and job-board jobs show everything, but on the free plan their link goes through
 /jobs/{id}/go, which counts a few free opens a week (sonar.services.applies).
 
-Each free account also opens FREE_CONTACTS hidden jobs' contacts, once ever (`open_free`), so
-people can see that it works before they pay.
+FREE_CONTACTS lets each free account open that many hidden jobs' contacts, once ever (`open_free`).
+It is 0: only the people we emailed a free contact to still have one.
 
 `view(job, user)` returns the job as that person may see it. Everything that renders a job
 for someone (pages, JSON, alerts, the homepage) goes through it, so the contact never reaches
@@ -85,6 +85,8 @@ def free_left(user: Any) -> int:
         return max(0, n)
     if getattr(user, "role", "") != "student" or is_pro(user):
         return 0
+    if getattr(user, "free_contact_email_at", None):
+        n = max(1, n)  # we told them in writing that their account opens one
     return max(0, n - len(_opened(user)))
 
 

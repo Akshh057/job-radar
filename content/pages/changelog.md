@@ -7,7 +7,7 @@ Questions or something broken? Email {support_email}.
 
 ## December 2026
 
-**Your first contact is free.** A free account now opens {free_contacts} hidden job contact: who posted it and how to reach them. [Pro](/pricing) opens all of them.
+**Hidden job contacts are part of Pro.** For a few days each free account could open one. If you opened yours, or we emailed you about it, you still have it. [Pro](/pricing) opens all of them.
 
 **Email alerts for India.** Every India list and city page now has alerts by email too.
 
