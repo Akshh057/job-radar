@@ -40,6 +40,7 @@ log = logging.getLogger("sonar.discover")
 
 MIN_JOBS = 3
 MIN_REMOTE = 5  # country pages share their worldwide jobs, so a page needs a little more to stand on
+MIN_SHARED = 15  # and this many when none of its jobs names the country
 WORLDWIDE = "worldwide"
 ROLES = [r for r in ROLE_LABELS if r != "other"]
 # market -> (path prefix, name used in "jobs in ...")
@@ -153,9 +154,10 @@ def _count_open(s: Session, add) -> None:
                     titled[path] = titled.get(path, 0) + 1
                     if p == WORLDWIDE or eligibility.WORLD not in codes:
                         own.add(path)
-    # A country page that would only repeat the worldwide list isn't linked or indexed: that one is enough.
-    for path in own:
-        add(path, titled[path])
+    # A short page that only repeats the worldwide list isn't linked or indexed: that one is enough.
+    for path, n in titled.items():
+        if path in own or n >= MIN_SHARED:
+            add(path, n)
 
 
 def _enough(path: str) -> int:
@@ -228,7 +230,7 @@ def links_for_job(s: Session, job: Job) -> list[dict]:
         places = [WORLDWIDE] if eligibility.WORLD in codes else \
             [p for p, (code, _) in eligibility.COUNTRIES.items() if code in codes][:2]
         for p in places:
-            for k in eligibility.title_kinds(job.title)[:1]:
+            for k in eligibility.title_kinds(job.title)[:3]:
                 out.append(_link(c, f"/remote-jobs-in/{p}/{k}", _remote_h1(p, k)))
             out.append(_link(c, f"/remote-jobs-in/{p}", _remote_h1(p)))
     if role and job.remote:
@@ -262,10 +264,29 @@ def _answer(s: Session, phrase: str, filters: dict, c: dict) -> str:
     return text
 
 
+def _hiring_most(s: Session, filters: dict) -> str:
+    top = [co for co, _ in s.execute(
+        select(Job.company, func.count()).where(_job_where(s, **filters), Job.company != "")
+        .group_by(Job.company).order_by(func.count().desc(), Job.company).limit(3)).all()]
+    return top[0] if len(top) == 1 else ", ".join(top[:-1]) + " and " + top[-1] if top else ""
+
+
+def _lead(s: Session, what: str, filters: dict, c: dict) -> str:
+    """The first line under the heading: how many, who can apply, as of when, who is hiring."""
+    n = c.get("", 0)
+    if not n:
+        return ""
+    names = _hiring_most(s, filters)
+    return (f"HiringSonar lists {n:,} open {what} as of {datetime.now(timezone.utc).strftime('%-d %B %Y')}, posted in the last 30 days."
+            + (f" Hiring now: {names}." if names else ""))
+
+
 def _page(request: Request, s: Session, user, *, path: str, h1: str, phrase: str, description: str,
-          related: list, title: str = "", min_index: int = MIN_JOBS, notes: tuple = (), **filters):
+          related: list, title: str = "", min_index: int = MIN_JOBS, notes: tuple = (), lead: str = "", own_words: bool = True,
+          **filters):
     return _list(request, s, user, h1=h1, title=title or h1, description=description, canonical=path, notes=notes,
-                 answer=lambda c: _answer(s, phrase, filters, c), related=[g for g in related if g],
+                 own_words=own_words, lead=(lambda c: _lead(s, lead, filters, c)) if lead else None,
+                 answer="" if lead else lambda c: _answer(s, phrase, filters, c), related=[g for g in related if g],
                  min_index=min_index, h1_count=True, **filters)
 
 
@@ -424,11 +445,17 @@ def remote_in(request: Request, place: str, kind: str = "", s: Session = Depends
     ]
     what = f"Remote and work from home {label + ' ' if label else ''}jobs"
     where = "you can do from anywhere" if place == WORLDWIDE else f"you can apply to from {eligibility.COUNTRIES[place][1]}"
-    return _page(request, s, user, path=path, h1=h1, phrase=lc(h1), related=related,
+    here = place != WORLDWIDE and eligibility.COUNTRIES[place]
+    only = Job.title.op("~*")(eligibility.title_sql(kind)) if kind else None
+    # Google asks for pages that add something of their own, so it is kept off the ones where no job names the country.
+    own_words = not here or not kind or s.scalar(select(Job.id).where(
+        _recent(30), Job.rank > 0, Job.is_repeat.is_(False), Job.open_to.contains([here[0]]), only).limit(1)) is not None
+    return _page(request, s, user, path=path, h1=h1, phrase=lc(h1), related=related, own_words=own_words,
+                 lead=f"remote {label + ' ' if label else ''}jobs " + (f"for people in {here[1]}" if here else "for people anywhere in the world"),
                  min_index=MIN_REMOTE if path in c else 10**9,
                  description=f"{what} {where}. Each one names who can apply, or is open worldwide. Updated through the day.",
                  notes=_remote_notes(place), remote=True, open_to=place,
-                 extra=Job.title.op("~*")(eligibility.title_sql(kind)) if kind else None)
+                 extra=only)
 
 
 @router.get("/jobs-in/{city_slug}")

@@ -1,0 +1,70 @@
+"""Keep the country and job title pages ready, so the first visit isn't the slow one.
+
+ChatGPT opens a page the moment someone asks a question and gives up on slow ones. Building a list takes
+a second or more; a stored copy takes a few milliseconds. The worker asks the web process for each page in
+turn every few hours, before its stored copy (sonar.web.pagecache, 6 hours) runs out.
+"""
+
+from __future__ import annotations
+
+import logging
+import threading
+import time
+from urllib.parse import urlsplit
+
+import httpx
+
+from sonar.settings import get_settings
+
+log = logging.getLogger("sonar.warm")
+EVERY = 2.5 * 3600
+PAUSE = 0.2  # between pages: about 2,000 of them in 10 to 15 minutes, leaving the server free for people
+_busy = threading.Lock()
+
+
+def paths() -> list[str]:
+    from sonar.db import session_scope
+    from sonar.web import routes_discover
+
+    with session_scope() as s:
+        found = routes_discover._build(s)
+    # The fullest pages first: they are the ones most likely to be asked for.
+    return sorted((p for p, n in found.items() if n >= routes_discover._enough(p)), key=lambda p: -found[p])
+
+
+def run(base: str, pause: float = PAUSE) -> int:
+    """Open every landing page once. Returns how many answered."""
+    st = get_settings()
+    site = urlsplit(st.base_url)
+    headers = {"user-agent": "hiringsonar-page-cache", "host": site.netloc, "x-forwarded-proto": site.scheme}
+    ok = failed = 0
+    with httpx.Client(timeout=30, headers=headers) as c:
+        for p in paths():
+            try:
+                ok += c.get(base.rstrip("/") + p).status_code == 200
+                failed = 0
+            except httpx.HTTPError:
+                failed += 1
+                if failed >= 5:  # the web process is restarting or overloaded: leave it alone, try next time
+                    log.warning("stopped warming pages: the web process isn't answering")
+                    break
+            time.sleep(pause)
+    log.info("warmed %s pages", ok)
+    return ok
+
+
+def start() -> None:
+    """Warm in the background, one run at a time. Off unless WARM_PAGES_URL is set."""
+    base = get_settings().warm_pages_url
+    if not base or not _busy.acquire(blocking=False):
+        return
+
+    def work():
+        try:
+            run(base)
+        except Exception:
+            log.exception("could not warm pages")
+        finally:
+            _busy.release()
+
+    threading.Thread(target=work, daemon=True).start()

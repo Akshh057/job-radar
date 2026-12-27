@@ -9,7 +9,7 @@ import threading
 import time
 from collections import OrderedDict
 from datetime import datetime, timedelta, timezone
-from typing import Optional
+from typing import Callable, Optional
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
@@ -254,7 +254,7 @@ def month_year(now: Optional[datetime] = None) -> str:
 
 def _list(request: Request, s: Session, user, *, h1: str, title: str, description: str, canonical: str,
           intro: str = "", answer="", related: Optional[list] = None, min_index: int = 0, h1_count: bool = False,
-          notes: tuple = (), **filters):
+          notes: tuple = (), lead: Optional[Callable] = None, own_words: bool = True, **filters):
     from sonar import ai
     from sonar.services import company_intel, job_alerts, mailer
 
@@ -280,6 +280,7 @@ def _list(request: Request, s: Session, user, *, h1: str, title: str, descriptio
                               prefer_market=_visitor_market(request), **filters)
     if callable(answer):  # landing pages: the answer sentence reuses the counts just made
         answer = answer(counts) if not q else ""
+    first = lead(counts) if lead and not (q or posted or exp or asked_field) and page == 1 else ""
     briefs = company_intel.briefs_for_jobs(s, jobs)
     brief_badges: dict[str, str] = {}
     for j in jobs:
@@ -329,7 +330,7 @@ def _list(request: Request, s: Session, user, *, h1: str, title: str, descriptio
         "q": q, "filters": filters, "roles": ROLE_LABELS, "city_slugs": sorted(set(CITY_SLUGS.values())),
         "cities_by_market": CITIES_BY_MARKET, "markets": MARKETS, "market_labels": MARKET_LABELS,
         "pager_prefix": pager_prefix, "field_labels": job_fields.LABELS, "field_urls": field_urls,
-        "brief_badges": brief_badges, "answer": answer, "notes": notes, "related": related or [], "noindex": noindex,
+        "brief_badges": brief_badges, "answer": answer, "notes": notes, "lead": first, "own_words": own_words, "related": related or [], "noindex": noindex,
         "h1_count": h1_count, "posted": posted, "posted_links": posted_links,
         "visa_href": visa_href if can_visa else "", "visa_on": visa_on,
         "exp": exp, "exp_links": [] if fixed_exp else exp_links,
@@ -1289,7 +1290,7 @@ def sitemap(s: Session = Depends(get_db)):
             "/remote-internships", "/off-campus-drives", "/telegram",
             "/tools/stipend-calculator", "/reports/fresher-hiring", "/reports/us-new-grad-hiring",
             "/for-companies", "/browse", "/blog",
-            "/cold-emails", "/about", "/help", "/pricing", "/contact", "/privacy", "/terms", "/docs",
+            "/cold-emails", "/about", "/is-hiringsonar-legit", "/help", "/pricing", "/contact", "/privacy", "/terms", "/docs",
         )
     ]
     from sonar import content

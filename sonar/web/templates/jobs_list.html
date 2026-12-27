@@ -3,12 +3,13 @@
 {% block body_class %}is-list{% endblock %}
 {% block title %}{{ title }} · {{ settings().app_name }}{% endblock %}
 {% block description %}{{ description }}{% endblock %}
-{% block robots %}{% if noindex %}<meta name="robots" content="noindex,follow">{% endif %}{% endblock %}
+{% block robots %}{% if noindex %}<meta name="robots" content="noindex,follow">{% elif not own_words %}<meta name="googlebot" content="noindex,follow">{% endif %}{% endblock %}
 {% block canonical %}<link rel="canonical" href="{{ settings().base_url }}{{ canonical }}">{% endblock %}
 {% macro pill(name, label, on) %}<label class="pick{% if on %} is-on{% endif %}"><span class="visually-hidden">{{ label }}</span><select name="{{ name }}" data-auto>{{ caller() }}</select></label>{% endmacro %}
 {% macro opt(v, label, cur) %}<option value="{{ v }}"{% if v == cur %} selected{% endif %}>{{ label }}</option>{% endmacro %}
 {% block page_head %}
   <h1>{% if h1_count and total and page == 1 and not q and not posted %}<span class="h1-count">{{ "{:,}".format(total) }}</span> {% endif %}{{ h1 }}</h1>
+  {% if lead %}<p class="lede list-lead">{{ lead }}</p>{% endif %}
   {% set all = canonical == '/jobs' %}
   {% set role_now = filters.role or filters.field or '' %}
   <form method="get" class="find" role="search" data-find>

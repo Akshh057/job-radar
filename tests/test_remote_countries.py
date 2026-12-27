@@ -72,7 +72,7 @@ def test_title_words_match_the_same_in_python_and_postgres(client):
     with session_scope() as s:
         for t in titles:
             found = [k for k in eligibility.TITLES if s.scalar(select(literal(t).op("~*")(eligibility.title_sql(k))))]
-            assert found == eligibility.title_kinds(t), t
+            assert tuple(found) == eligibility.title_kinds(t), t
     assert "virtual-assistant" not in eligibility.title_kinds("Senior Vault Engineer")
     assert "recruiter" not in eligibility.title_kinds("Chrome Lead")
 
@@ -106,20 +106,73 @@ def test_country_page_lists_only_jobs_people_there_may_apply_to(client):
     r = client.get("/remote-jobs-in/philippines/virtual-assistant")
     assert r.status_code == 200 and 'name="robots"' not in r.text
     assert "Remote virtual assistant jobs open to people in the Philippines" in r.text
-    assert "there are 7 remote virtual assistant jobs open to people in the Philippines" in r.text
+    assert "HiringSonar lists 7 open remote virtual assistant jobs for people in the Philippines as of" in r.text
+    assert r.text.index("HiringSonar lists 7 open") < r.text.index('class="feed"')  # the answer comes first
     assert "Brazil (Remote)" not in r.text
     assert "$5 for 7 days or $10 for 30 days" in r.text and "no automatic renewal" in r.text
     assert "₹99" in client.get("/remote-jobs-in/india").text
-    assert "there are 4 remote jobs open worldwide" in client.get("/remote-jobs-in/worldwide").text
+    assert "HiringSonar lists 4 open remote jobs for people anywhere in the world" in client.get("/remote-jobs-in/worldwide").text
 
 
 def test_a_country_page_that_only_repeats_the_worldwide_list_is_not_indexed(client):
     _jobs(6, ["*"])
     r = client.get("/remote-jobs-in/ghana/virtual-assistant")
-    assert r.status_code == 200 and "there are 6 remote" in r.text
+    assert r.status_code == 200 and "lists 6 open remote" in r.text
     assert '<meta name="robots" content="noindex,follow">' in r.text
     assert "ghana/virtual-assistant" not in client.get("/sitemap.xml").text
     assert 'name="robots"' not in client.get("/remote-jobs-in/worldwide/virtual-assistant").text
+
+
+def test_a_full_shared_page_is_open_to_ai_search_but_kept_off_google(client):
+    _jobs(15, ["*"])
+    r = client.get("/remote-jobs-in/ghana/virtual-assistant").text
+    assert '<meta name="googlebot" content="noindex,follow">' in r and 'name="robots"' not in r
+    assert "ghana/virtual-assistant</loc>" in client.get("/sitemap.xml").text
+    _jobs(1, ["gh"], location="Ghana (Remote)", market="other")
+    from sonar.web import pagecache
+
+    pagecache.clear()
+    assert 'name="googlebot"' not in client.get("/remote-jobs-in/ghana/virtual-assistant").text
+
+
+def test_ai_visits_are_logged_and_people_are_not(client, caplog):
+    import logging
+
+    logging.getLogger("sonar.web").disabled = False  # running the migrations in tests switches existing loggers off
+    with caplog.at_level(logging.INFO, logger="sonar.web"):
+        client.get("/remote-jobs-in/nigeria", headers={"user-agent": "Mozilla/5.0 (compatible; ChatGPT-User/1.0; +https://openai.com/bot)"})
+        client.get("/remote-jobs-in/kenya", headers={"user-agent": "Mozilla/5.0 Chrome/140"})
+    lines = [r.getMessage() for r in caplog.records if "aivisit" in r.getMessage()]
+    assert len(lines) == 1 and lines[0].startswith("aivisit chatgpt-user 200 ") and lines[0].endswith("/remote-jobs-in/nigeria")
+
+
+def test_legit_page_says_what_it_costs_and_is_linked(client):
+    r = client.get("/is-hiringsonar-legit")
+    assert r.status_code == 200 and "Dodo Payments" in r.text and "Nothing renews" in r.text and "{" not in r.text.split("<article")[-1][:400]
+    assert 'href="/is-hiringsonar-legit"' in client.get("/about").text and "/is-hiringsonar-legit" in client.get("/llms.txt").text
+    assert "/is-hiringsonar-legit</loc>" in client.get("/sitemap.xml").text
+
+
+def test_warming_opens_the_fullest_pages_and_stops_when_the_site_is_down(client, monkeypatch):
+    import httpx
+
+    from sonar.services import warm
+
+    _jobs(5, ["*"])
+    _jobs(4, ["ng"], location="Nigeria (Remote)", market="other")
+    paths = warm.paths()
+    assert paths[0].endswith(("/nigeria", "/nigeria/virtual-assistant", "/remote-jobs/operations")) and len(paths) == len(set(paths))
+    opened = []
+    monkeypatch.setattr(httpx.Client, "get", lambda self, url: opened.append(url) or httpx.Response(200))
+    assert warm.run("http://127.0.0.1:1", pause=0) == len(paths) == len(opened)
+
+    def down(self, url):
+        opened.append(url)
+        raise httpx.ConnectError("no")
+
+    opened.clear()
+    monkeypatch.setattr(httpx.Client, "get", down)
+    assert warm.run("http://127.0.0.1:1", pause=0) == 0 and len(opened) == 5
 
 
 def test_country_pages_are_linked_listed_and_thin_ones_are_not(client):

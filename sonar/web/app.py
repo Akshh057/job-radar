@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+import time
 from urllib.parse import quote, urlparse
 
 from fastapi import FastAPI, Request
@@ -81,6 +82,38 @@ class BlockBotsOnPrivatePaths:
         await self.app(scope, receive, send)
 
 
+# Who opened what for an AI search answer. ChatGPT-User is a person asking right now; OAI-SearchBot decides
+# what ChatGPT can find. Read them with: journalctl -u hiringsonar-api | grep aivisit
+log = logging.getLogger("sonar.web")
+_AI_VISIT_RE = re.compile(r"chatgpt-user|oai-searchbot|perplexity-user|perplexitybot|claude-user|claude-searchbot|bingbot", re.I)
+
+
+class LogAiVisits:
+    """One log line per page an AI search bot opens: name, status, milliseconds, path."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        ua = next((v.decode("latin-1", "ignore") for k, v in scope.get("headers") or () if k == b"user-agent"), "") \
+            if scope["type"] == "http" else ""
+        found = _AI_VISIT_RE.search(ua)
+        if not found:
+            return await self.app(scope, receive, send)
+        began, status = time.monotonic(), 0
+
+        async def watch(message):
+            nonlocal status
+            if message["type"] == "http.response.start":
+                status = message["status"]
+            await send(message)
+
+        try:
+            await self.app(scope, receive, watch)
+        finally:
+            log.info("aivisit %s %s %dms %s", found[0].lower(), status, (time.monotonic() - began) * 1000, scope.get("path", ""))
+
+
 class HeadAsGet:
     """Answer HEAD like GET without the body. Routes are GET-only, so uptime monitors and link
     previews that send HEAD got 405."""
@@ -150,6 +183,7 @@ def create_app() -> FastAPI:
     app.add_middleware(SessionMiddleware, secret_key=s.secret_key, session_cookie="hs_session",
                        max_age=60 * 60 * 24 * 30, same_site="lax", https_only=s.is_prod)
     app.add_middleware(BlockBotsOnPrivatePaths)
+    app.add_middleware(LogAiVisits)  # outermost: sees every answer, stored pages and refusals too
 
     @app.exception_handler(RateLimited)
     async def _limited(request: Request, exc: RateLimited):

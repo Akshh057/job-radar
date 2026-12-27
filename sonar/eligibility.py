@@ -12,6 +12,7 @@ Stored in jobs.open_to by sonar.quality (bump its VERSION after changing a rule 
 from __future__ import annotations
 
 import re
+from functools import lru_cache
 from typing import Iterable
 
 WORLD = "*"
@@ -167,14 +168,28 @@ def open_to(*, remote: bool, location: str, source: str = "", title: str = "", t
 
 # slug -> (code, name in a sentence)
 COUNTRIES: dict[str, tuple[str, str]] = {
+    # The first ones are linked first. Most of ChatGPT's job questions come from Africa, South Asia and Europe.
     "philippines": ("ph", "the Philippines"), "nigeria": ("ng", "Nigeria"), "india": ("in", "India"),
-    "pakistan": ("pk", "Pakistan"), "kenya": ("ke", "Kenya"), "south-africa": ("za", "South Africa"),
+    "kenya": ("ke", "Kenya"), "egypt": ("eg", "Egypt"), "pakistan": ("pk", "Pakistan"),
+    "south-africa": ("za", "South Africa"), "ghana": ("gh", "Ghana"), "bangladesh": ("bd", "Bangladesh"),
+    "indonesia": ("id", "Indonesia"), "nepal": ("np", "Nepal"), "sri-lanka": ("lk", "Sri Lanka"),
+    "malaysia": ("my", "Malaysia"), "vietnam": ("vn", "Vietnam"), "thailand": ("th", "Thailand"),
+    "singapore": ("sg", "Singapore"), "japan": ("jp", "Japan"),
     "brazil": ("br", "Brazil"), "mexico": ("mx", "Mexico"), "colombia": ("co", "Colombia"),
-    "argentina": ("ar", "Argentina"), "peru": ("pe", "Peru"), "bangladesh": ("bd", "Bangladesh"),
-    "nepal": ("np", "Nepal"), "sri-lanka": ("lk", "Sri Lanka"), "indonesia": ("id", "Indonesia"),
-    "malaysia": ("my", "Malaysia"), "vietnam": ("vn", "Vietnam"), "ghana": ("gh", "Ghana"),
-    "egypt": ("eg", "Egypt"), "turkey": ("tr", "Turkey"), "united-arab-emirates": ("ae", "the UAE"),
+    "argentina": ("ar", "Argentina"), "peru": ("pe", "Peru"), "chile": ("cl", "Chile"), "ecuador": ("ec", "Ecuador"),
+    "costa-rica": ("cr", "Costa Rica"), "dominican-republic": ("do", "the Dominican Republic"), "jamaica": ("jm", "Jamaica"),
+    "united-arab-emirates": ("ae", "the UAE"), "saudi-arabia": ("sa", "Saudi Arabia"), "qatar": ("qa", "Qatar"),
+    "jordan": ("jo", "Jordan"), "lebanon": ("lb", "Lebanon"), "israel": ("il", "Israel"), "turkey": ("tr", "Turkey"),
+    "morocco": ("ma", "Morocco"), "tunisia": ("tn", "Tunisia"), "uganda": ("ug", "Uganda"), "tanzania": ("tz", "Tanzania"),
+    "ethiopia": ("et", "Ethiopia"), "rwanda": ("rw", "Rwanda"), "cameroon": ("cm", "Cameroon"),
+    "zambia": ("zm", "Zambia"), "zimbabwe": ("zw", "Zimbabwe"), "senegal": ("sn", "Senegal"),
+    "united-kingdom": ("gb", "the UK"), "germany": ("de", "Germany"), "france": ("fr", "France"),
+    "spain": ("es", "Spain"), "portugal": ("pt", "Portugal"), "italy": ("it", "Italy"),
+    "netherlands": ("nl", "the Netherlands"), "ireland": ("ie", "Ireland"), "poland": ("pl", "Poland"),
+    "romania": ("ro", "Romania"), "greece": ("gr", "Greece"), "serbia": ("rs", "Serbia"), "croatia": ("hr", "Croatia"),
+    "czechia": ("cz", "Czechia"), "hungary": ("hu", "Hungary"), "bulgaria": ("bg", "Bulgaria"),
     "ukraine": ("ua", "Ukraine"), "canada": ("ca", "Canada"), "australia": ("au", "Australia"),
+    "new-zealand": ("nz", "New Zealand"),
 }
 MARKET_CODES = {"india": ("in",), "us": ("us",), "europe": EUROPE}
 
@@ -215,12 +230,37 @@ TITLES: dict[str, tuple[str, str]] = {
     "executive-assistant": ("executive and admin assistant", r"(?:executive|administrative|admin|personal) assistant|office administrator"),
     "recruiter": ("recruiting and HR", r"recruit(?:er|ers|ment|ing)|talent (?:acquisition|sourcer|partner)|hr|human resources"),
     "operations": ("operations", r"operations"),
+    # Exact titles inside the wider ones above.
+    "content-writer": ("content writer and copywriter", r"(?:content|seo|technical|blog|creative) writer|copywriter|copywriting|content (?:creator|editor|strategist)"),
+    "web-developer": ("web developer", r"(?:web|front-?end|frontend|wordpress|shopify|full[- ]?stack) (?:\w+ )?(?:engineer|developer)"),
+    "backend-developer": ("backend developer", r"(?:back-?end|python|java|golang|go|node|node\.js|php|\.net|ruby|rust) (?:\w+ )?(?:engineer|developer)"),
+    "full-stack-developer": ("full stack developer", r"full[- ]?stack"),
+    "mobile-developer": ("mobile app developer", r"(?:mobile|ios|android|flutter|react native) (?:\w+ )?(?:engineer|developer)"),
+    "ai-engineer": ("AI and machine learning engineer", r"(?:ai|ml|machine learning|llm|genai|ai/ml) (?:\w+ )?(?:engineer|developer|scientist|researcher)"),
+    "data-scientist": ("data scientist", r"data scientist"),
+    "business-analyst": ("business analyst", r"business (?:\w+ )?analyst"),
+    "financial-analyst": ("financial analyst", r"(?:financial|finance|fp&a) (?:\w+ )?analyst"),
+    "bookkeeper": ("bookkeeper", r"bookkeep(?:er|ing)"),
+    "technical-support": ("technical support", r"(?:technical|it|product|desktop) support|help ?desk"),
+    "customer-service-representative": ("customer service representative", r"customer service|(?:call cent(?:er|re)|chat) (?:agent|support|representative)"),
+    "sales-development": ("sales development and appointment setting", r"sales development|business development representative|sdr|bdr|appointment sett(?:er|ing)|lead gen(?:eration)?"),
+    "account-executive": ("account executive", r"account executive"),
+    "account-manager": ("account manager", r"account manager"),
+    "digital-marketing": ("digital marketing", r"digital market(?:ing|er)|performance market(?:ing|er)|paid (?:media|social|search)|google ads|meta ads|ppc|media buyer"),
+    "seo-specialist": ("SEO", r"seo"),
+    "product-designer": ("product designer", r"product designer"),
+    "security-engineer": ("cybersecurity", r"cyber ?security|(?:security|soc|infosec) (?:\w+ )?(?:engineer|analyst|specialist|architect)"),
+    "legal": ("legal", r"lawyer|attorney|paralegal|legal|counsel"),
+    "healthcare": ("healthcare and medical", r"nurse|medical|clinical|physician|doctor|healthcare|pharmacist|therapist"),
+    "internship": ("internship", r"intern|interns|internship"),
+    "entry-level": ("entry level", r"entry[- ]level|junior|jr|trainee|graduate|intern|internship|fresher"),
 }
 _TITLE_RES = {k: re.compile(rf"(?<!\w)(?:{p})(?!\w)", re.I) for k, (_, p) in TITLES.items()}
 
 
-def title_kinds(title: str) -> list[str]:
-    return [k for k, rx in _TITLE_RES.items() if rx.search(title or "")]
+@lru_cache(maxsize=60_000)  # the counts are rebuilt every ten minutes over mostly the same titles
+def title_kinds(title: str) -> tuple[str, ...]:
+    return tuple(k for k, rx in _TITLE_RES.items() if rx.search(title or ""))
 
 
 def title_sql(kind: str) -> str:

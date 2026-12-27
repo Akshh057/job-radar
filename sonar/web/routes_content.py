@@ -44,7 +44,7 @@ def _doc_response(request: Request, doc: content.Doc, canonical: str, user, temp
 
 # ---------------------------------------------------------------- info pages
 
-INFO_PAGES = ("about", "help", "pricing", "contact", "privacy", "terms", "docs", "delete-account", "changelog")
+INFO_PAGES = ("about", "help", "pricing", "contact", "privacy", "terms", "docs", "delete-account", "changelog", "is-hiringsonar-legit")
 
 
 def _info(slug: str):
@@ -144,6 +144,7 @@ Each page is a live list with its count: only jobs that name that country or its
 ## Pages
 
 - [About]({b}/about)
+- [Is {s.app_name} legit? What it is, who takes the payment, how to check]({b}/is-hiringsonar-legit)
 - [Pricing]({b}/pricing.md)
 - [Help]({b}/help)
 - [US jobs]({b}/us-jobs)

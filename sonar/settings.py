@@ -132,6 +132,8 @@ class Settings(BaseSettings):
 
     # Where stored copies of busy public pages are kept (up to ~100 MB). Use a disk folder if /tmp is in RAM.
     page_cache_dir: str = "/tmp/hiringsonar-pages"
+    # The web process's own address (http://127.0.0.1:8000): the worker keeps landing pages ready there. Empty = off.
+    warm_pages_url: str = ""
 
     # Public pages (about, contact, legal). Fill these in before launch.
     support_email: str = "help@example.com"

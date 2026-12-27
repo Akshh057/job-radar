@@ -7,7 +7,7 @@ Questions or something broken? Email {support_email}.
 
 ## December 2026
 
-**Remote jobs by where you live.** New pages list only the remote jobs people in one country can apply to, by job title: [the Philippines](/remote-jobs-in/philippines), [Nigeria](/remote-jobs-in/nigeria), [Pakistan](/remote-jobs-in/pakistan), [Brazil](/remote-jobs-in/brazil) and 20 more, plus [jobs open worldwide](/remote-jobs-in/worldwide). Jobs that ask you to live or have work rights somewhere else are left out.
+**Remote jobs by where you live.** New pages list only the remote jobs people in one country can apply to, by job title: [the Philippines](/remote-jobs-in/philippines), [Nigeria](/remote-jobs-in/nigeria), [Pakistan](/remote-jobs-in/pakistan), [Brazil](/remote-jobs-in/brazil) and more than 50 others, plus [jobs open worldwide](/remote-jobs-in/worldwide). Jobs that ask you to live or have work rights somewhere else are left out.
 
 **{free_contacts} hidden job contacts free.** Every free account can now open {free_contacts}: who posted the job and how to reach them. This replaces the 24-hour Pro trial. [Pro](/pricing) opens all of them.
 

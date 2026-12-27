@@ -46,8 +46,8 @@ def _default_dir() -> str:
 
 
 DIR = _default_dir()
-# At most this many stored pages (about 15 KB each, so roughly 100 MB). Above it the oldest go first.
-MAX_FILES = 6000
+# At most this many stored pages (about 8 KB each, so roughly 80 MB). Above it the oldest go first.
+MAX_FILES = 10_000
 CLEAN_EVERY = 200  # writes between clean-ups
 
 _PATHS = re.compile(

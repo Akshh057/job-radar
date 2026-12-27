@@ -14,6 +14,7 @@ from sonar import fields, payments, quality
 from sonar.channels import broadcast, social
 from sonar.db import session_scope
 from sonar.queue import enqueue
+from sonar.services import warm
 from sonar.settings import get_settings
 
 log = logging.getLogger("sonar.scheduler")
@@ -64,6 +65,9 @@ def run(tick: float = 10.0) -> None:
                 last["job_fields"] = now
             except Exception:
                 log.exception("could not fill job fields")
+        if now - last.get("warm_pages", -1e9) >= warm.EVERY:  # landing pages ready for ChatGPT's visits
+            warm.start()
+            last["warm_pages"] = now
         if now - last.get("channel_posts", -1e9) >= 1800:  # a few jobs to each Telegram channel
             try:
                 with session_scope() as s:
