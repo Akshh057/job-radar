@@ -59,7 +59,7 @@
   {% if jobs %}
   <div class="jsplit" data-split>
     <div class="split-list">
-    <ul class="feed">{% for j in jobs %}{{ job_row(j, badge=(brief_badges.get(j.id, '') if brief_badges else ''), home=home) }}
+    <ul class="feed">{% for j in jobs %}{{ job_row(j, badge=(brief_badges.get(j.id, '') if brief_badges else ''), home=home, top=loop.index <= 8) }}
     {% if alert %}{% if loop.index == (8 if jobs|length > 8 else jobs|length) %}<li class="alert-row" id="alert-me">{{ alert_box(canonical, 'Get new ones by email', 'job_list', exp=exp, field=filters.field or '', user=user) }}</li>{% endif %}
     {% elif not user and loop.index == (6 if jobs|length > 6 else jobs|length) %}<li class="notice"><span>Get new jobs like these on Telegram, matched to your resume.</span><a class="btn btn-primary" rel="nofollow" href="/login?ref={{ canonical|replace('/', '') or 'jobs' }}">Start free</a></li>{% endif %}
     {% endfor %}</ul>
