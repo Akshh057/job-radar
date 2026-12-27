@@ -108,6 +108,7 @@ def test_country_page_lists_only_jobs_people_there_may_apply_to(client):
     assert "Remote virtual assistant jobs open to people in the Philippines" in r.text
     assert "HiringSonar lists 7 open remote virtual assistant jobs for people in the Philippines as of" in r.text
     assert r.text.index("HiringSonar lists 7 open") < r.text.index('class="feed"')  # the answer comes first
+    assert "3 name the Philippines or its region, and 4 are open worldwide." in r.text
     assert "Brazil (Remote)" not in r.text
     assert "$5 for 7 days or $10 for 30 days" in r.text and "no automatic renewal" in r.text
     assert "₹99" in client.get("/remote-jobs-in/india").text

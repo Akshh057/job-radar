@@ -277,7 +277,11 @@ def _lead(s: Session, what: str, filters: dict, c: dict) -> str:
     if not n:
         return ""
     names = _hiring_most(s, filters)
-    return (f"HiringSonar lists {n:,} open {what} as of {datetime.now(timezone.utc).strftime('%-d %B %Y')}, posted in the last 30 days."
+    split = ""
+    if (place := eligibility.COUNTRIES.get(filters.get("open_to", ""))):
+        named = s.scalar(select(func.count()).select_from(Job).where(_job_where(s, **filters), Job.open_to.contains([place[0]]))) or 0
+        split = f" {named:,} {'names' if named == 1 else 'name'} {place[1]} or its region, and {n - named:,} {'is' if n - named == 1 else 'are'} open worldwide."
+    return (f"HiringSonar lists {n:,} open {what} as of {datetime.now(timezone.utc).strftime('%-d %B %Y')}, posted in the last 30 days." + split
             + (f" Hiring now: {names}." if names else ""))
 
 
