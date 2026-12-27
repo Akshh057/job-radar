@@ -7,6 +7,8 @@ Questions or something broken? Email {support_email}.
 
 ## December 2026
 
+**A clearer job page.** Every job now shows the pay, place and experience at the top, says whether it is open to people in your country, and lays out the whole post: what you'll do, what they ask for and what you get.
+
 **Cleaner job lists.** Jobs that don't name the company are gone, one company no longer fills the page, and closed remote jobs leave the list. Pick the country you live in at the top of any remote list.
 
 **Remote jobs by where you live.** New pages list only the remote jobs people in one country can apply to, by job title: [the Philippines](/remote-jobs-in/philippines), [Nigeria](/remote-jobs-in/nigeria), [Pakistan](/remote-jobs-in/pakistan), [Brazil](/remote-jobs-in/brazil) and more than 50 others, plus [jobs open worldwide](/remote-jobs-in/worldwide). Jobs that ask you to live or have work rights somewhere else are left out.

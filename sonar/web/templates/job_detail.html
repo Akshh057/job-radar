@@ -6,33 +6,38 @@
 {% block canonical %}<link rel="canonical" href="{{ settings().base_url }}{{ canonical }}">{% endblock %}
 {% block head %}{% if ld %}<script type="application/ld+json">{{ ld|safe }}</script>{% endif %}{% endblock %}
 {% set src = {'linkedin':'LinkedIn','x':'X','hn':'Hacker News','bluesky':'Bluesky','yc':'Y Combinator','remotive':'Remotive','remoteok':'RemoteOK','himalayas':'Himalayas','arbeitnow':'Arbeitnow','jobicy':'Jobicy','wwr':'We Work Remotely','greenhouse':'the company careers page','lever':'the company careers page','ashby':'the company careers page','smartrecruiters':'the company careers page'}.get(job.source, job.source) %}
+{% set feeds = ('remotive', 'remoteok', 'himalayas', 'arbeitnow', 'jobicy', 'wwr') %}
+{% set apply_on = "the post" if job.is_hidden else src if job.source in feeds else "their site" %}
 {% set out = free and free.locked %}{# the free apply links for this week are used up #}
 {% set verb = "Keep applying" if out else "See the contact" %}
 {% set lock_surface = "apply_limit" if out else "job_detail" %}
 {% block main %}
 {% from "_macros.html" import company_logo, alert_box %}
+{% macro blocks(items) %}{% for kind, b in items %}{% if kind == 'ul' %}<ul>{% for x in b %}<li>{{ x }}</li>{% endfor %}</ul>{% elif kind == 'h' %}<h3>{{ b|subtitle }}</h3>{% else %}<p>{{ b }}</p>{% endif %}{% endfor %}{% endmacro %}
+{% macro meter(free) %}{% if free and not free.opened %}
+        <p class="jd-meter jd-left"><span class="jd-dots" aria-hidden="true">{% for i in range(free.limit) %}<i{% if i < free.left %} class="on"{% endif %}></i>{% endfor %}</span><span>{{ free.left }} of {{ free.limit }} free apply links left this week. <a href="/pricing">Pro has no limit</a>.</span></p>{% endif %}{% endmacro %}
+{% set gets %}<ul class="jd-gets"><li>The apply link on every job</li><li>Who posted each hidden job, and how to reach them</li><li>An alert the minute a new match goes up</li></ul>{% endset %}
 <div class="wrap jd-grid">
   <header class="jd-hero">
-    <div class="jd-eyebrow">
-      <a class="jd-back" href="{% if user and user.role == 'student' %}/app{% else %}/jobs{% endif %}">&larr; {% if user and user.role == 'student' %}Back to matches{% else %}All jobs{% endif %}</a>
-      <span class="sticker jd-age {{ job.posted_at|band }}" title="Posted {{ job.posted_at.strftime('%d %b, %H:%M UTC') }}">{{ job.posted_at|age }} old</span>
-      {% if job.is_hidden %}<span class="jd-source is-hidden">Hidden job · {{ src }}</span>{% else %}<span class="jd-source">From {{ src }}</span>{% endif %}
-    </div>
-    <div class="jd-head-in">{{ company_logo(job.company, 'is-big') }}<div>
+    <a class="jd-back" href="{% if user and user.role == 'student' %}/app{% else %}/jobs{% endif %}">&larr; {% if user and user.role == 'student' %}Back to matches{% else %}All jobs{% endif %}</a>
+    <div class="jd-head-in">{{ company_logo(job.company, 'is-big', now=True) }}<div>
     <h1 class="jd-title">{{ job.title }}</h1>
     <p class="jd-company">
       {% if job.company %}<a href="/hiring/{{ job.company|slug }}">{{ job.company }}</a>{% else %}Company not named{% endif %}
-      <span class="jd-dot" aria-hidden="true">·</span>
-      <span>{{ job.location|clean_loc(job.remote) }}</span>
+      {% if brief_badge %}<span class="jd-badge">{{ brief_badge }}</span>{% endif %}
     </p>
     </div></div>
-    <div class="jd-pills">
-      {% if job.job_type and job.job_type != 'unknown' %}<span>{{ job.job_type.replace('_',' ')|capitalize }}</span>{% endif %}
-      {% if job.exp_years %}<span>{{ job.exp_years }}+ years</span>{% elif job.level and job.level != 'unknown' %}<span>{{ job.level|capitalize }}</span>{% endif %}
-      {% if job.stipend_min %}<span class="is-pay">{{ job.stipend_min|inr }}{% if job.stipend_max and job.stipend_max != job.stipend_min %}–{{ job.stipend_max|inr }}{% endif %}/mo</span>{% elif job.salary_range %}<span class="is-pay">{{ job.salary_range|pay_range }}</span>{% endif %}
-      {% if brief_badge %}<span>{{ brief_badge }}</span>{% endif %}
-      {% if job.visa == 'yes' %}<span class="is-pay">Sponsors visas</span>{% elif job.visa == 'no' and job.market == 'us' %}<span>No visa sponsorship</span>{% endif %}
-    </div>
+    {% if open_to and open_to.note %}
+    <p class="jd-fit{% if not open_to.ok %} is-no{% endif %}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{% if open_to.ok %}<path d="M20 6 9 17l-5-5"/>{% else %}<circle cx="12" cy="12" r="9"/><path d="M12 8v4.5M12 16h.01"/>{% endif %}</svg>{{ open_to.note }}</p>
+    {% endif %}
+    <dl class="jd-facts2">
+      {% if job.stipend_min %}<div><dt>Pay</dt><dd>{{ job.stipend_min|inr }}{% if job.stipend_max and job.stipend_max != job.stipend_min %}–{{ job.stipend_max|inr }}{% endif %} a month</dd></div>{% elif job.salary_range %}<div><dt>Pay</dt><dd>{{ job.salary_range|pay_range }}</dd></div>{% endif %}
+      <div><dt>{{ "Work from" if job.remote else "Location" }}</dt><dd>{{ open_to.who if open_to else job.location|clean_loc(job.remote) }}</dd></div>
+      {% if job.exp_years %}<div><dt>Experience</dt><dd>{{ job.exp_years }}+ years</dd></div>{% elif job.level and job.level not in ('unknown', 'experienced') %}<div><dt>Experience</dt><dd>{{ {'intern': 'Internship', 'fresher': 'Entry level'}.get(job.level, job.level|capitalize) }}</dd></div>{% endif %}
+      {% if asks.degree %}<div><dt>Degree</dt><dd>{{ asks.degree }}</dd></div>{% endif %}
+      {% if job.job_type and job.job_type != 'unknown' %}<div><dt>Type</dt><dd>{{ job.job_type.replace('_',' ')|capitalize }}</dd></div>{% endif %}
+      <div><dt>Posted</dt><dd title="{{ job.posted_at.strftime('%d %b, %H:%M UTC') }}">{{ job.posted_at|age }} ago{% if job.is_hidden %}, in a {{ src }} post{% endif %}</dd></div>
+    </dl>
   </header>
 
   <aside class="jd-side">
@@ -42,13 +47,13 @@
         {% if job.contact_locked %}
         <p class="small muted">Found in a hiring post{% if job.has_email %} that gives a direct email{% endif %}. Not on any job board.</p>
         {% elif out %}
-        <p class="small muted">On {{ job.company or "the company" }}'s own site.</p>
+        <p class="small muted">{% if job.source in feeds %}Through {{ src }}.{% else %}On {{ job.company or "the company" }}'s own site.{% endif %}</p>
         {% elif job.direct_email %}
         <p class="small muted">Direct email to <strong>{{ job.direct_email }}</strong></p>
         {% elif user and user.role == 'student' %}
         <p class="small muted">Opens the listing and logs it in your tracker.</p>
         {% else %}
-        <p class="small muted">Go straight to {% if job.is_hidden %}the original post{% else %}the company listing{% endif %}.</p>
+        <p class="small muted">{% if job.is_hidden %}Opens the original post.{% elif job.source in feeds %}Opens the listing on {{ src }}.{% else %}Opens {{ job.company or "the company" }}'s own page.{% endif %}</p>
         {% endif %}
       </div>
       {% if used_free_contact %}{% set left = contacts_left() %}<p class="small" style="margin:0 0 12px"><strong>This one's free.</strong> {% if left %}You can open {{ left }} more.{% elif not more_hidden %}<a href="/app/settings?next=/jobs/{{ job.id }}#plan" data-ph-event="upgrade_cta_clicked" data-ph-surface="free_contact">Pro opens every other contact</a>{% set q = pay_quick(request) %}{% if q %}, {{ q.price }} for {{ q.period }}{% endif %}.{% else %}That was your last free contact.{% endif %}</p>{% endif %}
@@ -57,7 +62,8 @@
         <div class="jd-lock" data-ph-view="paywall_viewed" data-ph-surface="{{ lock_surface }}" style="margin:0 0 12px">
           {% if out %}
           <p style="margin:0 0 6px"><strong>You've used your {{ free.limit }} free apply links this week</strong></p>
-          <p class="small" style="margin:0 0 10px">Pro opens the apply link on every job. Your next free one is on {{ free.next_at.strftime('%A %-d %B') }}.</p>
+          <p class="small muted" style="margin:0">Your next free one is on {{ free.next_at.strftime('%A %-d %B') }}. With Pro you don't wait:</p>
+          {{ gets }}
           {% else %}
           <p style="margin:0 0 6px"><strong>Who posted it, and how to reach them</strong></p>
           <ul class="small" style="margin:0 0 10px;padding-left:18px">
@@ -65,7 +71,8 @@
             {% if job.has_email %}<li>Their email, straight from the post{% if job.email_hint %}: <strong style="overflow-wrap:anywhere">{{ job.email_hint }}</strong>{% endif %}</li>{% endif %}
             <li>The original post, to message them directly</li>
           </ul>
-          {% if user and user.role == 'student' and settings().free_contacts and not free_contacts %}<p class="small" style="margin:0 0 10px">You've used your free contact{{ '' if settings().free_contacts == 1 else 's' }}. Pro opens the rest.</p>{% endif %}
+          {% if user and user.role == 'student' and settings().free_contacts and not free_contacts %}<p class="small muted" style="margin:0">You've used your free contact{{ '' if settings().free_contacts == 1 else 's' }}. Pro opens the rest:</p>
+          {{ gets }}{% endif %}
           {% endif %}
           {% if free_one %}
           <a class="btn btn-apply-hero btn-lg" style="width:100%" rel="nofollow" href="/jobs/{{ job.id }}/contact" data-ph-event="free_contact_clicked" data-ph-surface="{{ lock_surface }}{{ '' if user else '_anon' }}">See this contact free</a>
@@ -77,7 +84,7 @@
           {% if quick %}
           <form method="post" action="/app/upgrade" data-ph-event="checkout_started" data-ph-surface="{{ lock_surface }}" data-ph-plan="{{ quick.plan }}"><input type="hidden" name="plan" value="{{ quick.plan }}"><input type="hidden" name="next" value="/jobs/{{ job.id }}"><button class="{{ pay_btn }}" style="width:100%;flex-wrap:wrap;column-gap:.3em;padding-left:14px;padding-right:14px" type="submit"><span style="white-space:nowrap">{{ pay_verb }} ·</span><span style="white-space:nowrap">{{ quick.price }} for {{ quick.period }}</span></button></form>
           {% if quick.week and not free_one %}<form method="post" action="/app/upgrade" data-ph-event="checkout_started" data-ph-surface="{{ lock_surface }}" data-ph-plan="{{ quick.week.plan }}"><input type="hidden" name="plan" value="{{ quick.week.plan }}"><input type="hidden" name="next" value="/jobs/{{ job.id }}"><button class="btn" style="width:100%;margin-top:8px;flex-wrap:wrap;column-gap:.3em;padding-left:14px;padding-right:14px" type="submit">Or {{ quick.week.price }} for 7 days</button></form>{% endif %}
-          <p class="muted small" style="margin:8px 0 0">One payment, never renews. {% if out %}Every apply link, every hidden job's contact, and instant alerts.{% else %}Unlocks every hidden job's contact, every apply link and instant alerts.{% endif %}</p>
+          <p class="muted small" style="margin:8px 0 0">One payment, never renews.{% if not out %} Unlocks every hidden job's contact, every apply link and instant alerts.{% endif %}</p>
           {% if settings().trial_days and not user.trial_used and settings().trial_at_paywall %}
           <form method="post" action="/app/settings/trial" data-ph-event="trial_started" data-ph-surface="{{ lock_surface }}" style="margin-top:6px"><input type="hidden" name="next" value="/jobs/{{ job.id }}"><button class="btn btn-quiet-jd" style="width:100%" type="submit">Or try it free for {{ '24 hours' if settings().trial_days == 1 else settings().trial_days ~ ' days' }}</button></form>
           {% endif %}
@@ -117,7 +124,7 @@
         {% else %}
         {% set ext_url = job.apply_contact if job.apply_contact and job.apply_contact.startswith(('http://', 'https://')) else job.post_url %}
         <form method="post" action="/app/jobs/{{ job.id }}/apply" data-open-apply="{{ ext_url }}"><button class="btn btn-apply-hero btn-lg" style="width:100%" type="submit">Apply &amp; track <span aria-hidden="true">&#8599;</span></button></form>
-        {% if free and not free.opened %}<p class="muted small jd-left" style="margin:8px 0 0">{{ free.left }} of {{ free.limit }} free apply links left this week. <a href="/pricing">Pro has no limit</a>.</p>{% endif %}
+        {{ meter(free) }}
         {% endif %}
         <div class="jd-apply-secondary">
           <form method="post" action="/app/jobs/{{ job.id }}/referral"><button class="btn" style="width:100%" type="submit">Get a referral</button></form>
@@ -138,10 +145,12 @@
         </div>
         {% else %}
         {% set ext_url = job.apply_contact if job.apply_contact and job.apply_contact.startswith(('http://', 'https://')) else job.post_url %}
-        <a class="btn btn-apply-hero btn-lg" style="width:100%" href="{{ ext_url }}" target="_blank" rel="nofollow noopener">Apply on {% if job.is_hidden %}the post{% else %}their site{% endif %} <span aria-hidden="true">&#8599;</span></a>
-        {% if free and not free.opened %}<p class="muted small jd-left" style="margin:8px 0 0">{{ free.left }} of {{ free.limit }} free apply links left this week. <a href="/pricing">Pro has no limit</a>.</p>{% endif %}
-        <a class="btn" style="width:100%;margin-top:8px" href="{{ login_url }}">Track it and find a referral</a>
-        <p class="muted small" style="margin:8px 0 0">Sign in free to track this application and get someone at {{ job.company or 'the company' }} to refer you.</p>
+        <a class="btn btn-apply-hero btn-lg" style="width:100%" href="{{ ext_url }}" target="_blank" rel="nofollow noopener">Apply on {{ apply_on }} <span aria-hidden="true">&#8599;</span></a>
+        {{ meter(free) }}
+        <ul class="jd-odds">
+          <li><a href="{{ login_url }}"><strong>Find a referral</strong><span>People at {{ job.company or 'the company' }} who offer them</span></a></li>
+          <li><a href="/app/jobs/{{ job.id }}/tailor" rel="nofollow"><strong>Tailor my resume</strong><span>Rewritten to match this job</span></a></li>
+        </ul>
         {% endif %}
       {% endif %}
     </div>
@@ -195,8 +204,8 @@
     </div>
     {% endif %}
     {% if similar %}
-    <div class="card"><h2>Similar, this fortnight</h2>
-      <ul class="mini">{% for s in similar %}<li><a href="/jobs/{{ s.id }}/{{ (s.title ~ ' ' ~ s.company)|slug }}">{{ s.title }}</a><span class="muted small">{{ s.company }} · {{ s.posted_at|age }} ago</span></li>{% endfor %}</ul>
+    <div class="card jd-alike"><h2>Similar jobs</h2>
+      <ul>{% for s in similar %}<li>{{ company_logo(s.company) }}<div><a href="/jobs/{{ s.id }}/{{ (s.title ~ ' ' ~ s.company)|slug }}">{{ s.title }}</a><span>{{ s.company }} · {{ s.posted_at|age }} ago</span></div></li>{% endfor %}</ul>
     </div>
     {% endif %}
     {% if more_links %}
@@ -225,31 +234,31 @@
       </p>
     </section>
     {% endif %}
-    {% if job.summary and job.summary[:80] not in job.raw_text %}<p class="jd-summary">{{ job.summary }}</p>{% endif %}
     {% if job.market == 'us' and (job.visa or job.h1b) %}
     <div class="jd-visa{% if job.visa == 'no' %} is-no{% endif %}"><strong>{% if job.visa == 'no' %}This posting says no visa sponsorship.{% elif job.visa == 'yes' %}This posting offers visa sponsorship.{% else %}This posting doesn't mention visa sponsorship.{% endif %}</strong>
       {% if job.h1b %}{{ job.company }} had <a href="/hiring/{{ job.company|slug }}">{{ '{:,}'.format(job.h1b) }} H-1B {{ 'petition' if job.h1b == 1 else 'petitions' }} approved in fiscal 2026</a>, by USCIS records.{% if not job.visa %} Ask the recruiter about this role.{% endif %}{% endif %}</div>
     {% endif %}
-    <h2>What they're asking for</h2>
-    {% if asks.experience or asks.degree or asks.skills %}
-    <dl class="jd-asks">
-      {% if asks.experience %}<div><dt>Experience</dt><dd>{{ asks.experience }}</dd></div>{% endif %}
-      {% if asks.degree %}<div><dt>Degree</dt><dd>{{ asks.degree }}</dd></div>{% endif %}
-      {% if asks.skills %}<div class="jd-asks-skills"><dt>Skills</dt><dd class="why">{% for s in asks.skills %}<span class="tag">{{ s }}</span>{% endfor %}</dd></div>{% endif %}
-    </dl>
+    {% if job.is_hidden and asks.skills %}
+    <div class="jd-skills" aria-label="Skills">{% for s in asks.skills %}<span>{{ s }}</span>{% endfor %}</div>
     {% endif %}
-    {% if asks.bullets %}
-    <ul class="jd-req">{% for b in asks.bullets %}<li>{{ b }}</li>{% endfor %}</ul>
-    {% else %}
-    <p class="muted">The post doesn't list its requirements. Open the full post below for details.</p>
+    {% set kinds = sections|map(attribute='kind')|list %}
+    {% if 'need' not in kinds and asks.bullets %}
+    <section class="jd-sec"><h2>What they're asking for</h2><ul>{% for b in asks.bullets %}<li>{{ b }}</li>{% endfor %}</ul></section>
     {% endif %}
-    <details class="jd-full">
-      <summary>{% if job.is_hidden %}Read the original post by {{ job.poster_name or 'someone on the team' }}{% else %}Read the full listing{% endif %}</summary>
-      {% if job.is_hidden and job.poster_title %}<p class="muted small">{{ job.poster_name or 'The poster' }}, {{ job.poster_title[:120] }}.</p>{% endif %}
-      <div class="post-text">{{ job.raw_text }}</div>
-    </details>
+    {% for sec in sections if sec.kind != 'legal' %}
+    <section class="jd-sec">
+      <h2>{{ ("What the post says" if job.is_hidden else "About the role") if sec.kind == 'role' else ("About " ~ job.company) if sec.kind == 'about' and job.company else sec.title }}</h2>
+      {{ blocks(sec.blocks) }}
+    </section>
+    {% endfor %}
+    {% if not sections %}<p class="muted">The post says nothing beyond its title. Open the original for more.</p>{% endif %}
+    {% if job.is_hidden and job.poster_title %}<p class="muted small">Posted by {{ job.poster_name or 'someone' }}, {{ job.poster_title[:120] }}.</p>{% endif %}
+    {% for sec in sections if sec.kind == 'legal' %}
+    <details class="jd-tips"><summary>{{ sec.title }}</summary><div class="jd-sec">{{ blocks(sec.blocks) }}</div></details>
+    {% endfor %}
     <details class="jd-tips"><summary>Interview advice for this role</summary>
     <ul class="tip-list">{% for t in tips %}<li>{{ t }}</li>{% endfor %}</ul></details>
   </article>
 </div>
+<div class="jd-bar" data-apply-bar hidden><a class="btn btn-apply-hero" href="#apply">{{ "See who posted it" if job.contact_locked else "Apply for this role" }}</a></div>
 {% endblock %}

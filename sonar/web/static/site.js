@@ -200,3 +200,14 @@ document.querySelectorAll("[data-filter]").forEach((box) => {
   box.addEventListener("input", run);
   if (box.value) run();
 });
+
+/* Job page on a phone: once the apply box has scrolled away, a bar at the bottom keeps it one tap off. */
+(() => {
+  const bar = document.querySelector("[data-apply-bar]");
+  const box = document.getElementById("apply");
+  if (!bar || !box || !("IntersectionObserver" in window)) return;
+  const main = box.querySelector("a.btn-apply-hero[target=_blank]"); // a plain link out: the bar can do the same
+  const link = bar.querySelector("a");
+  if (main) { link.href = main.href; link.target = "_blank"; link.rel = main.rel; link.innerHTML = main.innerHTML; }
+  new IntersectionObserver(([e]) => { bar.hidden = e.isIntersecting || e.boundingClientRect.top > 0; }).observe(box);
+})();

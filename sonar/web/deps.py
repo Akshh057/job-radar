@@ -221,7 +221,14 @@ def job_tags(job) -> list[str]:
     return tags
 
 
-templates.env.filters.update(pay_short=pay_short, loc_short=loc_short, row_facts=row_facts, pay_range=pay_range, job_tags=job_tags)
+def subtitle(t: str) -> str:
+    """'SHIFT HOURS' and 'shift hours' -> 'Shift hours'; a normal title is left alone."""
+    t = (t or "").strip()
+    t = t.lower() if t.isupper() and len(t) > 5 else t
+    return t[:1].upper() + t[1:]
+
+
+templates.env.filters.update(subtitle=subtitle, pay_short=pay_short, loc_short=loc_short, row_facts=row_facts, pay_range=pay_range, job_tags=job_tags)
 templates.env.filters.update(indian=indian_digits, age=age_label, band=age_band, slug=slugify, inr=inr, clean=clean_text,
                              status_word=status_word, ist=ist, clean_loc=clean_loc, concise_reasons=concise_reasons)
 templates.env.globals.update(logo_url=logos.logo_url, settings=get_settings, now=lambda: datetime.now(timezone.utc))

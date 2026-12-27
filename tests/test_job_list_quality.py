@@ -46,8 +46,8 @@ def test_remote_jobs_stay_while_open_and_leave_when_closed(client):
 
 def test_commission_only_jobs_come_after_the_days_others(client):
     base = dict(remote=True, open_to=["*"], cities=[], location="Remote", market="global", source="himalayas", is_hidden=False)
-    make_job("https://example.com/c1", title="Sales Executive (Commission-Based)", company="A1", posted_at=_ago(minutes=5), **base)
-    make_job("https://example.com/c2", title="Support Agent", company="A2", posted_at=_ago(minutes=50), **base)
+    make_job("https://example.com/c1", title="Sales Executive (Commission-Based)", company="A1", posted_at=_ago(seconds=1), **base)
+    make_job("https://example.com/c2", title="Support Agent", company="A2", posted_at=_ago(seconds=2), **base)
     page = client.get("/remote-jobs-in/worldwide?ref=x").text
     assert page.index("Support Agent") < page.index("Commission-Based") and "pick-clear" not in page  # ?ref= is no filter
 

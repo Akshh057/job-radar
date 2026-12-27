@@ -292,3 +292,21 @@ def title_kinds(title: str) -> tuple[str, ...]:
 def title_sql(kind: str) -> str:
     """The same test for Postgres (~*)."""
     return rf"(^|\W)(?:{TITLES[kind][1]})($|\W)"
+
+
+def country(code: str) -> str:
+    """'ph' -> 'the Philippines', 'no' -> 'Norway'."""
+    named = {c: n for c, n in COUNTRIES.values()}
+    return named.get(code) or (_NAMES[code][0].title() if code in _NAMES else "")
+
+
+def who(open_to: Iterable[str], home: str = "") -> str:
+    """'Anywhere in the world', 'India', 'Brazil, Chile and 12 more countries'. home: a code to name first when it is there."""
+    codes = list(open_to or ())
+    if WORLD in codes:
+        return "Anywhere in the world"
+    codes.sort(key=lambda c: c != home)
+    names = [n.removeprefix("the ") for n in (country(c) for c in codes) if n]
+    if len(names) <= 3:
+        return ", ".join(names[:-1]) + " and " + names[-1] if len(names) > 1 else "".join(names)
+    return f"{names[0]}, {names[1]} and {len(names) - 2} more countries"

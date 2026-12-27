@@ -65,7 +65,7 @@ def test_similar_jobs_prefer_the_same_country_and_level(client):
     make_job("https://www.linkedin.com/posts/in-1", title="SDE Intern", company="NearCo", role_category="software",
              market="india", level="intern", job_type="internship", posted_at=_at(9))
     html = client.get(f"/jobs/{me}").text
-    similar = html[html.index("Similar, this fortnight"):]
+    similar = html[html.index("Similar jobs"):]
     assert similar.index("SDE Intern") < similar.index("Staff Engineer")
 
 

@@ -84,7 +84,7 @@ def test_job_page_counts_a_visit_and_shows_one_pay_figure(client):
     jid = _job(salary_range="$4–$4")
     person = {"user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0 Safari/537.36"}
     html = client.get(f"/jobs/{jid}", headers=person).text
-    assert '<span class="is-pay">$4</span>' in html
+    assert "<dt>Pay</dt><dd>$4</dd>" in html
     client.get(f"/jobs/{jid}", headers={"user-agent": "meta-externalagent/1.1"})
     with session_scope() as s:
         assert s.get(Job, jid).views_count == 1  # the crawler's visit isn't counted
@@ -96,7 +96,7 @@ def test_similar_jobs_fill_up_from_the_wider_role(client):
     _job(title="India Senior", level="experienced")
     _job(title="US Senior", market="us", cities=["New York"], location="New York")
     html = client.get(f"/jobs/{me}").text
-    similar = html[html.index("Similar, this fortnight"):]
+    similar = html[html.index("Similar jobs"):]
     assert similar.index("Other Intern") < similar.index("India Senior") < similar.index("US Senior")
 
 

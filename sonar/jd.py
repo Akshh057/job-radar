@@ -220,3 +220,167 @@ def asks(job) -> dict:
         "degree": degree(job),
         "skills": list(job.skills or [])[:12],
     }
+
+
+# ---------------------------------------------------------------- the whole post, in sections
+
+# (kind, heading words). The first match wins, so the narrow ones come first.
+_KINDS = [(k, re.compile(rx, re.I)) for k, rx in (
+    ("legal", r"equal (?:employment )?opportunit|\beeo\b|\bdiversity|inclusion|accommodation|privacy|e-?verify|fair chance|disclaimer|"
+              r"background check|pay transparency|applicant (?:notice|rights)|recruit(?:ment|er) (?:fraud|scam|agenc)|fraud|gdpr|"
+              r"chancengleichheit|datenschutz"),
+    ("nice", r"nice[- ]to[- ]have|good[- ]to[- ]have|bonus|preferred|(?:big |a )?plus(?:es)?\b|desirable|extra points|what sets you apart|von vorteil"),
+    ("get", r"benefit|perks|what we (?:offer|provide)|what you(?:'ll| will)? (?:get\b(?! to)|gain|receive)|why (?:join|work|you'll love|us\b|we)|compensation|"
+            r"salary|\bpay\b|earnings|we offer|our offer|in it for you|rewards|time off|stipend|remuneration|wir bieten|das bieten|benefits für"),
+    ("do", r"responsib|what you(?:'ll| will)? (?:do|be doing|work on|own)|you(?:'ll| will) (?:do|be|own|work)|duties|day[- ]to[- ]day|your (?:role|impact|mission|tasks)|"
+           r"in this role|key (?:tasks|activities|deliverables)|scope of work|the job\b|what this opportunity|aufgaben|deine rolle|tätigkeiten|"
+           r"accountabilit|how you'll|you will\b|get to do"),
+    ("need", r"requirement|qualification|skills?\b|experience|must[- ]haves?|what you(?:'ll| will)? (?:need|bring|have)|you (?:have|bring|should|are)|who you are|about you|"
+             r"what we look for|looking for|eligib|ideal candidate|candidate profile|education|who (?:can|should) apply|tech(?:nical)? stack|competenc|criteria|"
+             r"is this you|you might be|qualifikation|profil|anforderung|das bringst"),
+    ("how", r"how to apply|application process|interview process|next steps|hiring process|to apply|apply now|selection process|what happens next|timeline"),
+    ("about", r"^about (?!(?:the |this )?(?:role|job|position|opportunity|you)\b)|who we are|our (?:company|team|mission|story|values|culture|vision|principles)|company (?:overview|description|profile)|"
+              r"meet the team|the team\b|the company|life at|operating principles|über uns|wer wir sind"),
+    ("role", r"about (?:the |this )?(?:role|job|position|opportunity)|the role|role (?:overview|summary)|job (?:summary|description|overview|purpose)|position (?:overview|summary)|overview|summary|"
+             r"the opportunity|description|intro"),
+)]
+_ORDER = {"role": 0, "do": 1, "need": 2, "nice": 3, "get": 4, "how": 5, "other": 6, "about": 7, "legal": 9}
+NAMES = {"role": "About the role", "do": "What you'll do", "need": "What they're asking for", "nice": "Nice to have", "get": "What you get",
+         "how": "How to apply", "about": "About the company", "legal": "Company policies"}
+_LEGAL_TEXT = re.compile(r"equal (?:employment )?opportunity employer|without regard to|regardless of (?:race|age|gender)|protected veteran|"
+                         r"reasonable accommodation|unsolicited (?:resumes?|cvs?)|(?:recruitment|staffing) agenc|fair chance|arrest and conviction|e-verify|privacy (?:policy|notice)", re.I)
+_META = re.compile(r"^(?:location|company|title|job title|position|department|type|job type|employment type|date|posted|reports to|req(?:uisition)? id|job id|"
+                   r"work mode|duration)\s*[:\-–]\s*.{0,90}$", re.I)
+
+
+def _kind(heading: str) -> str:
+    return next((k for k, rx in _KINDS if rx.search(heading)), "other")
+
+
+def _is_title(raw: str, clean: str, nxt: str) -> bool:
+    """Is this line the title of what follows? Short, no full stop, and something comes after it."""
+    if not clean or not nxt or len(clean) > 70 or len(clean.split()) > 9 or clean[-1] in ".,;" or _META.match(clean) or "@" in clean or "http" in clean:
+        return False
+    if _STARTS_BULLET.match(raw):
+        return False
+    known = _kind(clean) != "other"
+    if raw.rstrip().endswith((":", "?")):
+        return len(clean.split()) <= 9 and (known or len(clean.split()) <= 6)
+    if clean.isupper() and len(clean) > 3 and re.search(r"[A-Z]{3}", clean):
+        return True
+    words = [w for w in re.findall(r"[A-Za-zÀ-ÿ']+", clean) if len(w) > 3]
+    capped = bool(words) and sum(w[0].isupper() for w in words) >= len(words) * .6
+    return known and len(clean.split()) <= 6 and (capped or len(clean.split()) <= 4)
+
+
+def _is_subtitle(clean: str, item: bool, prev: str, nxt: str) -> bool:
+    """A short plain line over a longer one ("Project time expectations"): a title we have no kind for."""
+    words = clean.split()
+    return (not item and 1 <= len(words) <= 5 and clean[:1].isupper() and clean[-1] not in ".,;!)" and len(nxt.split()) >= 9
+            and len(prev.split()) > 6 and not _META.match(clean) and "@" not in clean and "|" not in clean)
+
+
+_WHO_WE_ARE = re.compile(r"\b(?:is|are|was|were|has been)\b.{0,80}\b(?:company|firm|leader|leading|platform|provider|startup|agency|organi[sz]ation|network|group|"
+                         r"mission|trusted by|founded|backed by|world's|global)\b|\bour mission\b|\bfounded in\b|\bwe(?:'re| are) (?:a|an|the)\b", re.I)
+
+
+def _company_first(out: list[dict], company: str) -> None:
+    """Most posts open with who the company is. That belongs under "About Acme", not above the job itself."""
+    roles = [x for x in out if x["kind"] == "role" and x["blocks"]]  # the opening lines, "Overview", "Job description"
+    if len([x for x in out if x["blocks"] and x["kind"] != "legal"]) < 2:
+        return
+    name = company.lower().split(" ")[0]
+    about = []
+    for sec in roles:
+        while sec["blocks"] and sec["blocks"][0][0] == "p":
+            text = sec["blocks"][0][1]
+            if not (name and text.lower().startswith((name, f"at {name}", "we are ", "we're ", "founded")) and _WHO_WE_ARE.search(text)):
+                break
+            about.append(sec["blocks"].pop(0))
+    if about:
+        out.append({"kind": "about", "title": "", "blocks": about})
+
+
+_ASK_TO_APPLY = re.compile(r"^(?:interested|if interested)\b|\b(?:send|share|drop|email|mail|submit) (?:me |us )?(?:your )?(?:updated )?(?:cv|resume|résumé|application)", re.I)
+_JUNK = re.compile(r"^originally posted on|^(?:we're |we are |now |urgent(?:ly)? )?hiring\b\s*[|:!–-]|^company(?: name)?\s*:\s*.{0,60}$|^apply (?:now|here|today)\W*$|^#\w+|^read more|^share this|^show more", re.I)
+
+
+def sections(raw_text: str, title: str = "", company: str = "") -> list[dict]:
+    """The full post as [{kind, title, blocks: [("p", text) | ("ul", [text, ...])]}], in the order people read a job:
+    the role, the work, what they want, what you get, then the company, with the legal text last. Nothing is reworded."""
+    text = (raw_text or "").replace("\r", "").replace("’", "'").replace("‘", "'").replace("\u200b", "")
+    lines = []
+    for line in text.split("\n"):
+        parts = [p for p in re.split(r"\s*[●•▪◦‣■►➤✓✔✅\uf0b7\uf0a7\uf0d8]\s*", line)] if len(re.findall(r"[●•▪◦‣■►➤✓✔✅\uf0b7]", line)) else [line]
+        for i, p in enumerate(parts):
+            if p.strip():
+                lines.append((p, i > 0 or bool(_STARTS_BULLET.match(p))))
+    head = f"{title} at {company}".strip().lower()
+    body = []
+    told: set[str] = set()
+    for n, (raw, item) in enumerate(lines):
+        clean = _clean(raw)
+        if len(clean) > 14 and clean.lower() in told:  # posts often carry their opening lines twice
+            continue
+        told.add(clean.lower())
+        if not clean or n < 3 and (clean.lower() in (title.lower(), head) or clean.lower().startswith("location:")) or _NOISE.search(clean):
+            continue
+        if _JUNK.search(clean) or clean.lower() == company.lower() or re.fullmatch(r"\W*", clean):
+            continue
+        body.append((raw, clean, item))
+    out: list[dict] = [{"kind": "role", "title": "", "blocks": []}]
+    for i, (raw, clean, item) in enumerate(body):
+        nxt = body[i + 1][1] if i + 1 < len(body) else ""
+        kind = _kind(clean) if _is_title(raw, clean, nxt) else ""
+        if kind and (kind != "other" or not out[-1]["blocks"]):
+            out.append({"kind": kind, "title": clean, "blocks": []})
+            continue
+        if kind or _is_subtitle(clean, item, body[i - 1][1] if i else "", nxt):
+            out[-1]["blocks"].append(("h", clean))
+            continue
+        if raw.rstrip().endswith(":"):  # "On this project you will:"
+            out[-1]["blocks"].append(("p", clean + ":"))
+            continue
+        both = _TITLE_THEN_TEXT.match(clean)
+        if both and not item and len(both.group("rest").split()) >= 6:
+            out.append({"kind": _kind(both.group("title")), "title": both.group("title"), "blocks": []})
+            clean = both.group("rest").strip()
+        sec = out[-1]
+        if _ASK_TO_APPLY.search(clean) and sec["kind"] in ("do", "need", "nice", "get"):
+            sec = {"kind": "how", "title": "", "blocks": []}
+            out.append(sec)
+        if _LEGAL_TEXT.search(clean) and len(clean) > 80 and sec["kind"] != "legal":
+            sec = {"kind": "legal", "title": "", "blocks": []}
+            out.insert(len(out) - 1, sec)  # one paragraph among others: the section around it goes on
+        blocks = sec["blocks"]
+        # Career pages lose their bullets on the way here: short lines one after another are a list.
+        listy = item or sec["kind"] in ("do", "need", "nice", "get") and len(clean) <= 260
+        if listy and blocks and blocks[-1][0] == "ul":
+            blocks[-1][1].append(clean)
+        elif listy and (item or len(clean) < 260 and (nxt or blocks)):
+            blocks.append(("ul", [clean]))
+        else:
+            blocks.append(("p", clean))
+    _company_first(out, company)
+    merged: dict[str, dict] = {}
+    order: list[dict] = []
+    for sec in out:
+        # A lead-in line ("On this project, you will:") and a single lonely bullet read better as text.
+        sec["blocks"] = [("p", b[0]) if t == "ul" and len(b) == 1 else (t, b) for t, b in sec["blocks"]]
+        while sec["blocks"] and sec["blocks"][-1][0] == "h":  # a title with nothing under it
+            sec["blocks"].pop()
+        if not sec["blocks"]:
+            continue
+        if sec["kind"] != "other" and sec["kind"] in merged:
+            first = merged[sec["kind"]]
+            if sec["title"] and sec["kind"] in ("about", "get", "need", "do", "role") and _clean(sec["title"]).lower() not in (NAMES[sec["kind"]].lower(),):
+                first["blocks"].append(("h", sec["title"]))
+            first["blocks"] += sec["blocks"]
+            continue
+        if sec["kind"] == "other":
+            sec["title"] = sec["title"] or "More details"
+        else:
+            merged[sec["kind"]] = sec
+            sec["title"] = NAMES[sec["kind"]]
+        order.append(sec)
+    return sorted(order, key=lambda x: _ORDER[x["kind"]])

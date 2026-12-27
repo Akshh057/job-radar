@@ -129,7 +129,7 @@ _SQUASHED = [(re.compile(p, re.I), r) for p, r in (
 )]
 _CASE = {w.lower(): w for w in (
     "AI ML QA UI UX HR IT SQL API AWS GCP SAP iOS PHP BI ERP CRM SRE SDET SDE SEO II III IV .NET C++ C# DevOps MLOps "
-    "LLM NLP MBA RN FP&A SecOps SME CRO PPC JavaScript TypeScript Node.js React.js Next.js Vue.js MERN MEAN VMware ServiceNow GenAI GTM US UK VP CTO").split()}
+    "LLM NLP MBA RN FP&A SecOps SME CRO PPC PMO JavaScript TypeScript Node.js React.js Next.js Vue.js MERN MEAN VMware ServiceNow GenAI GTM US UK VP CTO").split()}
 _CASE["net"] = ".NET"
 _SMALL = {"of", "and", "for", "in", "to", "the", "with", "at", "on", "by", "cum", "or"}
 _LEAD_IN = re.compile(

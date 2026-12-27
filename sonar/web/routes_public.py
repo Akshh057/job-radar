@@ -29,7 +29,7 @@ from sonar.models import AlertSubscription, FeaturedSubmission, Job
 from sonar.services import contact, logos
 from sonar.settings import get_settings
 from sonar.web.deps import current_user, render, slugify
-from sonar.web.pagecache import BOT_UA as _BOT_UA, _TRACKING_PARAMS as TRACKING
+from sonar.web.pagecache import BOT_UA as _BOT_UA, _TRACKING_PARAMS as TRACKING, is_bot
 from sonar.web.ratelimit import api_write_limit, public_form_limit
 
 
@@ -1088,7 +1088,8 @@ def job_page(request: Request, job_id: str, slug: str = "", peek: str = "", s: S
                                                 "tips": tips_for(job.role_category), "saved": saved,
                                                 "has_resume": has_resume, "has_chat": has_chat, "has_alert": has_alert,
                                                 "tg_connect_url": tg_connect_url,
-                                                "asks": asks,
+                                                "asks": asks, "open_to": _open_to(request, job),
+                                                "sections": jd.sections(shown.raw_text or "", job.title, job.company),
                                                 "more_links": routes_discover.links_for_job(s, job),
                                                 "brief": brief,
                                                 "brief_badge": brief_badge,
@@ -1103,6 +1104,22 @@ def job_page(request: Request, job_id: str, slug: str = "", peek: str = "", s: S
         s.execute(update(Job).where(Job.id == job.id).values(views_count=Job.views_count + 1)
                   .execution_options(synchronize_session=False))
     return resp
+
+
+def _open_to(request: Request, job) -> Optional[dict]:
+    """Who may apply to a remote job, said to this visitor: {who, ok, note}. None when the job doesn't say."""
+    if not job.remote or not job.open_to:
+        return None
+    # Crawlers get no country of their own: their copy of the page is stored for all of them.
+    home = "" if is_bot(request) else (request.headers.get("cf-ipcountry") or "").strip().lower()
+    here = eligibility.country(home)
+    who = eligibility.who(job.open_to, home)
+    if eligibility.WORLD in job.open_to:
+        return {"who": who, "ok": True, "note": f"Open to people in {here}" if here else ""}
+    if not here:
+        return {"who": who, "ok": None, "note": ""}
+    ok = home in job.open_to
+    return {"who": who, "ok": ok, "note": f"Open to people in {here}" if ok else f"Not open to people in {here}. Only for: {who}."}
 
 
 _SIMILAR_COLS = (Job.id, Job.title, Job.company, Job.posted_at)
