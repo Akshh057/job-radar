@@ -523,6 +523,17 @@ for _word, _place in (("remote", ""), *((c, c) for c in eligibility.COUNTRIES)):
     router.add_api_route(f"/{_word}", _short(_place), methods=["GET"], name=f"short_{_word}", include_in_schema=False)
 
 
+# Included after every other route: hiringsonar.com/India, /uk, /southafrica, and /yourcountry typed (or tapped) as it stands.
+typed_router = APIRouter()
+
+
+@typed_router.get("/{word}", include_in_schema=False)
+def typed_country(request: Request, word: str):
+    if word.lower().replace("-", "") in ("yourcountry", "mycountry", "country"):
+        return _short("")(request)
+    return _short(eligibility.typed(word) or _404())(request)
+
+
 @router.get("/jobs-in/{city_slug}")
 @router.get("/jobs-in/{city_slug}/{role}")
 def city_jobs(request: Request, city_slug: str, role: str = "", s: Session = Depends(get_db),

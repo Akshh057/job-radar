@@ -216,6 +216,14 @@ COUNTRIES: dict[str, tuple[str, str]] = {
     "czechia": ("cz", "Czechia"), "hungary": ("hu", "Hungary"), "bulgaria": ("bg", "Bulgaria"),
     "ukraine": ("ua", "Ukraine"), "canada": ("ca", "Canada"), "australia": ("au", "Australia"),
     "new-zealand": ("nz", "New Zealand"), "united-states": ("us", "the US"),
+    "sweden": ("se", "Sweden"), "norway": ("no", "Norway"), "denmark": ("dk", "Denmark"), "finland": ("fi", "Finland"),
+    "belgium": ("be", "Belgium"), "austria": ("at", "Austria"), "switzerland": ("ch", "Switzerland"),
+    "slovakia": ("sk", "Slovakia"), "slovenia": ("si", "Slovenia"), "lithuania": ("lt", "Lithuania"), "latvia": ("lv", "Latvia"),
+    "estonia": ("ee", "Estonia"), "cyprus": ("cy", "Cyprus"), "georgia": ("ge", "Georgia"), "armenia": ("am", "Armenia"),
+    "kazakhstan": ("kz", "Kazakhstan"), "south-korea": ("kr", "South Korea"), "taiwan": ("tw", "Taiwan"),
+    "hong-kong": ("hk", "Hong Kong"), "algeria": ("dz", "Algeria"), "uruguay": ("uy", "Uruguay"), "paraguay": ("py", "Paraguay"),
+    "bolivia": ("bo", "Bolivia"), "venezuela": ("ve", "Venezuela"), "guatemala": ("gt", "Guatemala"), "panama": ("pa", "Panama"),
+    "honduras": ("hn", "Honduras"), "el-salvador": ("sv", "El Salvador"),
 }
 MARKET_CODES = {"india": ("in",), "us": ("us",), "europe": EUROPE}
 
@@ -292,6 +300,18 @@ def title_kinds(title: str) -> tuple[str, ...]:
 def title_sql(kind: str) -> str:
     """The same test for Postgres (~*)."""
     return rf"(^|\W)(?:{TITLES[kind][1]})($|\W)"
+
+
+def typed(word: str) -> str:
+    """The country page for a word someone typed as an address: 'India', 'southafrica', 'UK' -> its slug.
+    'worldwide' for a country we have no page for, '' when it isn't a country at all."""
+    key = re.sub(r"[^a-z]", "", (word or "").lower())
+    codes = {re.sub(r"[^a-z]", "", n): c for n, c in _CODE.items() if n not in ("dubai", "london")}
+    codes |= {"america": "us", "holland": "nl", "korea": "kr", "emirates": "ae", "britain": "gb", "greatbritain": "gb"}
+    code = codes.get(key)
+    if not code:
+        return ""
+    return next((slug for slug, (c, _) in COUNTRIES.items() if c == code), "worldwide")
 
 
 def country(code: str) -> str:

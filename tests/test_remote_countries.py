@@ -203,6 +203,19 @@ def test_short_addresses_lead_to_the_country_pages(client):
         assert r.status_code == 301 and r.headers["location"] == f"/remote-jobs-in/{place}?utm_source=x"
 
 
+def test_a_country_typed_any_way_opens_its_page(client):
+    for word, place in (("India", "india"), ("INDIA", "india"), ("uk", "united-kingdom"), ("usa", "united-states"), ("US", "united-states"),
+                        ("uae", "united-arab-emirates"), ("southafrica", "south-africa"), ("SouthAfrica", "south-africa"), ("SriLanka", "sri-lanka"),
+                        ("sweden", "sweden"), ("iceland", "worldwide")):
+        r = client.get(f"/{word}", follow_redirects=False)
+        assert r.status_code == 301 and r.headers["location"] == f"/remote-jobs-in/{place}", word
+    r = client.get("/yourcountry", headers={"cf-ipcountry": "KE"}, follow_redirects=False)
+    assert r.status_code == 302 and r.headers["location"] == "/remote-jobs-in/kenya"
+    for word in ("atlantis", "wp-admin", "indiana", "favicon.ico"):
+        assert client.get(f"/{word}", follow_redirects=False).status_code != 301, word
+    assert client.get("/pricing").status_code == 200 and client.get("/blog").status_code == 200 and client.get("/healthz").json() == {"ok": True}  # real pages win
+
+
 def test_unknown_countries_and_titles_are_404(client):
     for path in ("/remote-jobs-in/atlantis", "/remote-jobs-in/nigeria/astronaut", "/remote-jobs-in/us"):
         assert client.get(path).status_code == 404, path

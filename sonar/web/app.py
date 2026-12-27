@@ -272,6 +272,7 @@ def create_app() -> FastAPI:
             db.execute(text("select 1"))
         return {"ok": True}
 
+    app.include_router(routes_discover.typed_router)  # last: takes any one word left over
     return app
 
 
