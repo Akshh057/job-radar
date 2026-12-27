@@ -28,7 +28,7 @@ from urllib.parse import unquote
 
 from sonar import eligibility, fields, h1b, visa
 
-VERSION = 6
+VERSION = 7
 UNLISTED, CORE, REST = 0, 1, 2
 
 # ---------------------------------------------------------------- experience
@@ -263,7 +263,8 @@ _NAMES = {
 
 
 def company_name(name: str) -> str:
-    return _NAMES.get((name or "").strip().lower(), (name or "").strip())
+    name = (name or "").strip().rstrip(" ,;-–|")  # "Alkira," is what is left of "Alkira, Inc."
+    return _NAMES.get(name.lower(), name)
 
 
 # ---------------------------------------------------------------- people saved as companies

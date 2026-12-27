@@ -44,8 +44,23 @@ def test_remote_jobs_stay_while_open_and_leave_when_closed(client):
     assert "Old And Unknown" not in page and "New But Closed" not in page
 
 
+def test_commission_only_jobs_come_after_the_days_others(client):
+    base = dict(remote=True, open_to=["*"], cities=[], location="Remote", market="global", source="himalayas", is_hidden=False)
+    make_job("https://example.com/c1", title="Sales Executive (Commission-Based)", company="A1", posted_at=_ago(minutes=5), **base)
+    make_job("https://example.com/c2", title="Support Agent", company="A2", posted_at=_ago(minutes=50), **base)
+    page = client.get("/remote-jobs-in/worldwide?ref=x").text
+    assert page.index("Support Agent") < page.index("Commission-Based") and "pick-clear" not in page  # ?ref= is no filter
+
+
+def test_company_names_lose_a_stray_comma():
+    from sonar import quality
+
+    assert quality.company_name("Alkira,") == "Alkira" and quality.company_name("DocXtract ") == "DocXtract"
+
+
 def test_pay_without_a_period_is_not_shown():
     assert pay_short("$100") == "" and pay_short("$15–$30") == "" and pay_short("Competitive") == ""
+    assert pay_short("₹20,000/mo") == "₹20,000/mo"
     assert pay_short("$15–$30/hr") == "$15–$30/hr" and pay_short("$120,000 – $150,000") == "$120K–$150K"
 
 

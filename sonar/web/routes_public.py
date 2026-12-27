@@ -29,7 +29,7 @@ from sonar.models import AlertSubscription, FeaturedSubmission, Job
 from sonar.services import contact, logos
 from sonar.settings import get_settings
 from sonar.web.deps import current_user, render, slugify
-from sonar.web.pagecache import BOT_UA as _BOT_UA
+from sonar.web.pagecache import BOT_UA as _BOT_UA, _TRACKING_PARAMS as TRACKING
 from sonar.web.ratelimit import api_write_limit, public_form_limit
 
 
@@ -44,6 +44,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 BOARD = os.path.join(ROOT, "web", "static")
 PAGE = 30
 PER_COMPANY = 2  # rows one company may take in a list
+# Real openings, but nobody's first choice: no salary at all, or no job yet. They go after the day's others.
+_LAST = r"commission[- ]?(?:only|based)|unpaid|volunteer|talent (?:pool|community|network)|general application|refer a friend|pooling purposes|profit[- ]shar"
 
 CITY_SLUGS = (
     {slugify(c): c for c in ALL_CITIES}
@@ -224,6 +226,8 @@ def _query_jobs(s: Session, q: str = "", market: str = "", city: str = "", job_t
     if visa == "ok":
         keys.append(case((or_(Job.visa == "yes", Job.h1b > 0), 0), else_=1))
     keys.append(-func.extract("epoch", day))
+    if remote:
+        keys.append(case((Job.title.op("~*")(_LAST), 1), else_=0))
     if open_to:  # career pages before posts: fuller, and easier to trust
         keys.append(case((Job.is_hidden.is_(True), 1), else_=0))
     if open_to in eligibility.COUNTRIES:  # jobs that name this country, before the ones open to everyone
@@ -307,6 +311,9 @@ def _list(request: Request, s: Session, user, *, h1: str, title: str, descriptio
         filters["visa"] = "ok"
     jobs, total = _query_jobs(s, q=q, page=page, posted=posted, counts=counts,
                               prefer_market=_visitor_market(request), **filters)
+    for w in where or []:  # the list being read shows its own count, not the one counted ten minutes ago
+        if w["on"]:
+            w["label"] = re.sub(r" \([\d,]+\)$", "", w["label"]) + (f" ({counts.get('', total):,})" if total else "")
     if callable(answer):  # landing pages: the answer sentence reuses the counts just made
         answer = answer(counts) if not q else ""
     first = lead(counts) if lead and not (q or posted or exp or asked_field) and page == 1 else ""
@@ -325,7 +332,7 @@ def _list(request: Request, s: Session, user, *, h1: str, title: str, descriptio
     # Thin pages (fewer than min_index jobs) stay reachable but ask search engines not to index them.
     # A narrower date range is the same page cut down, so only the full 30 days is indexed.
     noindex = bool(q) or bool(posted) or bool(exp and not fixed_exp) or visa_on or bool(asked_field) and canonical != "/jobs" or total < min_index or (page > 1 and not jobs)
-    kept = [(k, v) for k, v in request.query_params.multi_items() if k != "page" and v]
+    kept = [(k, v) for k, v in request.query_params.multi_items() if k != "page" and v and k not in TRACKING]
     # "Date posted" chips keep every other filter.
     other = [(k, v) for k, v in kept if k != "posted"]
     # Experience chips, the same way.

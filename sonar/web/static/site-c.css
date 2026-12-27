@@ -674,3 +674,4 @@ body.pr-page { --page: 1120px; }
 }
 /* A list of jobs is there to be read at once: no entrance on its heading and tools. */
 .is-list .ph-body, .is-list .ph-body * { animation: none !important; }
+.is-list .ph-body.rise, .is-list .ph-body .rise { opacity: 1; transform: none; transition: none; }
