@@ -193,6 +193,12 @@ def test_country_pages_are_linked_listed_and_thin_ones_are_not(client):
     assert 'href="/remote-jobs-in/worldwide/virtual-assistant"' in client.get(f"/jobs/{jid}").text
 
 
+def test_short_addresses_lead_to_the_country_pages(client):
+    for word, place in (("remote", "worldwide"), ("nigeria", "nigeria"), ("south-africa", "south-africa")):
+        r = client.get(f"/{word}?utm_source=x", follow_redirects=False)
+        assert r.status_code == 301 and r.headers["location"] == f"/remote-jobs-in/{place}?utm_source=x"
+
+
 def test_unknown_countries_and_titles_are_404(client):
     for path in ("/remote-jobs-in/atlantis", "/remote-jobs-in/nigeria/astronaut", "/remote-jobs-in/us"):
         assert client.get(path).status_code == 404, path

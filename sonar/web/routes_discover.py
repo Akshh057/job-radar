@@ -24,6 +24,7 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Request
+from fastapi.responses import RedirectResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -460,6 +461,18 @@ def remote_in(request: Request, place: str, kind: str = "", s: Session = Depends
                  description=f"{what} {where}. Each one names who can apply, or is open worldwide. Updated through the day.",
                  notes=_remote_notes(place), remote=True, open_to=place,
                  extra=only)
+
+
+def _short(place: str):
+    def go(request: Request):
+        q = request.url.query
+        return RedirectResponse(f"/remote-jobs-in/{place}" + (f"?{q}" if q else ""), 301)
+    return go
+
+
+# Short addresses to say or post: hiringsonar.com/remote, hiringsonar.com/nigeria.
+for _word, _place in (("remote", WORLDWIDE), *((c, c) for c in eligibility.COUNTRIES)):
+    router.add_api_route(f"/{_word}", _short(_place), methods=["GET"], name=f"short_{_word}", include_in_schema=False)
 
 
 @router.get("/jobs-in/{city_slug}")
