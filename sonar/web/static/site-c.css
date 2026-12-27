@@ -417,8 +417,8 @@ body.job-page > main.plain { padding-top: clamp(1rem, 2vw, 1.75rem); }
 .hub { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); }
 @media (prefers-reduced-motion: reduce) { .chip-links a { transition: none; } }
 /* footer: five columns now that "Popular searches" is one of them */
-.f-in { grid-template-columns: 1.3fr repeat(4, 1fr); gap: 2rem; }
-@media (max-width: 860px) { .f-in { grid-template-columns: 1fr 1fr; } }
+.f-in { grid-template-columns: 1.3fr repeat(5, 1fr); gap: 1.5rem; }
+@media (max-width: 980px) { .f-in { grid-template-columns: 1fr 1fr; } }
 
 /* ================================================================== job lists (redesign, 22 Dec 2026)
    One search bar, one line of filters, then jobs. Three text sizes: 28 page title, 16 job title, 14 everything else. */
