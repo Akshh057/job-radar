@@ -148,7 +148,7 @@
         <a class="btn btn-apply-hero btn-lg" style="width:100%" href="{{ ext_url }}" target="_blank" rel="nofollow noopener">Apply on {{ apply_on }} <span aria-hidden="true">&#8599;</span></a>
         {{ meter(free) }}
         <ul class="jd-odds">
-          <li><a href="{{ login_url }}"><strong>Find a referral</strong><span>People at {{ job.company or 'the company' }} who offer them</span></a></li>
+          <li><a href="{{ login_url }}"><strong>Find a referral</strong><span>We look for people at {{ job.company or 'the company' }} who offer one</span></a></li>
           <li><a href="/app/jobs/{{ job.id }}/tailor" rel="nofollow"><strong>Tailor my resume</strong><span>Rewritten to match this job</span></a></li>
         </ul>
         {% endif %}
