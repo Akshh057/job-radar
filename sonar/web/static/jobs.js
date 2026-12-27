@@ -17,6 +17,23 @@
     }));
   }
 
+  // Remote jobs: "I live in" opens that country's list, and a visitor on another list is offered their own.
+  const where = document.querySelector("[data-where]");
+  if (where) {
+    where.addEventListener("change", () => { location.href = where.value; });
+    const hint = document.querySelector("[data-where-hint]");
+    fetch("/cdn-cgi/trace").then((r) => (r.ok ? r.text() : "")).then((t) => {
+      const cc = (t.match(/^loc=([A-Z]{2})$/m) || [])[1];
+      const mine = cc && [...where.options].find((o) => o.dataset.cc === cc);
+      if (!mine || mine.selected || !+mine.dataset.n) return;
+      const a = document.createElement("a");
+      a.href = mine.value;
+      a.textContent = `See ${(+mine.dataset.n).toLocaleString("en-US")} jobs you can apply to`;
+      hint.append(`In ${mine.dataset.name}? `, a);
+      hint.hidden = false;
+    }).catch(() => {});
+  }
+
   const split = document.querySelector("[data-split]");
   const pane = document.querySelector("[data-pane]");
   const wide = matchMedia("(min-width: 1080px)");

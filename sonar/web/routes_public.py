@@ -43,6 +43,7 @@ router = APIRouter()
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 BOARD = os.path.join(ROOT, "web", "static")
 PAGE = 30
+PER_COMPANY = 2  # rows one company may take in a list
 
 CITY_SLUGS = (
     {slugify(c): c for c in ALL_CITIES}
@@ -59,6 +60,17 @@ ROLE_LABELS = {
 
 def _recent(days: int = 30):
     return Job.posted_at >= datetime.now(timezone.utc) - timedelta(days=days)
+
+
+def _still_open():
+    """Remote jobs stay listed while their employer or feed says they are open, for up to three months."""
+    now = datetime.now(timezone.utc)
+    return and_(Job.posted_at >= now - timedelta(days=90),
+                or_(Job.posted_at >= now - timedelta(days=30), Job.open_until > now))
+
+
+def _not_closed():
+    return or_(Job.open_until.is_(None), Job.open_until > datetime.now(timezone.utc))
 
 
 def _norm_company_sql(col):
@@ -119,7 +131,8 @@ def _job_where(s: Session, q: str = "", market: str = "", city: str = "", job_ty
     open_to: remote landing pages: a market, a country slug or 'worldwide'. Only jobs someone there may
     apply to, from the countries each job names (sonar.eligibility).
     """
-    conds = [_recent(days), Job.rank > quality.UNLISTED]  # no "Open role" rows
+    # No "Open role" rows, and no jobs that won't say who is hiring: nobody can judge those.
+    conds = [_still_open() if remote and days == 30 else _recent(days), _not_closed(), Job.rank > quality.UNLISTED, Job.company != ""]
     if not city:  # one opening posted for nine cities shows once here, and in each city's own list
         conds.append(Job.is_repeat.is_(False))
     if visa == "yes":  # the posting says it sponsors
@@ -211,6 +224,8 @@ def _query_jobs(s: Session, q: str = "", market: str = "", city: str = "", job_t
     if visa == "ok":
         keys.append(case((or_(Job.visa == "yes", Job.h1b > 0), 0), else_=1))
     keys.append(-func.extract("epoch", day))
+    if open_to:  # career pages before posts: fuller, and easier to trust
+        keys.append(case((Job.is_hidden.is_(True), 1), else_=0))
     if open_to in eligibility.COUNTRIES:  # jobs that name this country, before the ones open to everyone
         keys.append(case((Job.open_to.contains([eligibility.COUNTRIES[open_to][0]]), 0), else_=1))
     elif not market and prefer_market in MARKETS:
@@ -234,16 +249,29 @@ def _query_jobs(s: Session, q: str = "", market: str = "", city: str = "", job_t
     # in a day must not fill the page.
     who = case((Job.company == "", Job.id), else_=func.lower(Job.company))
     nth = func.row_number().over(partition_by=[who, *keys], order_by=[Job.posted_at.desc(), Job.id])
+    # Across all pages, a company gets PER_COMPANY rows and then "7 more at G2i". A search shows everything.
+    in_co = func.row_number().over(partition_by=who, order_by=[*keys, Job.posted_at.desc(), Job.id])
+    of_co = func.count().over(partition_by=who)
     # Ids first, so sorting never drags every job's full text along.
     a = select(Job.id, *[k.label(f"k{i}") for i, k in enumerate(keys)], ((nth - 1) / 2).label("turn"),
-               senior.label("senior"), Job.posted_at.label("at")).where(where).subquery()
+               senior.label("senior"), Job.posted_at.label("at"), in_co.label("in_co"), of_co.label("of_co")).where(where).subquery()
+    shown = literal(True) if q else a.c.in_co <= PER_COMPANY
+    listed = total if q else (s.scalar(select(func.count()).select_from(a).where(shown)) or 0)
     by = [a.c[f"k{i}"] for i in range(len(keys))] + [a.c.turn]
     # Tech, no level picked: senior and other roles take turns, so neither crowds the other out.
     pos = func.row_number().over(partition_by=[*by, a.c.senior], order_by=[a.c.at.desc(), a.c.id])
     order = [*by, pos, a.c.senior] if tech and not exp else by
-    ids = s.scalars(select(a.c.id).order_by(*order, a.c.at.desc(), a.c.id).offset((page - 1) * PAGE).limit(PAGE)).all()
+    rows = s.execute(select(a.c.id, a.c.in_co, a.c.of_co).where(shown)
+                     .order_by(*order, a.c.at.desc(), a.c.id).offset((page - 1) * PAGE).limit(PAGE)).all()
+    ids = [r.id for r in rows]
     found = {j.id: j for j in s.scalars(select(Job).where(Job.id.in_(ids)))} if ids else {}
     jobs = [found[i] for i in ids if i in found]
+    if counts is not None:
+        counts["listed"] = listed
+    if not q:
+        for r in rows:
+            if r.id in found and r.in_co == PER_COMPANY and r.of_co > PER_COMPANY:
+                found[r.id].more_here = r.of_co - PER_COMPANY  # read by the row template
     return jobs, total
 
 
@@ -254,7 +282,8 @@ def month_year(now: Optional[datetime] = None) -> str:
 
 def _list(request: Request, s: Session, user, *, h1: str, title: str, description: str, canonical: str,
           intro: str = "", answer="", related: Optional[list] = None, min_index: int = 0, h1_count: bool = False,
-          notes: tuple = (), lead: Optional[Callable] = None, own_words: bool = True, **filters):
+          notes: tuple = (), lead: Optional[Callable] = None, own_words: bool = True,
+          where: Optional[list] = None, quick: Optional[list] = None, **filters):
     from sonar import ai
     from sonar.services import company_intel, job_alerts, mailer
 
@@ -325,12 +354,14 @@ def _list(request: Request, s: Session, user, *, h1: str, title: str, descriptio
         "clear_url": request.url.path + (("?" + urlencode([(k, v) for k, v in kept if k in ("q", "market")]))
                                          if any(k in ("q", "market") for k, _ in kept) else "") if narrowed else "",
         "tech_roles": [r for r in ("software", "data", "product", "design")],
-        "user": user, "jobs": jobs, "total": total, "page": page, "pages": max(1, -(-total // PAGE)),
+        "user": user, "jobs": jobs, "total": total, "page": page, "pages": max(1, -(-counts.get("listed", total) // PAGE)),
         "h1": h1, "title": seo_title, "description": description, "canonical": canonical, "intro": intro,
         "q": q, "filters": filters, "roles": ROLE_LABELS, "city_slugs": sorted(set(CITY_SLUGS.values())),
         "cities_by_market": CITIES_BY_MARKET, "markets": MARKETS, "market_labels": MARKET_LABELS,
         "pager_prefix": pager_prefix, "field_labels": job_fields.LABELS, "field_urls": field_urls,
-        "brief_badges": brief_badges, "answer": answer, "notes": notes, "lead": first, "own_words": own_words, "related": related or [], "noindex": noindex,
+        "brief_badges": brief_badges, "answer": answer, "notes": notes, "lead": first, "own_words": own_words,
+        "where": where or [], "quick": quick or [],
+        "home": next(({"code": w["cc"].lower(), "name": w["name"].removeprefix("the ")} for w in where or [] if w["on"]), None), "related": related or [], "noindex": noindex,
         "h1_count": h1_count, "posted": posted, "posted_links": posted_links,
         "visa_href": visa_href if can_visa else "", "visa_on": visa_on,
         "exp": exp, "exp_links": [] if fixed_exp else exp_links,

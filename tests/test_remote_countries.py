@@ -18,7 +18,8 @@ def _where(location="Remote", source="himalayas", title="Virtual Assistant", tex
 @pytest.mark.parametrize("location,codes", [
     ("Philippines (Remote)", ["ph"]), ("Brazil (Remote)", ["br"]), ("South Africa (Remote)", ["za"]),
     ("Canada, United States (Remote)", ["ca", "us"]), ("USA Only (Remote)", ["us"]), ("UK (Remote)", ["gb"]),
-    ("Remote", ["*"]), ("Remote (Worldwide)", ["*"]), ("Berlin (Remote)", []), ("Lagos (Remote)", []),
+    ("Remote", ["*"]), ("Remote (Worldwide)", ["*"]), ("Berlin (Remote)", ["de"]), ("Lagos (Remote)", ["ng"]),
+    ("Atlantis (Remote)", []), ("Americas (Remote)", sorted((*eligibility.LATAM, "us", "ca"))),
 ])
 def test_countries_come_from_the_location(location, codes):
     assert _where(location) == codes
@@ -194,7 +195,10 @@ def test_country_pages_are_linked_listed_and_thin_ones_are_not(client):
 
 
 def test_short_addresses_lead_to_the_country_pages(client):
-    for word, place in (("remote", "worldwide"), ("nigeria", "nigeria"), ("south-africa", "south-africa")):
+    for cc, place in (("NG", "nigeria"), ("US", "united-states"), ("XX", "worldwide")):  # /remote: the visitor's own list
+        r = client.get("/remote", headers={"cf-ipcountry": cc}, follow_redirects=False)
+        assert r.status_code == 302 and r.headers["location"] == f"/remote-jobs-in/{place}" and "no-store" in r.headers["cache-control"]
+    for word, place in (("nigeria", "nigeria"), ("south-africa", "south-africa")):
         r = client.get(f"/{word}?utm_source=x", follow_redirects=False)
         assert r.status_code == 301 and r.headers["location"] == f"/remote-jobs-in/{place}?utm_source=x"
 

@@ -211,6 +211,15 @@ def _level_from(title: str, text: str) -> tuple[str, Optional[int]]:
     return "", years  # unclear: matching treats it as open, years decide if given
 
 
+def _when(v) -> Optional[datetime]:
+    if not v or isinstance(v, datetime):
+        return v or None
+    try:
+        return datetime.fromisoformat(str(v))
+    except ValueError:
+        return None
+
+
 def _listed_fallback(base: dict, raw: dict) -> dict:
     """No AI: a career-board or structured feed posting already has clean fields."""
     title = raw.get("title", "")
@@ -237,6 +246,7 @@ def _listed_fallback(base: dict, raw: dict) -> dict:
         "cities": cities,
         "remote": remote,
         "open_to": raw.get("open_to") or [],
+        "open_until": _when(raw.get("open_until")),
         "location": location[:200],
         "market": market,
         "skills": skills,
@@ -268,6 +278,7 @@ def build_job(raw: dict, max_age_days: float) -> Optional[dict]:
 
 
 DUPLICATE_WINDOW = timedelta(hours=48)
+NEWS = timedelta(days=7)
 _TITLE_NOISE = re.compile(r"\b(19|20)\d{2}\b|\b(batch|hiring|urgent|urgently|immediate|immediately|freshers?|"
                           r"opening|openings|role|position|vacancy|vacancies|wanted|we're|we are|is)\b", re.I)
 
@@ -340,6 +351,8 @@ def save_job(job: dict) -> bool:
                 }],
                 use_ai=False,
             )
+        if job.get("open_until") and job.get("posted_at") and job["posted_at"] < datetime.now(timezone.utc) - NEWS:
+            return True  # an older opening from a career page: on the lists, but not news to alert people about
         enqueue(s, "match_job", {"job_id": job["id"]}, dedupe_key=f"match_job:{job['id']}")
         st = get_settings()
         if st.google_indexing_sa_file or st.indexnow_key:

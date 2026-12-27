@@ -97,6 +97,8 @@ def main() -> None:
     df.add_argument("--limit", type=int, default=20)
     ix = sub.add_parser("index-jobs", help="ping Google Indexing API and IndexNow with the freshest job URLs")
     ix.add_argument("--limit", type=int, default=100)
+    br = sub.add_parser("backfill-remote", help="read a remote job feed from end to end, once")
+    br.add_argument("--pages", type=int, default=8000)
     sub.add_parser("index-seo", help="ping IndexNow with US & Global SEO/GEO landing pages and blog posts")
     args = parser.parse_args()
 
@@ -208,6 +210,10 @@ def main() -> None:
 
         res = index_recent_jobs(args.limit)
         print(f"submitted {res['total']} jobs (google={res['google']}, indexnow={res['indexnow']})")
+    elif args.cmd == "backfill-remote":
+        from sonar.services import backfill_remote
+
+        print(backfill_remote.run(pages=args.pages))
     elif args.cmd == "index-seo":
         from sonar.services.google_indexing import index_seo_pages
 

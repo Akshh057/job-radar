@@ -207,6 +207,7 @@ class Job(Base):
     is_hidden: Mapped[bool] = mapped_column(Boolean, default=True)  # found in a post, not on a portal
     # A Job shows its contact; sonar.services.contact.LockedJob (free plan, post-only jobs) doesn't.
     contact_locked = False
+    more_here = 0  # further jobs at the same company, folded away in a list (routes_public._query_jobs)
 
     @property
     def has_email(self) -> bool:
@@ -227,6 +228,9 @@ class Job(Base):
     quality_v: Mapped[int] = mapped_column(SmallInteger, default=0, server_default="0", index=True)
     views_count: Mapped[int] = mapped_column(Integer, default=0)
     posted_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
+    # Known to be open until then: a feed's own closing date, or a few days after we last saw the job on the
+    # employer's page. Past it, the job is closed and leaves the lists. None: nobody told us.
+    open_until: Mapped[Optional[datetime]] = mapped_column(TS, index=True)
     created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
     search: Mapped[Any] = mapped_column(
         TSVECTOR,

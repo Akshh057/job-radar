@@ -2,14 +2,23 @@
 {% from "_macros.html" import job_row, alert_box %}
 {% block body_class %}is-list{% endblock %}
 {% block title %}{{ title }} · {{ settings().app_name }}{% endblock %}
-{% block description %}{{ description }}{% endblock %}
+{% block description %}{{ lead or answer or description }}{% endblock %}
 {% block robots %}{% if noindex %}<meta name="robots" content="noindex,follow">{% elif not own_words %}<meta name="googlebot" content="noindex,follow">{% endif %}{% endblock %}
 {% block canonical %}<link rel="canonical" href="{{ settings().base_url }}{{ canonical }}">{% endblock %}
 {% macro pill(name, label, on) %}<label class="pick{% if on %} is-on{% endif %}"><span class="visually-hidden">{{ label }}</span><select name="{{ name }}" data-auto>{{ caller() }}</select></label>{% endmacro %}
 {% macro opt(v, label, cur) %}<option value="{{ v }}"{% if v == cur %} selected{% endif %}>{{ label }}</option>{% endmacro %}
 {% block page_head %}
-  <h1>{% if h1_count and total and page == 1 and not q and not posted %}<span class="h1-count">{{ "{:,}".format(total) }}</span> {% endif %}{{ h1 }}</h1>
-  {% if lead %}<p class="lede list-lead">{{ lead }}</p>{% endif %}
+  <div class="lh">
+    <div class="lh-t">
+      <h1>{% if h1_count and total and page == 1 and not q and not posted %}<span class="h1-count">{{ "{:,}".format(total) }}</span> {% endif %}{{ h1 }}</h1>
+    </div>
+    {% if where %}
+    <label class="lh-where"><span>I live in</span>
+      <select data-where aria-label="Where you live">{% for w in where %}<option value="{{ w.href }}" data-cc="{{ w.cc }}" data-n="{{ w.count }}" data-name="{{ w.name }}"{% if w.on %} selected{% endif %}>{{ w.label }}</option>{% endfor %}</select>
+    </label>
+    {% endif %}
+  </div>
+  {% if where %}<p class="lh-hint" data-where-hint hidden></p>{% endif %}
   {% set all = canonical == '/jobs' %}
   {% set role_now = filters.role or filters.field or '' %}
   <form method="get" class="find" role="search" data-find>
@@ -35,15 +44,23 @@
       {% if clear_url %}<a class="pick-clear" href="{{ clear_url }}">Clear</a>{% endif %}
     </div>
   </form>
+  {% if quick %}
+  <nav class="quick" aria-label="Job titles">
+    {% for l in quick %}<a href="{{ l.href }}"{% if l.on %} aria-current="page"{% endif %}>{{ l.label }} <span>{{ "{:,}".format(l.count) }}</span></a>{% endfor %}
+  </nav>
+  {% endif %}
 {% endblock %}
 {% block main %}
 <div class="wrap list-wrap">
-  <h2 class="list-count">{{ "{:,}".format(total) }} {{ "job" if total == 1 else "jobs" }}{% if q %} for “{{ q }}”{% endif %}</h2>
+  <div class="list-top">
+    <h2 class="list-count">{{ "{:,}".format(total) }} {{ "job" if total == 1 else "jobs" }}{% if q %} for “{{ q }}”{% endif %}<span class="list-sort">, newest first</span></h2>
+    {% if alert and alerts_on() and jobs|length > 3 %}<a class="list-mail" href="#alert-me">Get new ones by email</a>{% endif %}
+  </div>
   {% if jobs %}
   <div class="jsplit" data-split>
     <div class="split-list">
-    <ul class="feed">{% for j in jobs %}{{ job_row(j, badge=(brief_badges.get(j.id, '') if brief_badges else '')) }}
-    {% if alert %}{% if loop.index == (3 if jobs|length > 3 else jobs|length) %}<li class="alert-row">{{ alert_box(canonical, 'Get new ones by email', 'job_list', exp=exp, field=filters.field or '', user=user) }}</li>{% endif %}
+    <ul class="feed">{% for j in jobs %}{{ job_row(j, badge=(brief_badges.get(j.id, '') if brief_badges else ''), home=home) }}
+    {% if alert %}{% if loop.index == (8 if jobs|length > 8 else jobs|length) %}<li class="alert-row" id="alert-me">{{ alert_box(canonical, 'Get new ones by email', 'job_list', exp=exp, field=filters.field or '', user=user) }}</li>{% endif %}
     {% elif not user and loop.index == (6 if jobs|length > 6 else jobs|length) %}<li class="notice"><span>Get new jobs like these on Telegram, matched to your resume.</span><a class="btn btn-primary" rel="nofollow" href="/login?ref={{ canonical|replace('/', '') or 'jobs' }}">Start free</a></li>{% endif %}
     {% endfor %}</ul>
     {% if pages > 1 %}
@@ -59,10 +76,10 @@
   {% else %}
     <div class="card empty"><h3>No jobs match that yet</h3><p class="muted">Try a wider search, or sign up and we'll message you when one is posted.</p>{% if clear_url %}<a class="btn" href="{{ clear_url }}">Clear filters</a> {% endif %}<a class="btn btn-primary" rel="nofollow" href="/login?ref=empty-list">Start free</a></div>
   {% endif %}
-  {% if answer or intro or notes or related %}
+  {% if intro or notes or related %}
   <div class="list-about">
-    {% if answer or intro %}<p class="lede-below">{{ answer or intro }}</p>{% endif %}
-    {% for n in notes %}<p class="lede-below">{{ n }}</p>{% endfor %}
+    {% if intro %}<p class="lede-below">{{ intro }}</p>{% endif %}
+    {% if notes %}<details class="list-how"><summary>How we choose these jobs</summary>{% for n in notes %}<p>{{ n }}</p>{% endfor %}</details>{% endif %}
     {% if related %}
     <nav class="related" aria-label="Related job searches">
       {% for group in related %}
@@ -77,4 +94,4 @@
   {% endif %}
 </div>
 {% endblock %}
-{% block scripts %}<script src="/static/site.js?v=20" defer></script><script src="/static/jobs.js?v=2" defer></script>{% endblock %}
+{% block scripts %}<script src="/static/site.js?v=20" defer></script><script src="/static/jobs.js?v=3" defer></script>{% endblock %}

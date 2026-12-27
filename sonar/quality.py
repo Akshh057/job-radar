@@ -28,7 +28,7 @@ from urllib.parse import unquote
 
 from sonar import eligibility, fields, h1b, visa
 
-VERSION = 5
+VERSION = 6
 UNLISTED, CORE, REST = 0, 1, 2
 
 # ---------------------------------------------------------------- experience
@@ -122,11 +122,14 @@ _SQUASHED = [(re.compile(p, re.I), r) for p, r in (
      r"golang|salesforce|frontend|backend|test|automation|embedded|graphic|ui|ux|support)(developer|engineer|analyst|scientist|"
      r"designer|architect|tester|intern|trainee)s?\b", r"\1 \2"),
     (r"\breact ?native ?(developer|engineer)s?\b", r"React Native \1"),
-    (r"\bmachine ?learning ?(engineer|intern)s?\b", r"Machine Learning \1"),
+    (r"\bmachine ?learning ?(engineer|intern)s?\b", r"Machine Learning \1"), (r"\bmachinelearning\b", "Machine Learning"),
+    # hashtags glued on behind the title: "Backend Engineer Backenddevelopment"
+    (r"(?<=\w )(?:(?:senior|remote|full)?(?:software|backend|frontend|fullstack|web|product|graphic|data|mobile|app|java|python|"
+     r"enterprise|mechanical|automotive)(?:development|developer|engineering|engineer|designer?|jobs?|hiring))\b", " "),
 )]
 _CASE = {w.lower(): w for w in (
     "AI ML QA UI UX HR IT SQL API AWS GCP SAP iOS PHP BI ERP CRM SRE SDET SDE SEO II III IV .NET C++ C# DevOps MLOps "
-    "LLM NLP MBA RN JavaScript TypeScript Node.js React.js Next.js Vue.js MERN MEAN VMware ServiceNow GenAI GTM US UK VP CTO").split()}
+    "LLM NLP MBA RN FP&A SecOps SME CRO PPC JavaScript TypeScript Node.js React.js Next.js Vue.js MERN MEAN VMware ServiceNow GenAI GTM US UK VP CTO").split()}
 _CASE["net"] = ".NET"
 _SMALL = {"of", "and", "for", "in", "to", "the", "with", "at", "on", "by", "cum", "or"}
 _LEAD_IN = re.compile(
@@ -434,7 +437,7 @@ def apply(job) -> None:
 
 
 def mark_repeats(s, keys) -> None:
-    """Of the jobs sharing a group key in the last 30 days, only the newest shows on mixed lists."""
+    """Of the jobs sharing a group key in the last 90 days, only the newest shows on mixed lists."""
     from sqlalchemy import text
 
     keys = sorted({k for k in keys if k})
@@ -443,7 +446,7 @@ def mark_repeats(s, keys) -> None:
     s.execute(text("""
         UPDATE jobs j SET is_repeat = r.rep
         FROM (SELECT id, row_number() OVER (PARTITION BY group_key ORDER BY (rank = 0), posted_at DESC, id) > 1 AS rep
-              FROM jobs WHERE group_key = ANY(:keys) AND posted_at > now() - interval '30 days') r
+              FROM jobs WHERE group_key = ANY(:keys) AND posted_at > now() - interval '90 days') r
         WHERE j.id = r.id AND j.is_repeat IS DISTINCT FROM r.rep"""), {"keys": keys})
 
 

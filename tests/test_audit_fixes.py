@@ -47,7 +47,7 @@ def test_student_hitting_company_portal_gets_friendly_html_403(client):
 
 def test_jobs_pagination_preserves_filters(client):
     for i in range(35):
-        make_job(url=f"https://linkedin.com/posts/p{i}", cities=["Bengaluru"], role_category="software", job_type="internship")
+        make_job(url=f"https://linkedin.com/posts/p{i}", company=f"Company {i}", cities=["Bengaluru"], role_category="software", job_type="internship")
     r = client.get("/jobs?city=bengaluru&role=software&type=internship")
     assert r.status_code == 200
     assert "city=bengaluru" in r.text and "role=software" in r.text and "type=internship" in r.text

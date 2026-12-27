@@ -1,14 +1,17 @@
 {% macro company_logo(company, size='') -%}
 {% set src = logo_url(company) %}<span class="co-logo{% if size %} {{ size }}{% endif %}{% if not src %} tone-{{ (company or '?')|length % 5 }}{% endif %}" aria-hidden="true">{% if src %}<img src="{{ src }}" alt="" width="40" height="40" loading="lazy" decoding="async">{% else %}{{ (company or '?')[:1]|upper }}{% endif %}</span>
 {%- endmacro %}
-{% macro job_row(job, extra=None, fit=None, badge='', show_h1b=True) -%}
+{% macro job_row(job, extra=None, fit=None, badge='', show_h1b=True, home=None) -%}
 {% set pay = (job.stipend_min|inr ~ ('–' ~ job.stipend_max|inr if job.stipend_max and job.stipend_max != job.stipend_min else '') ~ '/mo') if job.stipend_min else job.salary_range|pay_short %}
-{% set place = job.location|loc_short(job.remote) %}
+{# home: the country a remote list is for, {code, name}. Its own name is what the reader looks for, not "Argentina +2". #}
+{% if job.remote and job.open_to == ['*'] %}{% set place = '' if home and not home.code else 'Work from anywhere' %}
+{% elif home and home.code and home.code in (job.open_to or []) %}{% set place = home.name ~ (' +' ~ (job.open_to|length - 1) ~ ' more' if job.open_to|length > 1 else '') %}
+{% else %}{% set place = job.location|loc_short(job.remote) %}{% endif %}
 <li class="row" id="job-{{ job.id }}">
   {{ company_logo(job.company) }}
   <div class="row-main">
     <a class="row-title" href="/jobs/{{ job.id }}/{{ (job.title ~ ' ' ~ job.company)|slug }}">{{ job.title }}</a>
-    <div class="row-sub">{{ job.company or 'Company not named' }}{% if place %} · {{ place }}{% endif %}</div>
+    <div class="row-sub">{% if job.company %}<b>{{ job.company }}</b>{% else %}Company not named{% endif %}{% if place %} · {{ place }}{% endif %}</div>
     <div class="row-facts">
       {%- if fit %}<span class="fit">{{ fit }}% fit</span>{% endif %}
       {%- if pay %}<span class="f-pay">{{ pay }}</span>{% endif %}
@@ -19,6 +22,7 @@
       {%- if job.is_featured %}<span class="f-good">Featured</span>{% endif %}
       {%- for r in extra or [] %}<span>{{ r }}</span>{% endfor -%}
     </div>
+    {% if job.more_here %}<a class="row-more" href="/hiring/{{ job.company|slug }}">{{ job.more_here }} more at {{ job.company }}</a>{% endif %}
   </div>
   <time class="row-age{% if (now() - job.posted_at).total_seconds() < 21600 %} is-new{% endif %}" datetime="{{ job.posted_at.isoformat() }}" title="Posted {{ job.posted_at.strftime('%d %b, %H:%M UTC') }}">{{ job.posted_at|age }}</time>
   {{ caller() if caller is defined else '' }}

@@ -161,7 +161,7 @@ def test_board_and_matching_respect_markets(client):
 
     make_job(url="https://x.com/us/status/1", title="Marketing Intern Austin", market="us", cities=["Austin"],
              location="Austin, TX", remote=False)
-    make_job(url="https://x.com/sr/status/1", title="Staff Engineer Bengaluru", level="experienced")
+    make_job(url="https://x.com/sr/status/1", title="Staff Engineer Bengaluru", company="Zeta", level="experienced")
     make_job(url="https://x.com/in/status/1", title="Growth Intern Pune", cities=["Pune"], location="Pune")
     # /jobs shows all markets by default, and filters cleanly by market
     all_page = client.get("/jobs").text

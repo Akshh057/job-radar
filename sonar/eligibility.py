@@ -62,6 +62,7 @@ ASIA = ("bd", "cn", "hk", "id", "in", "jp", "kh", "kr", "lk", "my", "np", "ph", 
 _REGIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
     (r"emea", EUROPE + MIDDLE_EAST + AFRICA),
     (r"europe(?:an union)?|eu", EUROPE),
+    (r"americas|amer", LATAM + ("us", "ca")),
     (r"latam|latin america|south america", LATAM),
     (r"apac|asia[- ]pacific", ASIA + ("au", "nz")),
     (r"asia", ASIA),
@@ -108,6 +109,31 @@ _US_PLACES = re.compile(
     r"US|USA|U\.S\.)(?![\w])")
 
 
+# Places employers write without their country. Only names that can't be mistaken for somewhere else.
+_CITIES = {
+    "us": "alabama|alaska|arizona|arkansas|california|colorado|connecticut|delaware|florida|hawaii|idaho|illinois|indiana|iowa|"
+          "kansas|kentucky|louisiana|maine|maryland|massachusetts|michigan|minnesota|mississippi|missouri|montana|nebraska|nevada|"
+          "new hampshire|new jersey|new mexico|new york|north carolina|north dakota|ohio|oklahoma|oregon|pennsylvania|rhode island|"
+          "south carolina|south dakota|tennessee|texas|utah|vermont|virginia|west virginia|wisconsin|wyoming|washington|"
+          "san francisco|los angeles|chicago|boston|seattle|austin|denver|atlanta|miami|dallas|houston|san diego|nyc|bay area",
+    "ca": "ontario|quebec|british columbia|alberta|toronto|vancouver|montreal|montréal|calgary|edmonton|ottawa|mississauga",
+    "gb": "manchester|edinburgh|bristol|leeds|belfast|glasgow", "fr": "paris|lyon|bordeaux|toulouse|nantes",
+    "de": "berlin|munich|münchen|hamburg|cologne|köln|frankfurt|stuttgart|düsseldorf", "es": "madrid|barcelona|valencia|malaga|málaga",
+    "it": "milan|milano|rome|roma|turin", "pt": "lisbon|lisboa|porto", "nl": "amsterdam|rotterdam|utrecht", "ie": "dublin",
+    "pl": "warsaw|warszawa|krakow|kraków|wroclaw|wrocław|gdansk", "se": "stockholm|gothenburg", "fi": "helsinki|espoo",
+    "dk": "copenhagen", "no": "oslo", "at": "vienna", "ch": "zurich|zürich|geneva", "be": "brussels", "cz": "prague|brno",
+    "hu": "budapest", "ro": "bucharest|cluj", "bg": "sofia", "gr": "athens", "rs": "belgrade", "hr": "zagreb", "ua": "kyiv|kiev|lviv",
+    "tr": "istanbul|ankara", "il": "tel aviv", "ae": "abu dhabi", "sa": "riyadh|jeddah", "eg": "cairo", "ng": "lagos|abuja",
+    "ke": "nairobi", "gh": "accra", "za": "cape town|johannesburg", "ma": "casablanca",
+    "in": "bengaluru|bangalore|mumbai|delhi|hyderabad|pune|chennai|kolkata|gurugram|gurgaon|noida|ahmedabad",
+    "pk": "karachi|lahore|islamabad", "bd": "dhaka", "lk": "colombo", "ph": "manila|cebu|makati", "id": "jakarta",
+    "my": "kuala lumpur", "th": "bangkok", "vn": "hanoi|ho chi minh city", "jp": "tokyo", "au": "sydney|melbourne|brisbane|perth",
+    "nz": "auckland|wellington", "br": "são paulo|sao paulo|rio de janeiro|curitiba", "mx": "mexico city|guadalajara|monterrey",
+    "co": "bogota|bogotá|medellin|medellín", "ar": "buenos aires", "pe": "lima", "cl": "santiago",
+}
+_CITY_RES = [(re.compile(rf"\b(?:{names})\b", re.I), code) for code, names in _CITIES.items()]
+
+
 def codes_in(text: str, *, sentence: bool = False) -> list[str]:
     """Country codes named in a location ("Brazil (Remote)", "EMEA"). sentence: running text, where 'us' is a word."""
     if sentence:
@@ -141,7 +167,7 @@ def open_to(*, remote: bool, location: str, source: str = "", title: str = "", t
     # Hybrid means going in to an office, wherever the listing says "remote".
     if re.search(r"\bhybrid\b|\bon-?site\b", f"{location} {title}", re.I):
         return []
-    named = codes_in(location)
+    named = codes_in(location) or [code for rx, code in _CITY_RES if rx.search(location)]
     if named:
         return sorted(named)
     if market in ("india", "us"):
@@ -189,7 +215,7 @@ COUNTRIES: dict[str, tuple[str, str]] = {
     "romania": ("ro", "Romania"), "greece": ("gr", "Greece"), "serbia": ("rs", "Serbia"), "croatia": ("hr", "Croatia"),
     "czechia": ("cz", "Czechia"), "hungary": ("hu", "Hungary"), "bulgaria": ("bg", "Bulgaria"),
     "ukraine": ("ua", "Ukraine"), "canada": ("ca", "Canada"), "australia": ("au", "Australia"),
-    "new-zealand": ("nz", "New Zealand"),
+    "new-zealand": ("nz", "New Zealand"), "united-states": ("us", "the US"),
 }
 MARKET_CODES = {"india": ("in",), "us": ("us",), "europe": EUROPE}
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from sonar import matching
 from sonar.channels import bot
@@ -29,11 +29,18 @@ def _fan_out(posts: list[dict], source: str) -> int:
     with session_scope() as s:
         ids = {job_id_for(p["post_url"]) for p in posts}
         have = set(s.scalars(select(Job.id).where(Job.id.in_(ids)))) if ids else set()
+        if have:  # still listed by the employer or feed, so still open
+            until = {job_id_for(p["post_url"]): p["open_until"] for p in posts if p.get("open_until")}
+            rows = [{"id": i, "open_until": until[i]} for i in have if i in until]
+            if rows:
+                s.execute(update(Job), rows)
         posts = [p for p in posts if job_id_for(p["post_url"]) not in have]
         for p in posts:
             p = dict(p)
             if isinstance(p.get("posted_at"), datetime):
                 p["posted_at"] = p["posted_at"].isoformat()
+            if isinstance(p.get("open_until"), datetime):
+                p["open_until"] = p["open_until"].isoformat()
             p.pop("_age_days", None)
             enqueue(s, "ingest_post", p, dedupe_key=f"ingest:{p['post_url'][:180]}")
     log.info("%s: queued %d posts", source, len(posts))
@@ -48,7 +55,7 @@ def _scrape_linkedin(payload: dict) -> None:
 @handler("scrape_boards")
 def _scrape_boards(payload: dict) -> None:
     from sonar.models import CompanyBrief
-    from sonar.sources.boards import FETCHERS, board_posts, load_boards
+    from sonar.sources.boards import FETCHERS, REMOTE_FILE, board_posts, is_remote_post, load_boards
 
     with session_scope() as s:  # SmartRecruiters roles we have: skip their description calls
         urls = s.scalars(select(Job.post_url).where(Job.source == "smartrecruiters")).all()
@@ -64,6 +71,10 @@ def _scrape_boards(payload: dict) -> None:
                 seen.add(pair)
                 board_list.append(pair)
     _fan_out(board_posts(boards=board_list, known_sr=known), "boards")
+    # Remote-hiring companies, a few at a time: all their descriptions at once would not fit in memory.
+    remote = [b for b in load_boards(REMOTE_FILE) if b not in seen]
+    for i in range(0, len(remote), 40):
+        _fan_out([p for p in board_posts(boards=remote[i:i + 40]) if is_remote_post(p)], "remote boards")
 
 
 @handler("discover_funded")

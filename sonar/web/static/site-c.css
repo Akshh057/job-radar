@@ -628,3 +628,49 @@ body.pr-page { --page: 1120px; }
 .sp-table .num { text-align: right; font-variant-numeric: tabular-nums; } .sp-table td:first-child { font-weight: 700; }
 .sp-table td { overflow-wrap: anywhere; vertical-align: middle; } .sp-table th { vertical-align: bottom; } .sp-table tr[hidden] { display: none; }
 @media (max-width: 640px) { .sp-wide { display: none; } .sp-table th, .sp-table td { padding: .75rem .875rem; } }
+
+/* ---- job lists, 28 Dec 2026: jobs start high on the page, one row of tools, pay lines up on the right */
+.lh { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem 2.5rem; }
+.lh-t { min-width: 0; }
+.is-list .ph-body { padding-top: clamp(1rem, 2vw, 1.5rem); }
+.list-how { max-width: 72ch; margin-bottom: 2.5rem; font-size: .9375rem; color: var(--ink-soft); }
+.list-how summary { width: fit-content; min-height: 2.75rem; display: flex; align-items: center; font-weight: 700; color: var(--ink); cursor: pointer; }
+.list-how p { margin: .25rem 0 .75rem; line-height: 1.6; }
+.lh-where { flex: none; display: flex; align-items: center; gap: .625rem; margin: 0; padding-top: .125rem; font-size: .9375rem; font-weight: 600; color: var(--ink-soft); }
+.lh-where select { width: auto; max-width: 15rem; min-height: 2.75rem; padding: 0 2.375rem 0 .875rem; border: 1px solid var(--line-2); border-radius: 10px; color: var(--ink); font: 700 .9375rem/1 var(--font); cursor: pointer; appearance: none;
+  background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none' stroke='%235c5c68' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E") no-repeat right .75rem center / 14px 14px; }
+.lh-where select:hover { border-color: var(--ink); }
+.lh-where select:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
+.lh-hint { margin: .75rem 0 0; font-size: .9375rem; font-weight: 500; color: var(--ink-soft); }
+.lh-hint a { font-weight: 700; color: var(--violet); text-underline-offset: 3px; }
+.find { margin-top: 1.125rem; }
+.quick { display: flex; gap: .5rem; margin: .875rem calc(-1 * var(--m, 0px)) 0; padding: .125rem var(--m, 0px); overflow-x: auto; scrollbar-width: none; }
+.quick::-webkit-scrollbar { display: none; }
+.quick a { flex: none; display: inline-flex; align-items: center; gap: .4375rem; min-height: 2.25rem; padding: 0 .875rem; border-radius: 999px; background: #f4f3f8; color: var(--ink); font-size: .875rem; font-weight: 600; text-decoration: none; transition: background-color .15s var(--ease); }
+.quick a:hover { background: #e9e6f5; }
+.quick a span { font-weight: 500; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.quick a[aria-current] { background: var(--ink); color: #fff; }
+.quick a[aria-current] span { color: rgba(255, 255, 255, .72); }
+.quick a:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
+.list-top { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; margin-bottom: .75rem; }
+.list-top .list-count { margin: 0; color: var(--ink); font-weight: 700; }
+.list-sort { font-weight: 500; color: var(--ink-soft); }
+.list-mail { flex: none; font-size: .9375rem; font-weight: 600; color: var(--violet); text-underline-offset: 3px; }
+.row-sub b { font-weight: 700; color: var(--ink); }
+.row-more { position: relative; z-index: 1; display: inline-block; margin-top: .5rem; font-size: .875rem; font-weight: 600; color: var(--violet); text-decoration: none; }
+.row-more:hover { text-decoration: underline; text-underline-offset: 3px; }
+.jsplit.has-pane .row.is-open { background: var(--blue-tint) !important; box-shadow: none; }
+@media (min-width: 1080px) {
+  .is-list .find { display: flex; align-items: center; gap: .75rem; }
+  .is-list .find-bar { flex: 1; min-width: 0; }
+  .is-list .picks { margin: 0; flex: none; flex-wrap: nowrap; }
+  .is-list .find .pick select { height: 3.25rem; border-radius: 12px; }
+  .is-list .find-bar .btn { padding: 0 1.25rem; }
+}
+@media (max-width: 760px) {
+  .lh { flex-direction: column; gap: .875rem; }
+  .lh-where { width: 100%; padding: 0; }
+  .lh-where select { flex: 1; max-width: none; }
+}
+/* A list of jobs is there to be read at once: no entrance on its heading and tools. */
+.is-list .ph-body, .is-list .ph-body * { animation: none !important; }

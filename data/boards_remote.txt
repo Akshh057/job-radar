@@ -1,0 +1,606 @@
+# Companies we read for their remote jobs only (sonar.sources.boards.REMOTE_FILE).
+# kind:token | the company's name. Found 27 Dec 2026 among companies whose remote jobs we already list.
+ashby:115ventures | 115 Ventures
+ashby:1mind | 1mind
+ashby:1password | 1Password
+lever:360learning | 360Learning
+ashby:3y-health | 3Y Health
+ashby:5bluesoftware | 5Blue Software
+ashby:a-place-for-mom | A Place For Mom
+ashby:abby-care | Abby Care
+greenhouse:abclegalservices | ABC Legal Services
+lever:actian | Actian
+greenhouse:acuitymd | AcuityMD
+greenhouse:aestudio | AE Studio
+greenhouse:afresh | Afresh
+ashby:aghanim | Aghanim
+lever:agile-defense | Agile Defense
+lever:agiloft | agiloft
+lever:airalo | Airalo
+lever:airtm | Airtm
+greenhouse:akersystems | Akersystems
+ashby:alan | Alan
+lever:aledade | Aledade
+greenhouse:alertmedia | AlertMedia
+ashby:allarahealth | Allara Health
+ashby:allica-bank | Allica Bank
+lever:alltrails | AllTrails
+greenhouse:alphasense | AlphaSense
+ashby:alta-advisors | Alta Advisors
+ashby:alternativepayments | Alternative Payments
+ashby:amboss | AMBOSS
+greenhouse:americaninstitutesforresearch | American Institutes for Research
+greenhouse:amplemarket | Amplemarket
+ashby:amplify | Amplify
+ashby:amplitude | Amplitude
+ashby:angi | ANGI
+ashby:anyone-ai | Anyone AI
+greenhouse:apaleo | Apaleo
+ashby:apollo | Apollo.io
+lever:appsamurai | AppSamurai
+lever:apryse | Apryse
+greenhouse:arizeai | Arize AI
+greenhouse:armada | Armada
+ashby:artemis | Artemis
+greenhouse:assetwatch | AssetWatch
+lever:assist-world | Assist World
+lever:astreya | Astreya
+ashby:atomic | Atomic
+ashby:atominvest | Atominvest
+greenhouse:attainpartners | Attain Partners
+greenhouse:attaintalent | Attain Talent
+ashby:august | August
+lever:autofi | AutoFi
+lever:avalerehealth | Avalere Health
+ashby:avida | AVIDA
+ashby:axion | Axion
+greenhouse:ayahealthcare | Aya Healthcare
+greenhouse:aypapower | Aypa Power
+lever:azul | Azul
+greenhouse:banyansoftware | Banyan Software
+lever:belkins | Belkins
+greenhouse:bennie | Bennie
+ashby:berlitz | Berlitz
+greenhouse:bestpass | Bestpass
+greenhouse:betterhelp | BetterHelp
+greenhouse:beyondtrust | BeyondTrust
+greenhouse:bicyclehealth | Bicycle Health
+greenhouse:bigid | BigID
+greenhouse:billtrust | Billtrust
+lever:binance | Binance
+lever:biocatch | BioCatch
+greenhouse:bitwarden | Bitwarden
+ashby:blackbox-strategies | BlackBox Strategies
+lever:bluelightconsulting | Bluelight Consulting
+greenhouse:bobbie | Bobbie
+greenhouse:boosta | Boosta
+greenhouse:boulevard | Boulevard
+lever:bounteous | Bounteous
+lever:brafton | Brafton
+greenhouse:branch | Branch
+ashby:brightwheel | brightwheel
+lever:brilliant | Brilliant
+lever:britecore | BriteCore
+greenhouse:bugcrowd | Bugcrowd
+ashby:build | Build
+greenhouse:buynomics | Buynomics
+greenhouse:bybit | Bybit
+ashby:camunda | Camunda
+lever:canarytechnologies | Canary Technologies
+greenhouse:cannondesign | CannonDesign
+greenhouse:canonical | Canonical
+greenhouse:capitalontap | Capital on Tap
+ashby:captivateiq | CaptivateIQ
+greenhouse:careerteam | Career Team
+ashby:ceezer | CEEZER
+greenhouse:celonis | Celonis
+greenhouse:censys | Censys
+greenhouse:centralreach | CentralReach
+lever:certik | CertiK
+greenhouse:chargepoint | ChargePoint
+greenhouse:charliehealth | Charlie Health
+ashby:chilipiper | Chili Piper
+ashby:cinder | Cinder
+ashby:circle | Circle
+greenhouse:circleci | CircleCI
+ashby:circuithub | Circuithub
+greenhouse:civicplus | CivicPlus
+ashby:claritypediatrics | Clarity Pediatrics
+ashby:clasp | Clasp
+ashby:classdojo | ClassDojo
+ashby:clera | Clera
+ashby:clickup | ClickUp
+ashby:clipboard | Clipboard
+greenhouse:cloverhealth | Clover Health
+lever:coalfire | Coalfire
+greenhouse:codepath | CodePath
+ashby:coderpad | CoderPad
+lever:cologix | Cologix
+ashby:conetic-group | Conetic Group
+ashby:consensys | Consensys
+ashby:constructor | Constructor
+greenhouse:contentstack | Contentstack
+ashby:contra | Contra
+ashby:conveo | Conveo.ai
+greenhouse:cookunity | CookUnity
+greenhouse:cortex | Cortex
+ashby:cosuno | Cosuno
+lever:coupa | Coupa
+greenhouse:cresta | Cresta
+ashby:cribl | Cribl
+greenhouse:criticalfacilitygroup | Critical Facility Group
+lever:crosscountry-consulting | CrossCountry Consulting
+lever:crossfit | CrossFit
+ashby:curvionblue | Curvion Blue
+greenhouse:cutover | Cutover
+greenhouse:cybermediatechnologies | Cybermedia Technologies
+greenhouse:cyware | Cyware
+ashby:dandy | Dandy
+ashby:darkroom | Darkroom
+greenhouse:databento | Databento
+ashby:deepjudge | DeepJudge
+ashby:deeter-analytics | Deeter Analytics
+ashby:defenseunicorns | Defense Unicorns
+ashby:defy-security | Defy Security
+lever:deleteme | DeleteMe
+ashby:demandbase | Demandbase
+greenhouse:dept | DEPT
+greenhouse:descript | Descript
+lever:destinationknot | Destination Knot
+ashby:disco | DISCO
+lever:distro | Distro
+greenhouse:divergehealth | Diverge Health, LLC
+ashby:docker | Docker
+ashby:docplanner | Docplanner
+greenhouse:dominodatalab | Domino Data Lab
+ashby:doppel | Doppel
+greenhouse:doppel | Doppel
+greenhouse:dremio | Dremio
+lever:drivetrain | Drivetrain
+ashby:duck-duck-go | Duck Duck Go
+lever:dutch | Dutch
+greenhouse:ecosio | ecosio
+greenhouse:elationhealth | Elation Health
+lever:eleks | ELEKS
+ashby:eleve-talent | Eleve Talent
+greenhouse:elitetechnology | Elite Technology
+lever:enable | Enable
+lever:enablecomp | EnableComp
+ashby:engagedmd | Engagedmd
+greenhouse:engine | Engine
+ashby:enode | Enode
+ashby:enpal | Enpal
+greenhouse:ensono | Ensono
+greenhouse:enumerate | Enumerate
+greenhouse:esri | Esri
+lever:ethena | Ethena
+greenhouse:ethos | Ethos
+ashby:everai | EverAI
+lever:everbridge | Everbridge
+ashby:everfield | Everfield
+lever:everlywell | Everlywell
+lever:evernest | Evernest
+greenhouse:everway | Everway
+ashby:evolve | Evolve
+ashby:expressable | Expressable
+ashby:faculty | Faculty
+ashby:fal-ai | Fal Ai
+greenhouse:fanduel | FanDuel
+ashby:fieldguide | Fieldguide
+ashby:filigran | Filigran
+ashby:finary | Finary
+ashby:finch | Finch
+lever:firemon | FireMon
+ashby:firstprinciples | FirstPrinciples
+ashby:flaglerhealth | Flagler Health
+greenhouse:fleetio | Fleetio
+ashby:flipturn | Flipturn
+ashby:flosports | FloSports
+ashby:flowhub | Flowhub
+greenhouse:fluxon | Fluxon
+lever:foodsmart | Foodsmart
+ashby:foresight-health | Foresight Health
+ashby:forma | Forma.ai
+greenhouse:formativgroup | FormativGroup
+ashby:foundry-for-good | Foundry for Good
+ashby:foxelligroup | Foxelli Group
+greenhouse:freestar | Freestar
+greenhouse:freshprints | Fresh Prints
+ashby:freshpaint | Freshpaint
+ashby:fs-studio | FS Studio
+lever:fullscript | Fullscript
+ashby:fullstory | FullStory
+greenhouse:future | Future PLC
+greenhouse:galileo | Galileo
+greenhouse:garnerhealth | Garner Health
+ashby:generatorhealth | Generator Health
+ashby:genesis | Genesis
+ashby:geordieai | Geordie AI
+greenhouse:geotab | Geotab
+greenhouse:givedirectly | GiveDirectly
+greenhouse:globalizationpartners | Globalization Partners
+greenhouse:gofasti | GoFasti
+lever:gofluent | goFLUENT
+ashby:govsignals | GovSignals
+ashby:greenlight-workforce-solutions | GreenLight Workforce Solutions
+ashby:gridunity | GridUnity
+ashby:griffin | Griffin
+greenhouse:grovecollaborative | Grove Collaborative
+greenhouse:guidepointsecurity | GuidePoint Security LLC
+ashby:halter | Halter
+ashby:harbor | Harbor
+ashby:harmonic | Harmonic
+lever:hatchit | hatch I.T.
+ashby:haut-ai | Haut Ai
+ashby:headway | Headway.co
+greenhouse:hearst | Hearst
+ashby:hercules | Hercules
+ashby:highlightta | HighlightTA
+ashby:hightouch | Hightouch
+ashby:hirehangar | Hire Hangar
+ashby:hirehire | Hirehire
+ashby:hopper | Hopper
+ashby:hoyoverse | HoYoverse
+ashby:hozah | Hozah
+greenhouse:hudl | Hudl
+lever:hush | HUSH
+ashby:hyperhug | HyperHug
+ashby:iceye | ICEYE
+ashby:ideasoft | Ideasoft
+greenhouse:ifit | iFIT
+greenhouse:imafinancialgroup | IMA Financial Group
+greenhouse:impiricus | Impiricus
+ashby:imprint | Imprint
+ashby:inato | Inato
+ashby:infisical | infisical
+lever:influ2 | Influ2
+lever:innodata | Innodata
+greenhouse:inspiraeducation | Inspira Education
+ashby:inspiren | Inspiren
+ashby:instructure | Instructure
+ashby:interrahealth | Interrahealth
+ashby:intro | Intro
+ashby:ispeedtolead | iSpeedtoLead
+greenhouse:jamf | Jamf
+ashby:jobber | Jobber
+lever:jobgether | Jobgether
+ashby:joko | Joko
+ashby:jump | Jump
+lever:jumpcloud | JumpCloud
+ashby:junipersquare | Juniper Square
+greenhouse:kairospower | Kairos Power
+ashby:kairos-project | Kairos Project
+greenhouse:karat | Karat
+ashby:kargo | Kargo
+greenhouse:karmanspacedefense | Karman Space & Defense
+greenhouse:kaseya | Kaseya
+ashby:kayak | Kayak
+greenhouse:kayzen | Kayzen
+greenhouse:keepersecurity | Keeper Security
+lever:kinsta | Kinsta
+ashby:kirin | Kirin
+ashby:klim | Klim GmbH
+greenhouse:knowledgecity | KnowledgeCity
+ashby:kontakt | Kontakt.io
+ashby:kovo | Kovo
+ashby:kyra | Kyra
+ashby:lambda | Lambda
+lever:laminarprojects | Laminar Projects
+greenhouse:lastpass | LastPass
+ashby:latent | Latent
+greenhouse:launchpotato | Launch Potato
+greenhouse:launchdarkly | LaunchDarkly
+ashby:legionhealth | Legion Health
+lever:lemnis | Lemnis
+ashby:level-ai | Level AI
+lever:levelup | LevelUp
+ashby:lexroom | Lexroom
+greenhouse:life360 | Life360
+lever:lifeforce | Lifeforce
+greenhouse:liftoff | Liftoff LLC
+ashby:lilt-production | LILT
+ashby:limbic | Limbic
+greenhouse:litify | Litify
+ashby:litmus | Litmus
+ashby:livinghr | livingHR
+lever:loadsmart | Loadsmart
+ashby:localstack | LocalStack
+lever:logz | Logz.io
+ashby:luminovo | Luminovo GmbH
+lever:luxurypresence | Luxury Presence
+ashby:lyric | Lyric
+ashby:magicschool | MagicSchool
+ashby:maintainx | MaintainX
+lever:makpar | Makpar
+ashby:manifest-law | Manifest Law
+ashby:masabi | Masabi
+lever:massive-rocket | Massive Rocket
+lever:matillion | Matillion
+ashby:matter-health | Matter Health
+ashby:maven-clinic | Maven Clinic
+greenhouse:mavenclinic | Maven Clinic
+greenhouse:maymobility | May Mobility
+ashby:melotech | Melotech
+greenhouse:merceradvisors | Mercer Advisors
+greenhouse:midihealth | Midi Health
+greenhouse:mineralystherapeutics | Mineralys Therapeutics
+greenhouse:mirumpharmaceuticals | Mirum Pharmaceuticals
+greenhouse:missionlane | Mission Lane
+greenhouse:mitratech | Mitratech
+greenhouse:mks2technologies | MKS2 Technologies
+lever:modeln | Model N
+lever:momsmeals | Mom’s Meals
+ashby:moneybox | Moneybox
+greenhouse:moniepoint | Moniepoint
+greenhouse:motional | Motional
+greenhouse:mozilla | Mozilla
+ashby:mural | Mural
+lever:muttdata | Mutt Data
+greenhouse:myriad360 | Myriad360
+ashby:nabla | Nabla
+ashby:nadia-solver | Nadia Solver
+greenhouse:nationallifeinsurancecompany | National Life Insurance Company
+greenhouse:nebius | Nebius
+ashby:neofinancial | Neo Financial
+greenhouse:neo4j | Neo4j
+ashby:nerdwallet | NerdWallet
+ashby:netboxlabs | NetBox Labs
+ashby:netgear | NETGEAR
+lever:netomi | Netomi
+lever:networkconnex | Network Connex
+greenhouse:newsela | Newsela
+greenhouse:newsweek | Newsweek
+greenhouse:nextiva | Nextiva
+ashby:nimbl | NIMBL
+ashby:nivoda | Nivoda
+greenhouse:nortal | Nortal
+ashby:nory | Nory
+ashby:obsidiansystems | Obsidian Systems
+greenhouse:officespacesoftware | OfficeSpace Software
+greenhouse:oklo | Oklo
+greenhouse:olly | OLLY
+ashby:oneapp | OneApp
+greenhouse:opensesame | OpenSesame
+greenhouse:opentable | OpenTable
+lever:openx | OpenX
+greenhouse:orioninnovation | Orion Innovation
+greenhouse:osano | Osano
+ashby:oscilar | Oscilar
+ashby:ostrom | Ostrom
+greenhouse:outside | Outside
+lever:outsourcedstaff | Outsourced Staff
+ashby:oviva | Oviva
+greenhouse:pacvue | Pacvue
+ashby:paddle | Paddle
+greenhouse:pairteam | Pair Team
+ashby:palmstreet | Palmstreet
+ashby:pandadoc | PandaDoc
+lever:panopto | Panopto
+greenhouse:pantheon | Pantheon
+lever:parallelwireless | Parallel Wireless
+ashby:partsbase | PartsBase
+ashby:pavebank | Pavebank
+ashby:paxos | Paxos
+ashby:peakmetrics | PeakMetrics
+ashby:pear-vc | Pear VC
+lever:peerspace | Peerspace
+ashby:pencil | Pencil
+ashby:pennylane | Pennylane
+lever:peoplegrove | PeopleGrove
+ashby:percona | Percona
+greenhouse:perfectserve | PerfectServe
+ashby:permitflow | PermitFlow
+lever:petehealth | PeteHealth
+greenhouse:phdata | phData
+lever:pigment | Pigment
+greenhouse:pingidentity | Ping Identity
+lever:pingwind | PingWind
+ashby:plancraft | plancraft
+lever:planettechnologies | Planet Technologies
+ashby:plantingspace | PlantingSpace
+ashby:plasmidsaurus | Plasmidsaurus
+ashby:playlab | Playlab
+ashby:playson | Playson
+ashby:pleo | Pleo
+ashby:pliant | Pliant
+lever:plooto | Plooto
+ashby:pmmalliance | Pmmalliance
+lever:pointclickcare | PointClickCare
+lever:policyme | PolicyMe
+ashby:polygon-labs | Polygon Labs
+ashby:popl | Popl Co
+greenhouse:precisionaq | Precision AQ
+greenhouse:precisionmedicinegroup | Precision Medicine Group
+ashby:primeintellect | Prime Intellect
+ashby:procurementsciences | Procurement Sciences
+greenhouse:prolific | prolific
+lever:proof | Proof
+ashby:propelus | Propelus
+lever:prosper | Prosper
+greenhouse:prosperhealth | Prosper Health
+lever:provectus | Provectus
+ashby:proxima | Proxima
+greenhouse:purestorage | purestorage
+greenhouse:qualifieddigital | Qualified Digital
+greenhouse:qualtrics | Qualtrics
+lever:quantummetric | Quantum Metric
+ashby:quartermaster | Quartermaster
+lever:questanalytics | Quest Analytics
+ashby:quilter | Quilter
+greenhouse:quince | Quince
+greenhouse:qventus | Qventus
+greenhouse:rackner | Rackner
+lever:rainfocus | RainFocus
+lever:raya | Raya
+ashby:re-cap | Re Cap
+ashby:reach | Reach plc
+ashby:reactivemarkets | Reactive Markets
+ashby:reedsy | Reedsy
+ashby:refoldai | Refold AI
+ashby:regard | Regard
+lever:reign | Reign
+ashby:reliable-robotics | Reliable Robotics Corporation
+greenhouse:remotepeople | RemotePeople
+lever:renofi | RenoFi
+greenhouse:revance | Revance
+ashby:revenuecat | RevenueCat
+lever:revinate | Revinate
+greenhouse:revolutionmedicines | Revolution Medicines
+greenhouse:rise8 | Rise8
+greenhouse:rithum | Rithum
+ashby:robco | RobCo
+ashby:roboflow | Roboflow
+greenhouse:roofr | Roofr
+ashby:roompricegenie | Roompricegenie
+ashby:ruby-labs | Ruby Labs
+lever:rubyplay | RubyPlay
+greenhouse:rushstreetinteractive | Rush Street Interactive
+greenhouse:saasgroup | saas.group
+ashby:safelease | SafeLease
+greenhouse:salsify | Salsify
+ashby:sanity | Sanity
+lever:sapiosciences | Sapio Sciences
+ashby:sardine | Sardine
+ashby:savvymoney | SavvyMoney
+greenhouse:sayari | Sayari
+greenhouse:seatgeek | SeatGeek
+ashby:secfix | Secfix
+lever:securecodewarrior | Secure Code Warrior
+lever:seerinteractive | Seer Interactive
+ashby:sellfire | Sellfire
+ashby:semperis | Semperis
+ashby:sentilink | SentiLink
+ashby:sentra | Sentra
+ashby:seon | SEON
+ashby:serval | Serval
+ashby:serverobotics | Serve Robotics
+ashby:servicetitan | ServiceTitan
+lever:seven-starling | Seven Starling
+greenhouse:sezzle | Sezzle
+greenhouse:shieldshealthsolutions | Shields Health Solutions
+ashby:silver | Silver.dev
+lever:silverbackstrategies | Silverback Strategies
+lever:sitetracker | Sitetracker
+greenhouse:skillsoft | Skillsoft
+ashby:skimmer | Skimmer
+ashby:slate | Slate
+greenhouse:smithrx | SmithRx
+ashby:snyk | Snyk
+greenhouse:soci | SOCi
+greenhouse:socket | Socket
+ashby:socure | Socure
+ashby:solace | Solace
+greenhouse:solarwinds | SolarWinds
+ashby:solidgate | Solidgate
+greenhouse:sonicwall | SonicWall
+ashby:sosafe | SoSafe
+lever:source | Source
+greenhouse:spacex | SpaceX
+ashby:spark-advisors | Spark Advisors
+greenhouse:sparkadvisors | Spark Advisors
+greenhouse:speechify | Speechify
+greenhouse:sportygroup | Sporty Group
+lever:spreetail | Spreetail
+greenhouse:sproutsocial | Sprout Social
+ashby:standardbots | Standard Bots
+greenhouse:sterlingtonpllc | Sterlington, PLLC
+greenhouse:submittable | Submittable
+ashby:sunflower-sober | Sunflower Sober
+lever:superside | Superside
+ashby:surge-ai | Surge AI
+greenhouse:suvoda | Suvoda
+ashby:swarmaero | Swarmaero
+ashby:synthesia | Synthesia
+lever:sysdig | Sysdig
+greenhouse:tailscale | Tailscale
+ashby:talentful | Talentful
+greenhouse:talkspace | Talkspace
+ashby:taskray | Taskray
+lever:teamshares | Teamshares
+lever:teamsnap | TeamSnap
+ashby:teamworks | Teamworks
+greenhouse:tebra | Tebra
+ashby:technimove | Technimove
+greenhouse:technologyadvice | TechnologyAdvice
+greenhouse:tekmetric | Tekmetric
+ashby:telus-digital | TELUS Digital
+lever:tendo | Tendo
+ashby:tenex | Tenex
+ashby:terac | Terac
+greenhouse:testlio | Testlio
+ashby:teya | Teya
+greenhouse:thatch | Thatch
+lever:theathletic | The Athletic
+greenhouse:theprincetonreview | The Princeton Review
+ashby:the-studio | The Studio
+greenhouse:thinkacademyus | Think Academy US
+lever:thinkahead | Think Ahead
+ashby:thinkific | Thinkific
+greenhouse:thorn | Thorn
+ashby:thumbtack | Thumbtack
+ashby:tillster | Tillster
+greenhouse:tines | Tines
+ashby:tonies | Tonies
+lever:toptal | Toptal
+greenhouse:torcrobotics | Torc Robotics
+ashby:trading212 | Trading 212
+ashby:tremendous | Tremendous
+ashby:trm-labs | TRM Labs
+greenhouse:trolley | Trolley
+ashby:truelogic | Truelogic
+lever:tsmg | TSMG
+lever:ttecdigital | TTEC Digital
+greenhouse:twinhealth | Twin Health
+ashby:uipath | UiPath
+greenhouse:ultimagenomics | Ultima Genomics
+ashby:uniti | Uniti
+ashby:upcodes | UpCodes
+ashby:upgrade | Upgrade
+ashby:upguard | UpGuard
+lever:valdera | Valdera
+ashby:valdera | Valdera
+greenhouse:valerahealth | Valera Health
+greenhouse:valtech | Valtech
+ashby:vandenboomassociates | van den Boom & Associates
+ashby:vantage | Vantage
+greenhouse:varicent | Varicent
+ashby:vclusterlabs | vCluster Labs
+greenhouse:veeamsoftware | Veeam Software
+ashby:vega | Vega
+lever:vendavo | Vendavo
+greenhouse:veriff | Veriff
+ashby:verint | Verint
+lever:versapay | Versapay
+greenhouse:versaterm | Versaterm
+ashby:virtuhire | VirtuHire
+lever:viseven | Viseven
+ashby:vitalize | Vitalize
+lever:vivo-care | Vivo Care
+lever:voltus | Voltus
+greenhouse:vonage | Vonage
+ashby:vultr | Vultr
+ashby:vynca | Vynca
+lever:waremalcomb | Ware Malcomb
+ashby:wayflyer | Wayflyer
+greenhouse:waymark | Waymark
+ashby:webai | webAI
+ashby:wellth | Wellth
+lever:weloglobal | Welo Global
+ashby:wheel | Wheel
+ashby:whiskeylibrary | Whiskey Library
+ashby:wonderly | Wonderly
+greenhouse:workleap | Workleap
+lever:workwave | WorkWave
+lever:wpromote | Wpromote
+ashby:wrapbook | Wrapbook
+greenhouse:wrike | Wrike
+lever:xsolla | Xsolla
+greenhouse:yipitdata | YipitData
+greenhouse:yubico | Yubico
+ashby:yubo | Yubo
+lever:z1tech | Z1 Tech
+ashby:zapier | Zapier
+ashby:zencastr | Zencastr
+greenhouse:zetaglobal | Zeta Global
+lever:zocks | Zocks
+greenhouse:zuora | Zuora

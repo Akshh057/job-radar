@@ -52,7 +52,7 @@ def test_remote_pages_by_where_people_can_apply_from(client):
     assert r.status_code == 200
     assert "Remote software jobs open to people in India" in r.text
     assert "there are 3 remote software jobs open to people in India" in r.text
-    assert "there are 6 remote software jobs from the last 30 days" in client.get("/remote-jobs/software").text
+    assert "there are 6 remote software jobs open now" in client.get("/remote-jobs/software").text
     # Sibling pages link each other.
     assert 'href="/remote-jobs/software/us"' in r.text
 

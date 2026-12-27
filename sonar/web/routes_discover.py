@@ -34,7 +34,7 @@ from sonar.markets import ALL_CITIES, CITIES_BY_MARKET
 from sonar.models import Job
 from sonar.settings import get_settings
 from sonar.web.deps import current_user, slugify
-from sonar.web.routes_public import CITY_SLUGS, ROLE_LABELS, _404, _job_where, _list, _recent
+from sonar.web.routes_public import CITY_SLUGS, ROLE_LABELS, _404, _job_where, _list, _not_closed, _recent, _still_open
 
 router = APIRouter()
 log = logging.getLogger("sonar.discover")
@@ -108,20 +108,18 @@ def _build(s: Session) -> dict[str, int]:
     def add(path: str, n: int) -> None:
         data[path] = data.get(path, 0) + n
 
-    rows = s.execute(select(Job.market, Job.role_category, Job.remote, func.count())
-                     .where(_recent(30), Job.rank > 0, Job.is_repeat.is_(False)).group_by(Job.market, Job.role_category, Job.remote)).all()
-    for market, role, remote, n in rows:
+    rows = s.execute(select(Job.market, Job.role_category, func.count())
+                     .where(_recent(30), _not_closed(), Job.company != "", Job.rank > 0, Job.is_repeat.is_(False)).group_by(Job.market, Job.role_category)).all()
+    for market, role, n in rows:
         if market in PLACES:
             prefix = PLACES[market][0]
             add(f"/{prefix}", n)
             if role in ROLES:
                 add(f"/{prefix}/{role}", n)
-        if remote and role in ROLES:
-            add(f"/remote-jobs/{role}", n)
     _count_open(s, add)
     # Counted the same way the city pages filter (the cities list), so the numbers match.
     city = func.unnest(Job.cities).label("city")
-    sub = select(city, Job.role_category.label("role")).where(_recent(30), Job.rank > 0).subquery()
+    sub = select(city, Job.role_category.label("role")).where(_recent(30), _not_closed(), Job.company != "", Job.rank > 0).subquery()
     for c, role, n in s.execute(select(sub.c.city, sub.c.role, func.count()).group_by(sub.c.city, sub.c.role)).all():
         if c in ALL_CITIES:
             add(f"/jobs-in/{slugify(c)}", n)
@@ -138,10 +136,11 @@ def _count_open(s: Session, add) -> None:
     own: set[str] = set()  # country + title pages with at least one job that names the country
     for title, role, market, open_to in s.execute(
             select(Job.title, Job.role_category, Job.market, Job.open_to)
-            .where(_recent(30), Job.rank > 0, Job.is_repeat.is_(False), Job.remote.is_(True))
+            .where(_still_open(), _not_closed(), Job.company != "", Job.rank > 0, Job.is_repeat.is_(False), Job.remote.is_(True))
             .execution_options(yield_per=2000)):
         codes = set(open_to or ())
         if role in ROLES:
+            add(f"/remote-jobs/{role}", 1)
             for m, want in markets.items():
                 if codes & want or (m == "europe" and market == "europe"):
                     add(f"/remote-jobs/{role}/{m}", 1)
@@ -257,7 +256,7 @@ def _answer(s: Session, phrase: str, filters: dict, c: dict) -> str:
         select(Job.company, func.count()).where(where, Job.company != "")
         .group_by(Job.company).order_by(func.count().desc(), Job.company).limit(3)).all()]
     today = datetime.now(timezone.utc).strftime("%-d %B %Y")
-    text = (f"As of {today}, there are {total:,} {phrase} from the last 30 days, "
+    text = (f"As of {today}, there are {total:,} {phrase} {'open now' if filters.get('remote') else 'from the last 30 days'}, "
             f"{day:,} of them posted in the last 24 hours.")
     if top:
         names = top[0] if len(top) == 1 else ", ".join(top[:-1]) + " and " + top[-1]
@@ -265,32 +264,23 @@ def _answer(s: Session, phrase: str, filters: dict, c: dict) -> str:
     return text
 
 
-def _hiring_most(s: Session, filters: dict) -> str:
-    top = [co for co, _ in s.execute(
-        select(Job.company, func.count()).where(_job_where(s, **filters), Job.company != "")
-        .group_by(Job.company).order_by(func.count().desc(), Job.company).limit(3)).all()]
-    return top[0] if len(top) == 1 else ", ".join(top[:-1]) + " and " + top[-1] if top else ""
-
-
 def _lead(s: Session, what: str, filters: dict, c: dict) -> str:
     """The first line under the heading: how many, who can apply, as of when, who is hiring."""
     n = c.get("", 0)
     if not n:
         return ""
-    names = _hiring_most(s, filters)
     split = ""
     if (place := eligibility.COUNTRIES.get(filters.get("open_to", ""))):
         named = s.scalar(select(func.count()).select_from(Job).where(_job_where(s, **filters), Job.open_to.contains([place[0]]))) or 0
         split = f" {named:,} {'names' if named == 1 else 'name'} {place[1]} or its region, and {n - named:,} {'is' if n - named == 1 else 'are'} open worldwide."
-    return (f"HiringSonar lists {n:,} open {what} as of {datetime.now(timezone.utc).strftime('%-d %B %Y')}, posted in the last 30 days." + split
-            + (f" Hiring now: {names}." if names else ""))
+    return f"HiringSonar lists {n:,} open {what} as of {datetime.now(timezone.utc).strftime('%-d %B %Y')}." + split
 
 
 def _page(request: Request, s: Session, user, *, path: str, h1: str, phrase: str, description: str,
           related: list, title: str = "", min_index: int = MIN_JOBS, notes: tuple = (), lead: str = "", own_words: bool = True,
-          **filters):
+          where: Optional[list] = None, quick: Optional[list] = None, **filters):
     return _list(request, s, user, h1=h1, title=title or h1, description=description, canonical=path, notes=notes,
-                 own_words=own_words, lead=(lambda c: _lead(s, lead, filters, c)) if lead else None,
+                 own_words=own_words, where=where, quick=quick, lead=(lambda c: _lead(s, lead, filters, c)) if lead else None,
                  answer="" if lead else lambda c: _answer(s, phrase, filters, c), related=[g for g in related if g],
                  min_index=min_index, h1_count=True, **filters)
 
@@ -423,7 +413,7 @@ def _remote_notes(place: str) -> tuple:
     week, month = ("pro_week", "pro_month") if place == "india" else ("pro_week_usd", "pro_month_usd")
     free = (f"Reading every job is free. A free account opens {st.free_apply_links_per_week} company apply links a week. "
             if st.free_apply_links_per_week else "Reading every job is free. ")
-    return (who + checked,
+    return (who + checked + " Each was posted in the last 30 days, or is still open on the employer's page or the feed it came from.",
             f"{free}Pro opens all of them: {payments.price(week)} for 7 days or {payments.price(month)} for 30 days, "
             f"paid once, with no automatic renewal.")
 
@@ -454,8 +444,20 @@ def remote_in(request: Request, place: str, kind: str = "", s: Session = Depends
     only = Job.title.op("~*")(eligibility.title_sql(kind)) if kind else None
     # Google asks for pages that add something of their own, so it is kept off the ones where no job names the country.
     own_words = not here or not kind or s.scalar(select(Job.id).where(
-        _recent(30), Job.rank > 0, Job.is_repeat.is_(False), Job.open_to.contains([here[0]]), only).limit(1)) is not None
-    return _page(request, s, user, path=path, h1=h1, phrase=lc(h1), related=related, own_words=own_words,
+        _still_open(), _not_closed(), Job.company != "", Job.rank > 0, Job.is_repeat.is_(False), Job.open_to.contains([here[0]]), only).limit(1)) is not None
+    tail = f"/{kind}" if kind else ""
+    homes = [{"href": f"/remote-jobs-in/{p}{tail}", "cc": code.upper(), "count": c.get(f"/remote-jobs-in/{p}{tail}", 0),
+              "name": name, "on": p == place}
+             for p, (code, name) in ((WORLDWIDE, ("", "Anywhere")), *sorted(eligibility.COUNTRIES.items(), key=lambda x: x[1][1].removeprefix("the ")))]
+    for w in homes:
+        w["label"] = _cap(w["name"].removeprefix("the ")) + (f" ({w['count']:,})" if w["count"] else "")
+    # The fullest job titles first; the one being read stays in front.
+    quick = [_link(c, f"/remote-jobs-in/{place}/{k}", _cap(lbl)) for k, (lbl, _) in eligibility.TITLES.items()]
+    quick = sorted((x for x in quick if x), key=lambda x: -x["count"])[:14]
+    if kind:
+        quick = [{"href": path, "label": _cap(label), "count": c.get(path, 0), "on": True}] * (c.get(path, 0) > 0) + [x for x in quick if x["href"] != path]
+        quick.insert(0, {"href": f"/remote-jobs-in/{place}", "label": "All jobs", "count": c.get(f"/remote-jobs-in/{place}", 0)})
+    return _page(request, s, user, path=path, h1=h1, phrase=lc(h1), related=related, own_words=own_words, where=homes, quick=quick,
                  lead=f"remote {label + ' ' if label else ''}jobs " + (f"for people in {here[1]}" if here else "for people anywhere in the world"),
                  min_index=MIN_REMOTE if path in c else 10**9,
                  description=f"{what} {where}. Each one names who can apply, or is open worldwide. Updated through the day.",
@@ -463,15 +465,21 @@ def remote_in(request: Request, place: str, kind: str = "", s: Session = Depends
                  extra=only)
 
 
+_BY_CODE = {code.upper(): slug for slug, (code, _) in eligibility.COUNTRIES.items()}
+
+
 def _short(place: str):
     def go(request: Request):
+        # /remote is the visitor's own list: the jobs they can apply to from where they are (Cloudflare's country).
+        to = place or _BY_CODE.get((request.headers.get("cf-ipcountry") or "").upper(), WORLDWIDE)
         q = request.url.query
-        return RedirectResponse(f"/remote-jobs-in/{place}" + (f"?{q}" if q else ""), 301)
+        return RedirectResponse(f"/remote-jobs-in/{to}" + (f"?{q}" if q else ""), 301 if place else 302,
+                                headers=None if place else {"Cache-Control": "private, no-store"})
     return go
 
 
 # Short addresses to say or post: hiringsonar.com/remote, hiringsonar.com/nigeria.
-for _word, _place in (("remote", WORLDWIDE), *((c, c) for c in eligibility.COUNTRIES)):
+for _word, _place in (("remote", ""), *((c, c) for c in eligibility.COUNTRIES)):
     router.add_api_route(f"/{_word}", _short(_place), methods=["GET"], name=f"short_{_word}", include_in_schema=False)
 
 

@@ -141,7 +141,9 @@ def pay_range(text: str) -> str:
 def pay_short(text: str) -> str:
     """'$176,000 – $231,000 USD' -> '$176K–$231K'. Rupee figures keep their own grouping."""
     t = pay_range(text).split(" · ")[0].strip()  # equity is on the job page
-    if not t:
+    nums = [float(n.replace(",", "")) * (1000 if k else 1) for n, k in re.findall(r"(\d[\d,]*(?:\.\d+)?)\s*(k\b)?", t, re.I)]
+    # "$100" or "$15": an hour, a task, a month? A figure is only useful with its period, or when it can only be a year's pay.
+    if not nums or max(nums) < 10_000 and not re.search(r"/|per |hour|month|week|year|\b(?:hr|mo|pm|lpa|lakh)\b", t, re.I):
         return ""
     if "₹" not in t and "INR" not in t:
         t = re.sub(r"\b(\d{1,3}),(\d{3})(?:\.\d+)?\b", lambda m: f"{round(int(m[1] + m[2]) / 1000)}K", t)

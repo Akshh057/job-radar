@@ -366,55 +366,75 @@ def remoteok_jobs(client: httpx.Client, limit: int = 100) -> list[dict]:
 
 # ---------------------------------------------------------------- Himalayas
 
-def himalayas_jobs(client: httpx.Client, pages: int = 5) -> list[dict]:
-    """Paginated global/remote tech jobs from Himalayas (20 per page)."""
-    out: list[dict] = []
-    for page in range(pages):
-        try:
-            r = client.get("https://himalayas.app/jobs/api", params={"limit": 20, "offset": page * 20})
+_PERIOD = {"hourly": "/hr", "daily": "/day", "weekly": "/wk", "monthly": "/mo", "annual": "/yr"}
+
+
+def _himalayas_item(j: dict) -> Optional[dict]:
+    title = (j.get("title") or "").strip()
+    url = (j.get("guid") or j.get("applicationLink") or "").strip()
+    if not title or not url:
+        return None
+    locs = [str(x).strip() for x in (j.get("locationRestrictions") or []) if x]
+    more = f" +{len(locs) - 3} more" if len(locs) > 3 else ""
+    loc = (", ".join(locs[:3]) + more + " (Remote)") if locs else "Remote"
+    if locs and not is_supported_location(loc):
+        return None
+    smin, smax = j.get("minSalary"), j.get("maxSalary")
+    cur = (j.get("currency") or "USD").upper()
+    sym = {"USD": "$", "EUR": "€", "GBP": "£", "INR": "₹"}.get(cur, f"{cur} ")
+    pay = f"{sym}{int(smin):,}–{sym}{int(smax):,}" if smin and smax else (f"{sym}{int(smin):,}+" if smin else "")
+    if pay and (per := _PERIOD.get((j.get("salaryPeriod") or "").lower())):
+        pay = (f"{sym}{int(smin):,}" if smin == smax else pay) + per
+    desc = _text(j.get("description") or j.get("excerpt") or "")
+    item = _make(
+        source="himalayas",
+        url=url,
+        title=title,
+        company=j.get("companyName") or "",
+        company_logo=j.get("companyLogo") or "",
+        location=loc,
+        remote=True,
+        salary_range=pay,
+        skills=(j.get("categories") or [])[:6],
+        job_type=_job_type(j.get("employmentType") or "", title),
+        summary=(j.get("excerpt") or f"{title} at {j.get('companyName', '')} ({loc}).")[:400],
+        raw_text=f"{title} at {j.get('companyName', '')}\nLocation: {loc}\n\n{desc}",
+        posted_at=_utc_ts(j.get("pubDate")),
+    )
+    item["open_to"] = eligibility.from_names(locs)  # every country, not just the few shown
+    item["open_until"] = _utc_ts(j.get("expiryDate"))
+    return item
+
+
+def himalayas_pages(client: httpx.Client, pages: int, cursor: str = ""):
+    """The whole feed, newest first, a page at a time: (cursor for the next page, its jobs)."""
+    for _ in range(pages):
+        r = client.get("https://himalayas.app/jobs/api", params={"limit": 20, **({"cursor": cursor} if cursor else {})})
+        r.raise_for_status()
+        d = r.json()
+        cursor = d.get("nextCursor") or ""
+        yield cursor, d.get("jobs") or []
+        if not cursor:
+            return
+
+
+def himalayas_jobs(client: httpx.Client, pages: int = 20, worldwide: int = 3) -> list[dict]:
+    """Remote jobs from Himalayas: the newest of all, then the newest open to the whole world."""
+    raw: list[dict] = []
+    try:
+        for _, jobs in himalayas_pages(client, pages):
+            raw += jobs
+        for page in range(worldwide):
+            r = client.get("https://himalayas.app/jobs/api/search", params={"worldwide": "true", "sort": "recent", "page": page + 1})
             r.raise_for_status()
-        except httpx.HTTPError as e:
-            log.warning("himalayas page %s failed: %s", page, e)
-            break
-        jobs = r.json().get("jobs") or []
-        if not jobs:
-            break
-        for j in jobs:
-            posted = _utc_ts(j.get("pubDate"))
-            if not _fresh(posted):
-                continue
-            title = (j.get("title") or "").strip()
-            url = (j.get("guid") or j.get("applicationLink") or "").strip()
-            if not title or not url:
-                continue
-            locs = [str(x).strip() for x in (j.get("locationRestrictions") or []) if x]
-            more = f" +{len(locs) - 3} more" if len(locs) > 3 else ""
-            loc = (", ".join(locs[:3]) + more + " (Remote)") if locs else "Remote"
-            if locs and not is_supported_location(loc):
-                continue
-            smin, smax = j.get("minSalary"), j.get("maxSalary")
-            cur = (j.get("currency") or "USD").upper()
-            sym = {"USD": "$", "EUR": "€", "GBP": "£", "INR": "₹"}.get(cur, f"{cur} ")
-            pay = f"{sym}{int(smin):,}–{sym}{int(smax):,}" if smin and smax else (f"{sym}{int(smin):,}+" if smin else "")
-            desc = _text(j.get("description") or j.get("excerpt") or "")
-            item = _make(
-                source="himalayas",
-                url=url,
-                title=title,
-                company=j.get("companyName") or "",
-                company_logo=j.get("companyLogo") or "",
-                location=loc,
-                remote=True,
-                salary_range=pay,
-                skills=(j.get("categories") or [])[:6],
-                job_type=_job_type(j.get("employmentType") or "", title),
-                summary=(j.get("excerpt") or f"{title} at {j.get('companyName', '')} ({loc}).")[:400],
-                raw_text=f"{title} at {j.get('companyName', '')}\nLocation: {loc}\n\n{desc}",
-                posted_at=posted,
-            )
-            item["open_to"] = eligibility.from_names(locs)  # every country, not just the few shown
-            out.append(item)
-    return out
+            raw += r.json().get("jobs") or []
+    except httpx.HTTPError as e:
+        log.warning("himalayas stopped after %s jobs: %s", len(raw), e)
+    out = {}
+    for j in raw:
+        if _fresh(_utc_ts(j.get("pubDate"))) and (item := _himalayas_item(j)):
+            out[item["post_url"]] = item
+    return list(out.values())
 
 
 # ---------------------------------------------------------------- Arbeitnow (Europe + Remote)

@@ -122,13 +122,13 @@ def test_hn_job_stories_remotive_remoteok_himalayas_arbeitnow_jobicy_wwr():
              "location": "US Only", "epoch": now_ts, "salary_min": 130000, "salary_max": 170000,
              "tags": ["react", "typescript"], "description": "<p>React UI.</p>"},
         ],
-        "https://himalayas.app/jobs/api?offset=0": {"jobs": [{
+        "https://himalayas.app/jobs/api": {"jobs": [{
             "title": "ML Engineer", "companyName": "OpenAI", "guid": "https://himalayas.app/jobs/1",
             "locationRestrictions": ["United States"], "minSalary": 180000, "maxSalary": 220000,
             "currency": "USD", "employmentType": "Full Time", "categories": ["ai", "python"],
             "excerpt": "Train models", "pubDate": now_ts,
         }]},
-        "https://himalayas.app/jobs/api?offset=20": {"jobs": []},
+        "https://himalayas.app/jobs/api/search": {"jobs": []},
         "https://www.arbeitnow.com/api/job-board-api": {"data": [{
             "title": "Backend Engineer", "company_name": "N26", "url": "https://arbeitnow.com/jobs/1",
             "location": "Berlin", "remote": False, "tags": ["go"], "job_types": ["Full-Time"],

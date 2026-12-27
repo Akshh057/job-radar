@@ -30,6 +30,9 @@ from sonar.markets import INDIA_RE as INDIA, is_supported_location
 log = logging.getLogger("sonar.sources.boards")
 
 BOARDS_FILE = Path("data/boards.txt")
+REMOTE_FILE = Path("data/boards_remote.txt")  # same format; companies we read for their remote jobs only
+
+SEEN_FOR = timedelta(days=4)  # boards are read every few hours; four days covers an outage
 
 ENTRY_LEVEL = re.compile(
     r"\b(intern|internship|trainee|graduate|fresher|new grad|entry[- ]level|junior|jr\.?|associate|"
@@ -37,6 +40,9 @@ ENTRY_LEVEL = re.compile(
 TOO_SENIOR = re.compile(
     r"\b(senior|sr\.?|staff|principal|lead|head|director|manager|vp|vice president|architect|"
     r"[3-9]\+?\s*years|\d{2}\+?\s*years)\b", re.I)
+
+
+NAMES: dict[tuple[str, str], str] = {}  # (kind, token) -> the company's real name, from the boards files
 
 
 def load_boards(path: Path = BOARDS_FILE) -> list[tuple[str, str]]:
@@ -47,8 +53,11 @@ def load_boards(path: Path = BOARDS_FILE) -> list[tuple[str, str]]:
         line = line.split("#", 1)[0].strip()
         if ":" in line:
             kind, _, name = line.partition(":")
+            name, _, real = name.partition("|")  # "ashby:lilt-production | LILT": Lever and Ashby don't give the name
             if kind in FETCHERS and name.strip():
                 out.append((kind, name.strip()))
+                if real.strip():
+                    NAMES[(kind, name.strip())] = real.strip()
     return out
 
 
@@ -91,7 +100,7 @@ def clean_company(name: str) -> str:
     return name
 
 
-def _raw(source: str, company: str, title: str, location: str, url: str, desc: str, posted, entry=None) -> dict:
+def _raw(source: str, company: str, title: str, location: str, url: str, desc: str, posted, entry=None, pay: str = "") -> dict:
     return {
         "listed": True,
         # Only Indian entry-level roles are read by the AI: its free daily quota is needed for hiring
@@ -103,10 +112,12 @@ def _raw(source: str, company: str, title: str, location: str, url: str, desc: s
         "company": clean_company(company),
         "location": location,
         "raw_text": f"{title.strip()} at {clean_company(company)}\nLocation: {location}\n\n{_text(desc)}"[:12000],
+        "salary_range": (pay or "")[:100],
         "poster_name": company,
         "poster_headline": "",
         "poster_url": "",
         "posted_at": _ts(posted),
+        "open_until": datetime.now(timezone.utc) + SEEN_FOR,  # on the employer's page right now
     }
 
 
@@ -130,6 +141,8 @@ def lever(name: str, client: httpx.Client) -> list[dict]:
     out = []
     for j in r.json():
         loc = (j.get("categories") or {}).get("location", "") or ""
+        if j.get("workplaceType") == "remote" and "remote" not in loc.lower():
+            loc = f"{loc} (remote)".strip()
         if is_candidate(j.get("text", ""), loc):
             desc = (j.get("description") or "") + "".join(
                 f"<h3>{x.get('text', '')}</h3>{x.get('content', '')}" for x in j.get("lists", []))
@@ -138,16 +151,20 @@ def lever(name: str, client: httpx.Client) -> list[dict]:
 
 
 def ashby(name: str, client: httpx.Client) -> list[dict]:
-    r = client.get(f"https://api.ashbyhq.com/posting-api/job-board/{name}")
+    r = client.get(f"https://api.ashbyhq.com/posting-api/job-board/{name}", params={"includeCompensation": "true"})
     r.raise_for_status()
     out = []
     for j in r.json().get("jobs", []):
         loc = j.get("location", "") or ""
+        more = [x.get("location") for x in j.get("secondaryLocations") or [] if x.get("location") and x["location"] != loc]
+        if more and loc:  # "Americas; EMEA; APAC": where else the same job is open
+            loc = "; ".join([loc, *more])[:180]
         if j.get("isRemote") and "remote" not in loc.lower():
             loc = f"{loc} (remote)".strip() if loc else "Remote"
         if is_candidate(j.get("title", ""), loc):
             out.append(_raw("ashby", name.title(), j["title"], loc, j["jobUrl"],
-                            j.get("descriptionHtml", ""), j.get("publishedAt")))
+                            j.get("descriptionHtml", ""), j.get("publishedAt"),
+                            pay=(j.get("compensation") or {}).get("scrapeableCompensationSalarySummary") or ""))
     return out
 
 
@@ -157,9 +174,12 @@ SR_ENTRY_LEVELS = {"internship", "entry_level"}
 MAX_AGE = timedelta(days=30)  # older roles never show on the lists
 
 
-def _too_old(posted) -> bool:
+REMOTE_MAX_AGE = timedelta(days=90)  # remote lists keep a job while its employer still lists it
+
+
+def _too_old(posted, limit: timedelta = MAX_AGE) -> bool:
     dt = _ts(posted)
-    return bool(dt and dt < datetime.now(timezone.utc) - MAX_AGE)
+    return bool(dt and dt < datetime.now(timezone.utc) - limit)
 
 
 SR_DETAILS_PER_RUN = 120  # description calls per company per run; the rest wait for the next run
@@ -205,6 +225,10 @@ def smartrecruiters(name: str, client: httpx.Client, known: set[str] | None = No
 FETCHERS = {"greenhouse": greenhouse, "lever": lever, "ashby": ashby, "smartrecruiters": smartrecruiters}
 
 
+def is_remote_post(p: dict) -> bool:
+    return bool(re.search(r"\b(?:remote|anywhere|worldwide|distributed|home ?based)\b", p["location"], re.I))
+
+
 def board_posts(boards: list[tuple[str, str]] | None = None, known_sr: set[str] | None = None) -> list[dict]:
     boards = boards if boards is not None else load_boards()
     with httpx.Client(timeout=20, headers={"User-Agent": "HiringSonar/1.0 (job board)"}) as client:
@@ -215,7 +239,11 @@ def board_posts(boards: list[tuple[str, str]] | None = None, known_sr: set[str] 
             except Exception as e:  # one dead board must not stop the rest
                 log.warning("board %s:%s failed: %s", kind, name, e)
                 return []
-            return [p for p in got if not _too_old(p["posted_at"])]
+            if real := NAMES.get(board):
+                for p in got:
+                    p["raw_text"] = p["raw_text"].replace(f" at {p['company']}\n", f" at {real}\n", 1)
+                    p["company"] = p["poster_name"] = real
+            return [p for p in got if not _too_old(p["posted_at"], REMOTE_MAX_AGE if is_remote_post(p) else MAX_AGE)]
 
         with ThreadPoolExecutor(6) as pool:  # 300+ boards one after another took many minutes
             return [p for got in pool.map(one, boards) for p in got]
