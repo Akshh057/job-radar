@@ -41,10 +41,10 @@ def test_landing_counts_are_built_once_then_rebuilt_in_the_background(monkeypatc
 
 def test_remote_pages_for_a_market_include_worldwide_remote_jobs(client):
     for _ in range(2):
-        _job(remote=True, market="india")
+        _job(remote=True, market="india", open_to=["in"])
     for _ in range(2):
-        _job(remote=True, market="global", cities=[], location="Remote, worldwide")
-    _job(remote=True, market="us", cities=[], location="Remote, US")
+        _job(remote=True, market="global", cities=[], location="Remote, worldwide", open_to=["*"])
+    _job(remote=True, market="us", cities=[], location="Remote, US", open_to=["us"])
     r = client.get("/remote-jobs/software/india")
     assert '<span class="h1-count">4</span>' in r.text
     assert "there are 4 remote software jobs open to people in India" in r.text

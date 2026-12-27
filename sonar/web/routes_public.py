@@ -14,13 +14,13 @@ from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
-from sqlalchemy import and_, case, func, literal, or_, select, update
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import String, and_, case, cast, func, literal, or_, select, update
+from sqlalchemy.dialects.postgresql import ARRAY, insert
 from sqlalchemy.orm import Session, defer
 
 import extractor as heuristics
 from sonar import fields as job_fields
-from sonar import quality
+from sonar import eligibility, quality
 from sonar.db import get_db
 from sonar.markets import (
     ALL_CITIES, CITIES_BY_MARKET, CITY_ALIASES, INDIAN_CITIES, MARKET_LABELS, MARKETS, US_CITIES,
@@ -103,13 +103,21 @@ def _exp_where(band: str):
     return inside
 
 
+def may_apply(where: str):
+    """SQL: someone living there can apply to this remote job."""
+    test = Job.open_to.op("&&")(cast(eligibility.codes_for(where), ARRAY(String)))
+    # A European job often names only its city, so the Europe pages also take the job's market.
+    return or_(test, Job.market == "europe") if where == "europe" else test
+
+
 def _job_where(s: Session, q: str = "", market: str = "", city: str = "", job_type: str = "", role: str = "",
                level: str = "", remote: bool = False, funded: bool = False, days: int = 30,
                extra=None, field: str = "", city_exact: bool = False, open_to: str = "", exp: str = "", visa: str = ""):
     """The WHERE clause shared by every job list (and the counts on landing pages).
 
     city_exact: match the city only through the cities list (indexed, and what landing page counts use).
-    open_to: remote landing pages: jobs in that market plus worldwide ones, which are open to it too.
+    open_to: remote landing pages: a market, a country slug or 'worldwide'. Only jobs someone there may
+    apply to, from the countries each job names (sonar.eligibility).
     """
     conds = [_recent(days), Job.rank > quality.UNLISTED]  # no "Open role" rows
     if not city:  # one opening posted for nine cities shows once here, and in each city's own list
@@ -131,7 +139,7 @@ def _job_where(s: Session, q: str = "", market: str = "", city: str = "", job_ty
     if q:
         conds.append(Job.search.op("@@")(_search_query(q)))
     if open_to:
-        conds.append(Job.market.in_((open_to, "global")))
+        conds.append(may_apply(open_to))
     if city and city_exact:
         conds.append(Job.cities.contains([city]))
     elif city:
@@ -203,7 +211,9 @@ def _query_jobs(s: Session, q: str = "", market: str = "", city: str = "", job_t
     if visa == "ok":
         keys.append(case((or_(Job.visa == "yes", Job.h1b > 0), 0), else_=1))
     keys.append(-func.extract("epoch", day))
-    if not market and prefer_market in MARKETS:
+    if open_to in eligibility.COUNTRIES:  # jobs that name this country, before the ones open to everyone
+        keys.append(case((Job.open_to.contains([eligibility.COUNTRIES[open_to][0]]), 0), else_=1))
+    elif not market and prefer_market in MARKETS:
         # The visitor's own market first within each day; crawlers (no CF-IPCountry) see all markets.
         keys.append(case((Job.market == prefer_market, 0), else_=1))
     senior = literal(0)
@@ -244,7 +254,7 @@ def month_year(now: Optional[datetime] = None) -> str:
 
 def _list(request: Request, s: Session, user, *, h1: str, title: str, description: str, canonical: str,
           intro: str = "", answer="", related: Optional[list] = None, min_index: int = 0, h1_count: bool = False,
-          **filters):
+          notes: tuple = (), **filters):
     from sonar import ai
     from sonar.services import company_intel, job_alerts, mailer
 
@@ -319,7 +329,7 @@ def _list(request: Request, s: Session, user, *, h1: str, title: str, descriptio
         "q": q, "filters": filters, "roles": ROLE_LABELS, "city_slugs": sorted(set(CITY_SLUGS.values())),
         "cities_by_market": CITIES_BY_MARKET, "markets": MARKETS, "market_labels": MARKET_LABELS,
         "pager_prefix": pager_prefix, "field_labels": job_fields.LABELS, "field_urls": field_urls,
-        "brief_badges": brief_badges, "answer": answer, "related": related or [], "noindex": noindex,
+        "brief_badges": brief_badges, "answer": answer, "notes": notes, "related": related or [], "noindex": noindex,
         "h1_count": h1_count, "posted": posted, "posted_links": posted_links,
         "visa_href": visa_href if can_visa else "", "visa_on": visa_on,
         "exp": exp, "exp_links": [] if fixed_exp else exp_links,
@@ -772,9 +782,11 @@ def funded_startups(request: Request, market: str = "", field: str = "", s: Sess
 
 @router.get("/remote-jobs")
 def remote_jobs(request: Request, s: Session = Depends(get_db), user=Depends(current_user)):
+    from sonar.web import routes_discover
+
     return _list(request, s, user, h1="Remote jobs worldwide", title="Global remote jobs, minutes after posting",
                  description="Remote openings from founder posts, Hacker News and top tech career pages.",
-                 canonical="/remote-jobs", remote=True)
+                 canonical="/remote-jobs", related=routes_discover.remote_links(s), remote=True)
 
 
 @router.get("/internships/{city_slug}")

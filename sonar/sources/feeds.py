@@ -19,6 +19,7 @@ from xml.etree import ElementTree as ET
 
 import httpx
 
+from sonar import eligibility
 from sonar.markets import REMOTE_RE, is_supported_location
 from sonar.sources.boards import _text, _ts, clean_company
 
@@ -387,7 +388,8 @@ def himalayas_jobs(client: httpx.Client, pages: int = 5) -> list[dict]:
             if not title or not url:
                 continue
             locs = [str(x).strip() for x in (j.get("locationRestrictions") or []) if x]
-            loc = (", ".join(locs[:3]) + " (Remote)") if locs else "Remote"
+            more = f" +{len(locs) - 3} more" if len(locs) > 3 else ""
+            loc = (", ".join(locs[:3]) + more + " (Remote)") if locs else "Remote"
             if locs and not is_supported_location(loc):
                 continue
             smin, smax = j.get("minSalary"), j.get("maxSalary")
@@ -395,7 +397,7 @@ def himalayas_jobs(client: httpx.Client, pages: int = 5) -> list[dict]:
             sym = {"USD": "$", "EUR": "€", "GBP": "£", "INR": "₹"}.get(cur, f"{cur} ")
             pay = f"{sym}{int(smin):,}–{sym}{int(smax):,}" if smin and smax else (f"{sym}{int(smin):,}+" if smin else "")
             desc = _text(j.get("description") or j.get("excerpt") or "")
-            out.append(_make(
+            item = _make(
                 source="himalayas",
                 url=url,
                 title=title,
@@ -409,7 +411,9 @@ def himalayas_jobs(client: httpx.Client, pages: int = 5) -> list[dict]:
                 summary=(j.get("excerpt") or f"{title} at {j.get('companyName', '')} ({loc}).")[:400],
                 raw_text=f"{title} at {j.get('companyName', '')}\nLocation: {loc}\n\n{desc}",
                 posted_at=posted,
-            ))
+            )
+            item["open_to"] = eligibility.from_names(locs)  # every country, not just the few shown
+            out.append(item)
     return out
 
 

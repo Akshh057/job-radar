@@ -175,7 +175,7 @@ def index_seo_pages() -> dict[str, int]:
     from sonar import content
     from sonar.db import session_scope
     from sonar.markets import US_CITIES
-    from sonar.web import routes_sponsors
+    from sonar.web import routes_discover, routes_sponsors
     from sonar.web.deps import slugify
 
     base = get_settings().base_url.rstrip("/")
@@ -192,6 +192,7 @@ def index_seo_pages() -> dict[str, int]:
     paths += [f"/blog/{p.slug}" for p in content.posts()]
     with session_scope() as s:
         paths += routes_sponsors.live_pages(s)
+        paths += [p for p in routes_discover.live_pages(s) if p.startswith("/remote-jobs-in/")]
     urls = [f"{base}{p}" for p in dict.fromkeys(paths)]
     ok = len(urls) if indexnow_notify(urls) else 0
     return {"total": len(urls), "indexnow": ok}

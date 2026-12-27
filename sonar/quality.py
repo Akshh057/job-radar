@@ -12,6 +12,7 @@ experience it needs, and whether the same opening is already shown.
 - exp_years  years of experience it needs, from the post or, failing that, from the title
 - visa       yes | no | '': whether the posting says it sponsors work visas (sonar.visa)
 - h1b        H-1B petitions the company got approved last year (sonar.h1b)
+- open_to    remote jobs: the countries that may apply, or anywhere (sonar.eligibility)
 - group_key  company + title without the city, so one opening posted for nine cities shows once
 
 Career pages and job feeds write proper titles; posts don't, so only posts get the heavy cleaning.
@@ -25,9 +26,9 @@ import unicodedata
 from typing import Optional
 from urllib.parse import unquote
 
-from sonar import fields, h1b, visa
+from sonar import eligibility, fields, h1b, visa
 
-VERSION = 4
+VERSION = 5
 UNLISTED, CORE, REST = 0, 1, 2
 
 # ---------------------------------------------------------------- experience
@@ -401,9 +402,18 @@ def _listed(is_hidden, source: str) -> bool:
     return is_hidden is False or (source or "linkedin") not in _POSTS
 
 
+def _open_to(known, remote, location, source, title, raw_text, market) -> list[str]:
+    """known: a feed's own full list of countries, kept over the few its location text names."""
+    found = eligibility.open_to(remote=bool(remote), location=location or "", source=source or "", title=title or "",
+                                text=raw_text or "", market=market or "")
+    return list(known) if known and source == "himalayas" and len(known) > len(found) and "*" not in known else found
+
+
 def for_dict(job: dict) -> dict:
     """A job about to be saved (sonar.ingest.save_job)."""
-    return {**job, **work_out(job.get("title", ""), job.get("company", "") or "", job.get("raw_text", "") or "",
+    return {**job, "open_to": _open_to(job.get("open_to"), job.get("remote"), job.get("location"), job.get("source"),
+                                       job.get("title"), job.get("raw_text"), job.get("market")),
+            **work_out(job.get("title", ""), job.get("company", "") or "", job.get("raw_text", "") or "",
                               listed=_listed(job.get("is_hidden"), job.get("source", "")), poster_name=job.get("poster_name", "") or "",
                               summary=job.get("summary", "") or "", role_category=job.get("role_category", "") or "",
                               level=job.get("level", "") or "", min_years=job.get("min_years"),
@@ -412,6 +422,9 @@ def for_dict(job: dict) -> dict:
 
 def apply(job) -> None:
     """A stored job, in place."""
+    open_to = _open_to(job.open_to, job.remote, job.location, job.source, job.title, job.raw_text, job.market)
+    if list(job.open_to or []) != open_to:
+        job.open_to = open_to
     for k, v in work_out(job.title or "", job.company or "", job.raw_text or "", listed=_listed(job.is_hidden, job.source),
                          poster_name=job.poster_name or "", summary=job.summary or "",
                          role_category=job.role_category or "", level=job.level or "", min_years=job.min_years,

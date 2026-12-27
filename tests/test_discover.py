@@ -46,8 +46,8 @@ def test_jobs_page_links_to_landing_pages(client):
 
 
 def test_remote_pages_by_where_people_can_apply_from(client):
-    _jobs(3, remote=True, market="india", cities=[], location="Remote")
-    _jobs(3, remote=True, market="us", cities=[], location="Remote", company="Initech")
+    _jobs(3, remote=True, market="india", cities=[], location="Remote", open_to=["in"])
+    _jobs(3, remote=True, market="us", cities=[], location="Remote", company="Initech", open_to=["us"])
     r = client.get("/remote-jobs/software/india")
     assert r.status_code == 200
     assert "Remote software jobs open to people in India" in r.text

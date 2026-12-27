@@ -58,9 +58,10 @@
   {% else %}
     <div class="card empty"><h3>No jobs match that yet</h3><p class="muted">Try a wider search, or sign up and we'll message you when one is posted.</p>{% if clear_url %}<a class="btn" href="{{ clear_url }}">Clear filters</a> {% endif %}<a class="btn btn-primary" rel="nofollow" href="/login?ref=empty-list">Start free</a></div>
   {% endif %}
-  {% if answer or intro or related %}
+  {% if answer or intro or notes or related %}
   <div class="list-about">
     {% if answer or intro %}<p class="lede-below">{{ answer or intro }}</p>{% endif %}
+    {% for n in notes %}<p class="lede-below">{{ n }}</p>{% endfor %}
     {% if related %}
     <nav class="related" aria-label="Related job searches">
       {% for group in related %}

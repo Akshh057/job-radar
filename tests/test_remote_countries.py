@@ -1,0 +1,160 @@
+"""Remote jobs by where the person lives: who may apply, and the pages built on it."""
+
+import pytest
+
+from sonar import eligibility, quality
+from sonar.db import session_scope
+from sonar.models import Job
+from tests.factories import make_job
+from tests.test_web import client  # noqa: F401  (fixture)
+
+_seq = iter(range(10**6))
+
+
+def _where(location="Remote", source="himalayas", title="Virtual Assistant", text="We hire great people.", **kw):
+    return eligibility.open_to(remote=True, location=location, source=source, title=title, text=text, **kw)
+
+
+@pytest.mark.parametrize("location,codes", [
+    ("Philippines (Remote)", ["ph"]), ("Brazil (Remote)", ["br"]), ("South Africa (Remote)", ["za"]),
+    ("Canada, United States (Remote)", ["ca", "us"]), ("USA Only (Remote)", ["us"]), ("UK (Remote)", ["gb"]),
+    ("Remote", ["*"]), ("Remote (Worldwide)", ["*"]), ("Berlin (Remote)", []), ("Lagos (Remote)", []),
+])
+def test_countries_come_from_the_location(location, codes):
+    assert _where(location) == codes
+
+
+def test_regions_cover_their_countries():
+    assert {"br", "mx", "ar"} <= set(_where("LATAM (Remote)")) and "ph" not in _where("LATAM (Remote)")
+    assert {"ng", "ke", "ae", "de"} <= set(_where("EMEA (Remote)")) and "in" not in _where("EMEA (Remote)")
+    assert {"ph", "in", "id"} <= set(_where("APAC (Remote)"))
+    assert "ng" not in _where("South Africa (Remote)")  # not read as the region "Africa"
+
+
+def test_a_bare_remote_label_proves_nothing_on_boards_that_do_not_list_limits():
+    for source in ("wwr", "linkedin", "arbeitnow", "greenhouse", "remoteok"):
+        assert _where(source=source) == [], source
+    assert _where(source="wwr", text="This is a remote, worldwide role.") == ["*"]
+    assert _where(source="wwr", text="Trusted by 20,000 customers worldwide.") == []
+
+
+@pytest.mark.parametrize("text", [
+    "Candidates must be located in the United States.", "You must be authorized to work in the US.",
+    "This position is remote and based in the United States", "US based applicants only",
+    "Open to Filipino candidates based in the Philippines only", "Benefits: 401(k) and dental.",
+    "- Based in: Poland, Spain, Czech Republic", "Active security clearance needed.", "You are licensed in Texas.",
+])
+def test_a_limit_in_the_post_beats_the_worldwide_label(text):
+    assert _where(text=text) == []
+    assert _where("Remote (Worldwide)", source="linkedin", text=text) == []
+
+
+def test_the_title_knows_better_than_the_label():
+    assert _where(title="Junior Software Engineer (Argentina)") == ["ar"]
+    assert _where(title="Regional Sales Manager, NYC") == ["us"]
+    assert "ng" in _where(title="Sales Lead, EMEA")
+    assert _where(title="Join us as a Virtual Assistant") == ["*"]  # "us" the word, not the country
+
+
+def test_not_remote_hybrid_and_other_languages():
+    assert eligibility.open_to(remote=False, location="Remote") == []
+    assert _where("Philippines (Hybrid, Remote)") == []
+    assert _where(text="Estamos procurando uma pessoa para trabalhar com nossa equipe de dados e projetos. " * 8) == []
+    assert _where("Bengaluru (Remote)", source="linkedin", market="india") == ["in"]
+
+
+def test_title_words_match_the_same_in_python_and_postgres(client):
+    from sqlalchemy import literal, select
+
+    titles = ["Virtual Assistant", "Executive VA (Part-time)", "Senior Vault Engineer", "Customer Service Rep", "AI Trainer - Hindi",
+              "Copywriter", "UX Writer", "Backend Engineer (Node.js)", ".NET Developer", "HR Manager", "Chrome Lead", "QA Engineer",
+              "Sales/Marketing Executive", "Data Entry Clerk", "MLOps Engineer", "Search Quality Rater", "Ghostwriter"]
+    with session_scope() as s:
+        for t in titles:
+            found = [k for k in eligibility.TITLES if s.scalar(select(literal(t).op("~*")(eligibility.title_sql(k))))]
+            assert found == eligibility.title_kinds(t), t
+    assert "virtual-assistant" not in eligibility.title_kinds("Senior Vault Engineer")
+    assert "recruiter" not in eligibility.title_kinds("Chrome Lead")
+
+
+def test_saving_and_reworking_a_job_fills_who_may_apply():
+    row = quality.for_dict({"title": "Virtual Assistant", "company": "Acme", "raw_text": "Help our team.", "remote": True,
+                            "location": "Philippines (Remote)", "source": "himalayas", "is_hidden": False, "market": "other"})
+    assert row["open_to"] == ["ph"]
+    # A feed's whole list beats the three names its location shows, and survives a later rework.
+    full = eligibility.from_names(["Albania", "Algeria", "Angola", "Kenya", "Nigeria"])
+    jid = make_job(url="https://example.com/full", title="Writer", remote=True, source="himalayas", market="global",
+                   location="Albania, Algeria, Angola +2 more (Remote)", open_to=full, cities=[], raw_text="Write for us.")
+    with session_scope() as s:
+        quality.apply(s.get(Job, jid))
+    with session_scope() as s:
+        assert set(s.get(Job, jid).open_to) == {"al", "dz", "ao", "ke", "ng"}
+
+
+def _jobs(n, open_to, title="Virtual Assistant", **kw):
+    for i in range(n):
+        make_job(url=f"https://example.com/rc-{next(_seq)}", title=title, company=f"Co {next(_seq)}", remote=True, open_to=open_to,
+                 cities=[], location=kw.get("location", "Remote"), market=kw.get("market", "global"), role_category=kw.get("role", "operations"),
+                 source="himalayas", direct_email="")
+
+
+def test_country_page_lists_only_jobs_people_there_may_apply_to(client):
+    _jobs(4, ["*"])
+    _jobs(3, ["ph"], location="Philippines (Remote)", market="other")
+    _jobs(5, ["br"], location="Brazil (Remote)")
+    _jobs(6, [], location="Remote")
+    r = client.get("/remote-jobs-in/philippines/virtual-assistant")
+    assert r.status_code == 200 and 'name="robots"' not in r.text
+    assert "Remote virtual assistant jobs open to people in the Philippines" in r.text
+    assert "there are 7 remote virtual assistant jobs open to people in the Philippines" in r.text
+    assert "Brazil (Remote)" not in r.text
+    assert "$5 for 7 days or $10 for 30 days" in r.text and "no automatic renewal" in r.text
+    assert "₹99" in client.get("/remote-jobs-in/india").text
+    assert "there are 4 remote jobs open worldwide" in client.get("/remote-jobs-in/worldwide").text
+
+
+def test_a_country_page_that_only_repeats_the_worldwide_list_is_not_indexed(client):
+    _jobs(6, ["*"])
+    r = client.get("/remote-jobs-in/ghana/virtual-assistant")
+    assert r.status_code == 200 and "there are 6 remote" in r.text
+    assert '<meta name="robots" content="noindex,follow">' in r.text
+    assert "ghana/virtual-assistant" not in client.get("/sitemap.xml").text
+    assert 'name="robots"' not in client.get("/remote-jobs-in/worldwide/virtual-assistant").text
+
+
+def test_country_pages_are_linked_listed_and_thin_ones_are_not(client):
+    _jobs(5, ["*"])
+    _jobs(1, ["ng"], location="Nigeria (Remote)", market="other")
+    _jobs(2, ["*"], title="Graphic Designer", role="design")
+    page = client.get("/remote-jobs-in/nigeria").text
+    assert 'href="/remote-jobs-in/nigeria/virtual-assistant"' in page and 'href="/remote-jobs-in/kenya"' in page
+    assert "/remote-jobs-in/nigeria/graphic-design" not in page
+    assert '<meta name="robots" content="noindex,follow">' in client.get("/remote-jobs-in/nigeria/graphic-design").text
+    for where in ("/browse", "/remote-jobs"):
+        assert 'href="/remote-jobs-in/nigeria"' in client.get(where).text, where
+    sitemap = client.get("/sitemap.xml").text
+    assert "/remote-jobs-in/nigeria/virtual-assistant</loc>" in sitemap and "nigeria/graphic-design" not in sitemap
+    jid = make_job(url="https://example.com/va", title="Virtual Assistant", remote=True, open_to=["*"], location="Remote",
+                   cities=[], market="global", role_category="operations")
+    assert 'href="/remote-jobs-in/worldwide/virtual-assistant"' in client.get(f"/jobs/{jid}").text
+
+
+def test_unknown_countries_and_titles_are_404(client):
+    for path in ("/remote-jobs-in/atlantis", "/remote-jobs-in/nigeria/astronaut", "/remote-jobs-in/us"):
+        assert client.get(path).status_code == 404, path
+
+
+def test_india_remote_page_no_longer_counts_jobs_for_brazil_only(client):
+    _jobs(3, ["br"], title="Backend Engineer", role="software", location="Brazil (Remote)")
+    _jobs(3, ["*"], title="Backend Engineer", role="software")
+    assert "there are 3 remote software jobs open to people in India" in client.get("/remote-jobs/software/india").text
+
+
+def test_llms_txt_names_the_pages_and_alerts_follow_them(client):
+    text = client.get("/llms.txt").text
+    assert "/remote-jobs-in/philippines/virtual-assistant" in text and "south-africa" in text and "customer-support" in text
+    from sonar.services import job_alerts
+
+    w = job_alerts.watch("/remote-jobs-in/kenya/writer")
+    assert w.path == "/remote-jobs-in/kenya/writer" and "Kenya" in w.label and w.filters["open_to"] == "kenya"
+    assert job_alerts.watch("/remote-jobs-in/atlantis") is None and job_alerts.watch("/remote-jobs-in/kenya/astronaut") is None

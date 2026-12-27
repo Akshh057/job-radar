@@ -23,7 +23,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from sonar import fields, payments, quality
+from sonar import eligibility, fields, payments, quality
 from sonar.models import AlertSubscription, Job, User
 from sonar.security import sign, unsign
 from sonar.services import mailer
@@ -89,6 +89,13 @@ def watch(path: str, exp: str = "", field: str = "", s: Optional[Session] = None
     elif head == "remote-jobs" and role and len(rest) == 2 and rest[1] in ("us", "europe"):
         label = f"Remote {d.lc(ROLE_LABELS[role])} jobs open to {d.REMOTE_FOR[rest[1]][1]}"
         filters = {"remote": True, "role": role, "open_to": rest[1]}
+    elif head == "remote-jobs-in" and rest and rest[0] != "india" and len(rest) <= 2 \
+            and (rest[0] == d.WORLDWIDE or rest[0] in eligibility.COUNTRIES) \
+            and (len(rest) == 1 or rest[1] in eligibility.TITLES):
+        label = d._remote_h1(*rest)
+        filters = {"remote": True, "open_to": rest[0]}
+        if len(rest) == 2:
+            filters["extra"] = Job.title.op("~*")(eligibility.title_sql(rest[1]))
     elif head == "jobs-in" and rest and len(rest) <= 2:
         city = CITY_SLUGS.get(rest[0], "")
         role = rest[1] if len(rest) == 2 else ""

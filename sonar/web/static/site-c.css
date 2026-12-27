@@ -505,6 +505,7 @@ body.is-list, body.job-page { --page: 1320px; }
 
 .list-about { margin-top: 4rem; }
 .lede-below { max-width: 68ch; margin: 0; font-size: 1rem; color: var(--ink-soft); }
+.lede-below + .lede-below { margin-top: .875rem; }
 
 @media (max-width: 760px) {
   .find-bar { flex-wrap: wrap; padding: .375rem; }

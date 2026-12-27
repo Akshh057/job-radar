@@ -1,0 +1,228 @@
+"""Where someone has to live to apply for a remote job.
+
+`open_to(...)` gives a list of country codes ("ph", "br"), or ["*"] when the job is open worldwide,
+or [] when nothing says who can apply. "Remote" alone proves nothing: We Work Remotely files many
+US-only jobs (Affirm, Reddit, Instacart) under "anywhere in the world", so a bare "Remote" only
+counts from feeds that state the countries a job is limited to, and never when the post itself
+says otherwise. A wrong "yes" wastes an applicant's evening; a missed job doesn't, so doubt means [].
+
+Stored in jobs.open_to by sonar.quality (bump its VERSION after changing a rule here).
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Iterable
+
+WORLD = "*"
+
+# code -> names as job feeds write them (lower case)
+_NAMES: dict[str, tuple[str, ...]] = {
+    "af": ("afghanistan",), "al": ("albania",), "dz": ("algeria",), "ad": ("andorra",), "ao": ("angola",),
+    "ar": ("argentina",), "am": ("armenia",), "au": ("australia",), "at": ("austria",), "az": ("azerbaijan",),
+    "bh": ("bahrain",), "bd": ("bangladesh",), "by": ("belarus",), "be": ("belgium",), "bz": ("belize",),
+    "bj": ("benin",), "bo": ("bolivia",), "ba": ("bosnia and herzegovina", "bosnia"), "bw": ("botswana",),
+    "br": ("brazil", "brasil"), "bg": ("bulgaria",), "bf": ("burkina faso",), "kh": ("cambodia",),
+    "cm": ("cameroon",), "ca": ("canada",), "cl": ("chile",), "cn": ("china",), "co": ("colombia",),
+    "cr": ("costa rica",), "hr": ("croatia",), "cy": ("cyprus",), "cz": ("czechia", "czech republic"),
+    "dk": ("denmark",), "do": ("dominican republic",), "ec": ("ecuador",), "eg": ("egypt",),
+    "sv": ("el salvador",), "ee": ("estonia",), "et": ("ethiopia",), "fi": ("finland",), "fr": ("france",),
+    "ge": ("georgia",), "de": ("germany",), "gh": ("ghana",), "gr": ("greece",), "gt": ("guatemala",),
+    "hn": ("honduras",), "hk": ("hong kong",), "hu": ("hungary",), "is": ("iceland",), "in": ("india",),
+    "id": ("indonesia",), "iq": ("iraq",), "ie": ("ireland",), "il": ("israel",), "it": ("italy",),
+    "ci": ("ivory coast", "côte d'ivoire", "cote d'ivoire"), "jm": ("jamaica",), "jp": ("japan",), "jo": ("jordan",),
+    "kz": ("kazakhstan",), "ke": ("kenya",), "kw": ("kuwait",), "lv": ("latvia",), "lb": ("lebanon",),
+    "lt": ("lithuania",), "lu": ("luxembourg",), "my": ("malaysia",), "mt": ("malta",), "mu": ("mauritius",),
+    "mx": ("mexico", "méxico"), "md": ("moldova",), "me": ("montenegro",), "ma": ("morocco",), "np": ("nepal",),
+    "nl": ("netherlands", "the netherlands"), "nz": ("new zealand",), "ni": ("nicaragua",), "ng": ("nigeria",),
+    "mk": ("north macedonia",), "no": ("norway",), "om": ("oman",), "pk": ("pakistan",), "pa": ("panama",),
+    "py": ("paraguay",), "pe": ("peru",), "ph": ("philippines",), "pl": ("poland",), "pt": ("portugal",),
+    "pr": ("puerto rico",), "qa": ("qatar",), "ro": ("romania",), "rw": ("rwanda",), "sa": ("saudi arabia",),
+    "sn": ("senegal",), "rs": ("serbia",), "sg": ("singapore",), "sk": ("slovakia",), "si": ("slovenia",),
+    "za": ("south africa",), "kr": ("south korea",), "es": ("spain",), "lk": ("sri lanka",), "se": ("sweden",),
+    "ch": ("switzerland",), "tw": ("taiwan",), "tz": ("tanzania",), "th": ("thailand",),
+    "tn": ("tunisia",), "tr": ("turkey", "türkiye", "turkiye"), "ug": ("uganda",), "ua": ("ukraine",),
+    "ae": ("united arab emirates", "uae", "dubai"), "gb": ("united kingdom", "uk", "england", "scotland", "london"),
+    "us": ("united states", "united states of america", "usa", "us", "u.s.", "u.s.a."),
+    "uy": ("uruguay",), "uz": ("uzbekistan",), "ve": ("venezuela",), "vn": ("vietnam",), "zm": ("zambia",),
+    "zw": ("zimbabwe",),
+}
+_CODE = {n: c for c, names in _NAMES.items() for n in names}
+
+EUROPE = ("al", "ad", "at", "ba", "be", "bg", "ch", "cy", "cz", "de", "dk", "ee", "es", "fi", "fr", "gb", "gr", "hr",
+          "hu", "ie", "is", "it", "lt", "lu", "lv", "md", "me", "mk", "mt", "nl", "no", "pl", "pt", "ro", "rs", "se",
+          "si", "sk", "ua")
+AFRICA = ("ao", "bf", "bj", "bw", "ci", "cm", "dz", "eg", "et", "gh", "ke", "ma", "mu", "ng", "rw", "sn", "tn", "tz",
+          "ug", "za", "zm", "zw")
+MIDDLE_EAST = ("ae", "bh", "eg", "il", "iq", "jo", "kw", "lb", "om", "qa", "sa", "tr")
+LATAM = ("ar", "bo", "br", "bz", "cl", "co", "cr", "do", "ec", "gt", "hn", "mx", "ni", "pa", "pe", "pr", "py", "sv",
+         "uy", "ve")
+ASIA = ("bd", "cn", "hk", "id", "in", "jp", "kh", "kr", "lk", "my", "np", "ph", "pk", "sg", "th", "tw", "vn")
+_REGIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    (r"emea", EUROPE + MIDDLE_EAST + AFRICA),
+    (r"europe(?:an union)?|eu", EUROPE),
+    (r"latam|latin america|south america", LATAM),
+    (r"apac|asia[- ]pacific", ASIA + ("au", "nz")),
+    (r"asia", ASIA),
+    (r"middle east|mena", MIDDLE_EAST),
+    (r"africa", AFRICA),
+    (r"north america", ("us", "ca")),
+)
+# Longest names first, so "south africa" isn't read as "africa" and "north macedonia" stays whole.
+_NAME_RE = re.compile(r"(?<![\w.])(" + "|".join(sorted(map(re.escape, _CODE), key=len, reverse=True)) + r")(?![\w])", re.I)
+_REGION_RES = [(re.compile(rf"\b(?:{p})\b", re.I), codes) for p, codes in _REGIONS]
+_WORLD_RE = re.compile(r"\b(?:worldwide|anywhere|global(?:ly)?)\b", re.I)
+# "US" in a sentence is often the word "us"; only capitals count there.
+_US_WORD = re.compile(r"(?<![\w.])us(?![\w])")
+
+# Feeds that list the countries a job is limited to, so no list means there is no limit.
+_LISTS_LIMITS = ("himalayas", "jobicy", "remotive")
+
+# A post that says outright it's open to the world. "Customers worldwide" must not match.
+_SAYS_WORLD = re.compile(
+    r"\bremote\W{0,4}(?:worldwide|anywhere in the world|global(?:ly)?\b(?!\s+\w+\s+(?:team|company|leader)))"
+    r"|\b(?:work|working|hire|hiring|apply|live|based|located)\s+(?:remotely\s+)?(?:from\s+)?anywhere in the world"
+    r"|\bopen (?:to (?:candidates|applicants|people)\s+)?(?:worldwide|globally|anywhere)"
+    r"|\blocation\s*:?\s*(?:remote\W{0,4})?(?:\(?work from anywhere|worldwide|anywhere in the world)",
+    re.I)
+
+# Words that limit where someone can apply from, whatever the feed's label says.
+_LIMITS = re.compile(
+    r"\b(?:candidates?|applicants?|position|role|job|roles|positions|you(?:['’]re| are)?|must be|must|need to be|open to|"
+    r"required to be|individuals|professionals|team members?|employees?)\b[^.\n]{0,60}"
+    r"\b(?:based|located|residing|resident|reside|resides|living|live|domiciled)\s+(?:and\s+\w+\s+)?(?:in|within)\b"
+    r"|^\W*(?:based|located)\s+(?:in|or near|near)\b"
+    r"|\b(?:authori[sz]ed|authori[sz]ation|eligible|eligibility|right|permitted|permission|permit) to work\b"
+    r"|\bwork (?:authori[sz]ation|permit|visa)\b|\bemployment eligibility\b|\be-?verify\b"
+    r"|\b(?:visa|immigration|employment) sponsorship\b|\bwithout sponsorship\b"
+    r"|\b(?:u\.?s\.?a?|uk|eu|canada|canadian|european|american|indian|filipino)[- ]*(?:only|based|residents?|citizens?|citizenship)\b"
+    r"|\blicen[sc]ed? (?:in|to practice)\b|\b(?:state|active) licen[sc]e|\bresidents? of\b|\bcitizenship\b|\bsecurity clearance\b|\bhybrid\b|\bon-?site\b"
+    r"|\b401\s*\(?k\)?|\bW-?2\b|\bat-will\b|\bequal opportunity employer[^.\n]{0,80}\bfederal\b"
+    r"|\bpay (?:range|transparency)[^.\n]{0,60}\b(?:colorado|california|new york|washington)\b"
+    r"|\b(?:from|within|in) an? (?:european|us|u\.s\.|american|north american|asian) time ?zone",
+    re.I | re.M)
+_US_PLACES = re.compile(
+    r"\b(?:NYC|New York|Bay Area|San Francisco|Los Angeles|Chicago|Boston|Texas|Dallas|Austin|Houston|Atlanta|Denver|Seattle|"
+    r"California|Florida|Colorado|Virginia|Pennsylvania|New Jersey|Ohio|Michigan|Illinois|Arizona|Washington|Midwest|Northeast|Southeast|Southwest|Pacific Northwest|FedRAMP|Federal|"
+    r"US|USA|U\.S\.)(?![\w])")
+
+
+def codes_in(text: str, *, sentence: bool = False) -> list[str]:
+    """Country codes named in a location ("Brazil (Remote)", "EMEA"). sentence: running text, where 'us' is a word."""
+    if sentence:
+        text = _US_WORD.sub(" ", text or "")
+    out: list[str] = []
+    rest = _NAME_RE.sub(lambda m: out.append(_CODE[m.group(1).lower()]) or " ", text or "")
+    for rx, codes in _REGION_RES:
+        if rx.search(rest):
+            out += codes
+            rest = rx.sub(" ", rest)
+    return list(dict.fromkeys(out))
+
+
+def from_names(names: Iterable[str]) -> list[str]:
+    """A feed's own list of countries, whole (the location text shows only the first few)."""
+    return sorted(codes_in(" ; ".join(str(n) for n in names)))
+
+
+def _english(text: str) -> bool:
+    """A long post written in another language is for people in the countries that speak it."""
+    words = re.findall(r"[a-zà-ÿ']+", text.lower()[:3000])
+    return len(words) < 60 or sum(w in ("the", "and", "of", "to", "with", "for", "in", "you", "a") for w in words) > len(words) * 0.08
+
+
+def open_to(*, remote: bool, location: str, source: str = "", title: str = "", text: str = "",
+            market: str = "") -> list[str]:
+    """market: the job's own market, for places known only by their city ("Bengaluru (Remote)")."""
+    if not remote:
+        return []
+    location = location or ""
+    # Hybrid means going in to an office, wherever the listing says "remote".
+    if re.search(r"\bhybrid\b|\bon-?site\b", f"{location} {title}", re.I):
+        return []
+    named = codes_in(location)
+    if named:
+        return sorted(named)
+    if market in ("india", "us"):
+        return list(MARKET_CODES[market])
+    if location and not re.search(r"\b(?:remote|worldwide|anywhere|global|home ?office)\b", location, re.I):
+        return []  # a place we don't know
+    if re.sub(r"\b(?:remote|worldwide|anywhere|globally|global|flexible|job|only|in|the|world|work|from|100%?)\b|[^\w]+", "",
+              location, flags=re.I):
+        return []  # "Berlin (Remote)", "Lagos, remote": a place we don't know the country of
+    body = (text or "").replace("’", "'")
+    world = bool(_WORLD_RE.search(location)) or source in _LISTS_LIMITS or bool(_SAYS_WORLD.search(f"{title}\n{body}"))
+    if not world:
+        return []
+    # "Account Executive (Argentina)", "Sales Manager, EMEA", "Director, NYC": the title knows better.
+    if _US_PLACES.search(title or ""):
+        return ["us"]
+    in_title = codes_in(title, sentence=True)
+    if in_title:
+        return sorted(in_title)
+    return [] if _LIMITS.search(body) or not _english(body) else [WORLD]
+
+
+# ---------------------------------------------------------------- countries with their own pages
+
+# slug -> (code, name in a sentence)
+COUNTRIES: dict[str, tuple[str, str]] = {
+    "philippines": ("ph", "the Philippines"), "nigeria": ("ng", "Nigeria"), "india": ("in", "India"),
+    "pakistan": ("pk", "Pakistan"), "kenya": ("ke", "Kenya"), "south-africa": ("za", "South Africa"),
+    "brazil": ("br", "Brazil"), "mexico": ("mx", "Mexico"), "colombia": ("co", "Colombia"),
+    "argentina": ("ar", "Argentina"), "peru": ("pe", "Peru"), "bangladesh": ("bd", "Bangladesh"),
+    "nepal": ("np", "Nepal"), "sri-lanka": ("lk", "Sri Lanka"), "indonesia": ("id", "Indonesia"),
+    "malaysia": ("my", "Malaysia"), "vietnam": ("vn", "Vietnam"), "ghana": ("gh", "Ghana"),
+    "egypt": ("eg", "Egypt"), "turkey": ("tr", "Turkey"), "united-arab-emirates": ("ae", "the UAE"),
+    "ukraine": ("ua", "Ukraine"), "canada": ("ca", "Canada"), "australia": ("au", "Australia"),
+}
+MARKET_CODES = {"india": ("in",), "us": ("us",), "europe": EUROPE}
+
+
+def codes_for(where: str) -> list[str]:
+    """The jobs.open_to values that let someone there apply. where: a market, a country slug, or 'worldwide'."""
+    if where == "worldwide":
+        return [WORLD]
+    codes = MARKET_CODES.get(where) or (COUNTRIES[where][0],)
+    return [WORLD, *codes]
+
+
+# Job titles people search for, slug -> (label, words in a title). The words are used by Postgres and
+# Python alike, so only plain regular expressions; both add the word boundaries.
+TITLES: dict[str, tuple[str, str]] = {
+    "virtual-assistant": ("virtual assistant", r"virtual (?:\w+ ){0,3}assistant|va"),
+    "customer-support": ("customer support", r"customer (?:support|service|care|experience)|(?:technical |product |it )?support (?:specialist|agent|representative|associate|engineer)|help ?desk"),
+    "data-entry": ("data entry", r"data entry|encoder|transcription(?:ist)?|transcriber"),
+    "ai-training": ("AI training", r"ai (?:\w+ ){0,3}train(?:er|ers|ing)|ai tutor|annotat(?:or|ors|ion)|(?:data|ai|llm|search|content) (?:label(?:l?er|l?ing)|evaluat(?:or|ion)|rater)"),
+    "writer": ("writing and editing", r"(?:\w+)?writ(?:er|ers|ing)|copy ?editor|editor|proofreader"),
+    "translator": ("translation", r"translat(?:or|ors|ion)|linguist|interpreter|locali[sz]ation"),
+    "teacher": ("teaching and tutoring", r"tutor|teacher|instructor"),
+    "social-media": ("social media", r"social media|community manager"),
+    "graphic-design": ("graphic design", r"graphic|visual designer|illustrator"),
+    "ui-ux-design": ("UI/UX design", r"ux|ui|product designer|web designer"),
+    "video-editor": ("video editing", r"video (?:\w+ )?(?:editor|editing|producer|production)|motion (?:graphics|designer)"),
+    "software-developer": ("software developer", r"(?:software|front-?end|back-?end|full[- ]?stack|web|mobile|ios|android|python|java|javascript|react|node|php|\.net|golang|ruby|wordpress|laravel) (?:\w+ )?(?:engineer|developer)|developer"),
+    "devops": ("DevOps and cloud", r"devops|sre|site reliability|(?:cloud|platform|infrastructure) engineer"),
+    "qa-tester": ("QA and testing", r"qa|quality assurance|tester|test engineer|sdet"),
+    "data-analyst": ("data analyst", r"data (?:\w+ )?(?:analyst|analytics)|(?:bi|business intelligence|reporting) (?:analyst|developer)"),
+    "data-engineer": ("data and machine learning", r"data (?:engineer|scientist|architect)|machine learning|ml|ai engineer|ai/ml"),
+    "product-manager": ("product manager", r"product (?:manager|owner)"),
+    "project-manager": ("project manager", r"(?:project|program) (?:\w+ )?(?:manager|coordinator)"),
+    "marketing": ("marketing", r"marketing|marketer|seo|media buyer|paid media|google ads|growth"),
+    "sales": ("sales", r"sales|account executive|business development|appointment setter|sdr|bdr|closer"),
+    "customer-success": ("customer success", r"customer success|account manager|client success"),
+    "accountant": ("accounting and bookkeeping", r"accountant|accounting|bookkeep(?:er|ing)|accounts (?:payable|receivable)|payroll"),
+    "executive-assistant": ("executive and admin assistant", r"(?:executive|administrative|admin|personal) assistant|office administrator"),
+    "recruiter": ("recruiting and HR", r"recruit(?:er|ers|ment|ing)|talent (?:acquisition|sourcer|partner)|hr|human resources"),
+    "operations": ("operations", r"operations"),
+}
+_TITLE_RES = {k: re.compile(rf"(?<!\w)(?:{p})(?!\w)", re.I) for k, (_, p) in TITLES.items()}
+
+
+def title_kinds(title: str) -> list[str]:
+    return [k for k, rx in _TITLE_RES.items() if rx.search(title or "")]
+
+
+def title_sql(kind: str) -> str:
+    """The same test for Postgres (~*)."""
+    return rf"(^|\W)(?:{TITLES[kind][1]})($|\W)"

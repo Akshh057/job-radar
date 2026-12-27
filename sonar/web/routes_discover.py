@@ -8,6 +8,8 @@ Families (all over the last 30 days, every level):
 
 - /india-jobs, /india-jobs/{role}, /us-jobs/{role}, /europe-jobs/{role}
 - /remote-jobs/{role} and /remote-jobs/{role}/{market}  (remote roles open to people in that market)
+- /remote-jobs-in/{country} and /remote-jobs-in/{country}/{title}, plus /remote-jobs-in/worldwide: remote jobs
+  someone living there may really apply to (sonar.eligibility), by the job titles people search for
 - /jobs-in/{city} and /jobs-in/{city}/{role}
 
 Pages with fewer than MIN_JOBS jobs still load but carry noindex and are left out of the hub and sitemap.
@@ -25,9 +27,11 @@ from fastapi import APIRouter, Depends, Request
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from sonar import eligibility, payments
 from sonar.db import get_db
 from sonar.markets import ALL_CITIES, CITIES_BY_MARKET
 from sonar.models import Job
+from sonar.settings import get_settings
 from sonar.web.deps import current_user, slugify
 from sonar.web.routes_public import CITY_SLUGS, ROLE_LABELS, _404, _job_where, _list, _recent
 
@@ -35,6 +39,8 @@ router = APIRouter()
 log = logging.getLogger("sonar.discover")
 
 MIN_JOBS = 3
+MIN_REMOTE = 5  # country pages share their worldwide jobs, so a page needs a little more to stand on
+WORLDWIDE = "worldwide"
 ROLES = [r for r in ROLE_LABELS if r != "other"]
 # market -> (path prefix, name used in "jobs in ...")
 PLACES = {"india": ("india-jobs", "India"), "us": ("us-jobs", "the US"), "europe": ("europe-jobs", "the UK & Europe")}
@@ -110,9 +116,7 @@ def _build(s: Session) -> dict[str, int]:
                 add(f"/{prefix}/{role}", n)
         if remote and role in ROLES:
             add(f"/remote-jobs/{role}", n)
-            # Worldwide remote jobs are open to people in every market too.
-            for m in (REMOTE_FOR if market == "global" else [market] if market in REMOTE_FOR else []):
-                add(f"/remote-jobs/{role}/{m}", n)
+    _count_open(s, add)
     # Counted the same way the city pages filter (the cities list), so the numbers match.
     city = func.unnest(Job.cities).label("city")
     sub = select(city, Job.role_category.label("role")).where(_recent(30), Job.rank > 0).subquery()
@@ -124,14 +128,48 @@ def _build(s: Session) -> dict[str, int]:
     return data
 
 
+def _count_open(s: Session, add) -> None:
+    """Remote jobs by who may apply: the market pages and the country pages. Counted the way the pages filter."""
+    markets = {m: set(eligibility.codes_for(m)) for m in REMOTE_FOR}
+    places = {WORLDWIDE: {eligibility.WORLD}, **{c: set(eligibility.codes_for(c)) for c in eligibility.COUNTRIES}}
+    titled: dict[str, int] = {}
+    own: set[str] = set()  # country + title pages with at least one job that names the country
+    for title, role, market, open_to in s.execute(
+            select(Job.title, Job.role_category, Job.market, Job.open_to)
+            .where(_recent(30), Job.rank > 0, Job.is_repeat.is_(False), Job.remote.is_(True))
+            .execution_options(yield_per=2000)):
+        codes = set(open_to or ())
+        if role in ROLES:
+            for m, want in markets.items():
+                if codes & want or (m == "europe" and market == "europe"):
+                    add(f"/remote-jobs/{role}/{m}", 1)
+        here = [p for p, want in places.items() if codes & want]
+        if here:
+            kinds = eligibility.title_kinds(title)
+            for p in here:
+                add(f"/remote-jobs-in/{p}", 1)
+                for k in kinds:
+                    path = f"/remote-jobs-in/{p}/{k}"
+                    titled[path] = titled.get(path, 0) + 1
+                    if p == WORLDWIDE or eligibility.WORLD not in codes:
+                        own.add(path)
+    # A country page that would only repeat the worldwide list isn't linked or indexed: that one is enough.
+    for path in own:
+        add(path, titled[path])
+
+
+def _enough(path: str) -> int:
+    return MIN_REMOTE if path.startswith("/remote-jobs-in/") else MIN_JOBS
+
+
 def live_pages(s: Session) -> list[str]:
     """Every landing page with enough jobs to be worth indexing."""
-    return [p for p, n in counts(s).items() if n >= MIN_JOBS]
+    return [p for p, n in counts(s).items() if n >= _enough(p)]
 
 
 def _link(c: dict, href: str, label: str) -> Optional[dict]:
     n = c.get(href, 0)
-    return {"href": href, "label": label, "count": n} if n >= MIN_JOBS else None
+    return {"href": href, "label": label, "count": n} if n >= _enough(href) else None
 
 
 def _group(title: str, links: list) -> Optional[dict]:
@@ -153,6 +191,7 @@ def hub(s: Session) -> list[dict]:
     for m, (_, who) in REMOTE_FOR.items():
         groups.append(_group(f"Remote jobs open to {who}",
                              [_link(c, f"/remote-jobs/{r}/{m}", f"Remote {lc(role_jobs(r))}") for r in ROLES]))
+    groups += remote_links(s)
     for m, (p, name) in PLACES.items():
         groups.append(_group(f"Jobs in {name} by role", [_link(c, f"/{p}/{r}", role_jobs(r)) for r in ROLES]))
     groups.append(_group("Jobs by city", [_link(c, f"/jobs-in/{slugify(x)}", x) for x in CITY_ORDER]))
@@ -184,6 +223,14 @@ def links_for_job(s: Session, job: Job) -> list[dict]:
         p, name = PLACES[job.market]
         if role:
             out.append(_link(c, f"/{p}/{role}", f"{role_jobs(role)} in {name}"))
+    if job.remote and job.open_to:
+        codes = set(job.open_to)
+        places = [WORLDWIDE] if eligibility.WORLD in codes else \
+            [p for p, (code, _) in eligibility.COUNTRIES.items() if code in codes][:2]
+        for p in places:
+            for k in eligibility.title_kinds(job.title)[:1]:
+                out.append(_link(c, f"/remote-jobs-in/{p}/{k}", _remote_h1(p, k)))
+            out.append(_link(c, f"/remote-jobs-in/{p}", _remote_h1(p)))
     if role and job.remote:
         if job.market in REMOTE_FOR:
             out.append(_link(c, f"/remote-jobs/{role}/{job.market}",
@@ -216,10 +263,10 @@ def _answer(s: Session, phrase: str, filters: dict, c: dict) -> str:
 
 
 def _page(request: Request, s: Session, user, *, path: str, h1: str, phrase: str, description: str,
-          related: list, **filters):
-    return _list(request, s, user, h1=h1, title=h1, description=description, canonical=path,
+          related: list, title: str = "", min_index: int = MIN_JOBS, notes: tuple = (), **filters):
+    return _list(request, s, user, h1=h1, title=title or h1, description=description, canonical=path, notes=notes,
                  answer=lambda c: _answer(s, phrase, filters, c), related=[g for g in related if g],
-                 min_index=MIN_JOBS, h1_count=True, **filters)
+                 min_index=min_index, h1_count=True, **filters)
 
 
 def _role_or_404(role: str) -> str:
@@ -312,6 +359,76 @@ def remote_role(request: Request, role: str, market: str = "", s: Session = Depe
                  description=f"Live count of {phrase}, found in hiring posts and company career pages minutes after "
                              f"they go up.",
                  related=related, remote=True, role=role, open_to=REMOTE_FOR[market][0] if market else "")
+
+
+# ---------------------------------------------------------------- remote jobs by country and job title
+
+def _remote_h1(place: str, kind: str = "") -> str:
+    what = f"Remote {eligibility.TITLES[kind][0]} jobs" if kind else "Remote jobs"
+    return f"{what} open worldwide" if place == WORLDWIDE else f"{what} open to people in {eligibility.COUNTRIES[place][1]}"
+
+
+def remote_links(s: Session) -> list[dict]:
+    """The country pages and the worldwide ones by job title (for /browse and /remote-jobs)."""
+    c = counts(s)
+    return [g for g in (
+        _group("Remote jobs by where you live",
+               [_link(c, f"/remote-jobs-in/{WORLDWIDE}", "Open worldwide")]
+               + [_link(c, f"/remote-jobs-in/{p}", f"Open to people in {name}")
+                  for p, (_, name) in eligibility.COUNTRIES.items()]),
+        _group("Remote jobs open worldwide, by job title",
+               [_link(c, f"/remote-jobs-in/{WORLDWIDE}/{k}", _cap(label)) for k, (label, _) in eligibility.TITLES.items()]),
+    ) if g]
+
+
+def _cap(label: str) -> str:
+    return label[:1].upper() + label[1:]
+
+
+def _remote_notes(place: str) -> tuple:
+    """How the list is chosen, and what applying costs, in plain words."""
+    st = get_settings()
+    name = "" if place == WORLDWIDE else eligibility.COUNTRIES[place][1]
+    who = ("Every job here says it is open worldwide, or comes from a feed that names no country limit."
+           if not name else
+           f"Every job here names {name} or its region, or is open worldwide.")
+    checked = (" We leave out jobs whose post asks you to live somewhere else or to already have the right to work there. "
+               "Read the post before you apply: employers can change their rules.")
+    week, month = ("pro_week", "pro_month") if place == "india" else ("pro_week_usd", "pro_month_usd")
+    free = (f"Reading every job is free. A free account opens {st.free_apply_links_per_week} company apply links a week. "
+            if st.free_apply_links_per_week else "Reading every job is free. ")
+    return (who + checked,
+            f"{free}Pro opens all of them: {payments.price(week)} for 7 days or {payments.price(month)} for 30 days, "
+            f"paid once, with no automatic renewal.")
+
+
+@router.get("/remote-jobs-in/{place}")
+@router.get("/remote-jobs-in/{place}/{kind}")
+def remote_in(request: Request, place: str, kind: str = "", s: Session = Depends(get_db), user=Depends(current_user)):
+    if place != WORLDWIDE and place not in eligibility.COUNTRIES or kind and kind not in eligibility.TITLES:
+        _404()
+    c = counts(s)
+    h1 = _remote_h1(place, kind)
+    path = f"/remote-jobs-in/{place}" + (f"/{kind}" if kind else "")
+    label = eligibility.TITLES[kind][0] if kind else ""
+    related = [
+        _group(("Other remote jobs" if kind else "Remote jobs") +
+               (" open worldwide" if place == WORLDWIDE else f" open to people in {eligibility.COUNTRIES[place][1]}"),
+               ([_link(c, f"/remote-jobs-in/{place}", "All of them")] if kind else [])
+               + [_link(c, f"/remote-jobs-in/{place}/{k}", _cap(lbl))
+                  for k, (lbl, _) in eligibility.TITLES.items() if k != kind]),
+        _group(f"Remote {label} jobs by where you live" if kind else "Remote jobs by where you live",
+               [_link(c, f"/remote-jobs-in/{p}" + (f"/{kind}" if kind else ""),
+                      "Open worldwide" if p == WORLDWIDE else _cap(eligibility.COUNTRIES[p][1].removeprefix("the ")))
+                for p in (WORLDWIDE, *eligibility.COUNTRIES) if p != place]),
+    ]
+    what = f"Remote and work from home {label + ' ' if label else ''}jobs"
+    where = "you can do from anywhere" if place == WORLDWIDE else f"you can apply to from {eligibility.COUNTRIES[place][1]}"
+    return _page(request, s, user, path=path, h1=h1, phrase=lc(h1), related=related,
+                 min_index=MIN_REMOTE if path in c else 10**9,
+                 description=f"{what} {where}. Each one names who can apply, or is open worldwide. Updated through the day.",
+                 notes=_remote_notes(place), remote=True, open_to=place,
+                 extra=Job.title.op("~*")(eligibility.title_sql(kind)) if kind else None)
 
 
 @router.get("/jobs-in/{city_slug}")

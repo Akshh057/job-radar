@@ -165,6 +165,7 @@ class Job(Base):
         Index("ix_jobs_role_posted", "role_category", desc("posted_at")),
         Index("ix_jobs_search", "search", postgresql_using="gin"),
         Index("ix_jobs_cities", "cities", postgresql_using="gin"),
+        Index("ix_jobs_open_to", "open_to", postgresql_using="gin"),
         Index("ix_jobs_dedupe", "dedupe_key", "posted_at"),
     )
 
@@ -178,6 +179,8 @@ class Job(Base):
     market: Mapped[str] = mapped_column(String(20), default="india")  # india | us | europe | global
     cities: Mapped[list[str]] = mapped_column(ARRAY(String), default=list)
     remote: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Remote jobs: country codes that may apply, or ["*"] for anywhere, [] when unknown (sonar.eligibility).
+    open_to: Mapped[list[str]] = mapped_column(ARRAY(String), default=list, server_default="{}")
     role_category: Mapped[str] = mapped_column(String(50), default="")
     job_type: Mapped[str] = mapped_column(String(20), default="")  # internship | full_time | contract
     level: Mapped[str] = mapped_column(String(20), default="")  # intern | fresher | experienced

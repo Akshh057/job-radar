@@ -236,6 +236,7 @@ def _listed_fallback(base: dict, raw: dict) -> dict:
         "min_years": min_years,
         "cities": cities,
         "remote": remote,
+        "open_to": raw.get("open_to") or [],
         "location": location[:200],
         "market": market,
         "skills": skills,
