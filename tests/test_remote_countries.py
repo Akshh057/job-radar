@@ -216,6 +216,16 @@ def test_a_country_typed_any_way_opens_its_page(client):
     assert client.get("/pricing").status_code == 200 and client.get("/blog").status_code == 200 and client.get("/healthz").json() == {"ok": True}  # real pages win
 
 
+def test_the_preview_card_never_names_the_crawlers_country(client):
+    for word in ("remote", "yourcountry"):
+        r = client.get(f"/{word}", headers={"cf-ipcountry": "US", "user-agent": "Twitterbot/1.0"}, follow_redirects=False)
+        assert r.status_code == 200 and "people in your country" in r.text and "the US" not in r.text, word
+        assert "summary_large_image" in r.text and "card-your-country.jpg" in r.text
+        r = client.get(f"/{word}", headers={"cf-ipcountry": "US", "user-agent": "ChatGPT-User/1.0"}, follow_redirects=False)
+        assert r.headers["location"] == "/remote-jobs-in/worldwide"
+    assert client.get("/static/card-your-country.jpg").status_code == 200
+
+
 def test_unknown_countries_and_titles_are_404(client):
     for path in ("/remote-jobs-in/atlantis", "/remote-jobs-in/nigeria/astronaut", "/remote-jobs-in/us"):
         assert client.get(path).status_code == 404, path

@@ -20,13 +20,14 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import threading
 import time
 from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -36,6 +37,7 @@ from sonar.markets import ALL_CITIES, CITIES_BY_MARKET
 from sonar.models import Job
 from sonar.settings import get_settings
 from sonar.web.deps import current_user, slugify
+from sonar.web.pagecache import is_bot
 from sonar.web.routes_public import CITY_SLUGS, ROLE_LABELS, _404, _job_where, _list, _not_closed, _recent, _still_open
 
 router = APIRouter()
@@ -508,10 +510,31 @@ def remote_in(request: Request, place: str, kind: str = "", s: Session = Depends
 _BY_CODE = {code.upper(): slug for slug, (code, _) in eligibility.COUNTRIES.items()}
 
 
+# Apps that fetch a link to draw its preview card. They visit from their own country (X from the US), and everyone
+# sees the same card, so it says "your country" rather than theirs.
+_PREVIEW = re.compile(r"twitterbot|facebookexternalhit|linkedinbot|slackbot|telegrambot|whatsapp|discordbot", re.I)
+
+
+def _card() -> HTMLResponse:
+    base = get_settings().base_url.rstrip("/")
+    title, text = "Remote jobs open to people in your country", "Only the remote jobs you can apply to from where you live."
+    tags = "".join(f'<meta property="{k}" content="{v}">' for k, v in (
+        ("og:site_name", get_settings().app_name), ("og:type", "website"), ("og:title", title), ("og:description", text),
+        ("og:image", f"{base}/static/card-your-country.jpg"), ("og:image:width", "1200"), ("og:image:height", "630")))
+    return HTMLResponse(
+        f'<!doctype html><html lang="en"><head><meta charset="utf-8"><title>{title}</title>{tags}'
+        f'<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="{title}">'
+        f'<meta name="twitter:description" content="{text}"><meta name="twitter:image" content="{base}/static/card-your-country.jpg">'
+        f'</head><body><a href="{base}/remote-jobs-in/{WORLDWIDE}">{title}</a></body></html>', headers={"Cache-Control": "private, no-store"})
+
+
 def _short(place: str):
     def go(request: Request):
+        if not place and _PREVIEW.search(request.headers.get("user-agent", "")):
+            return _card()
         # /remote is the visitor's own list: the jobs they can apply to from where they are (Cloudflare's country).
-        to = place or _BY_CODE.get((request.headers.get("cf-ipcountry") or "").upper(), WORLDWIDE)
+        # A crawler's own country says nothing about who will read the answer: it gets the worldwide list.
+        to = place or (WORLDWIDE if is_bot(request) else _BY_CODE.get((request.headers.get("cf-ipcountry") or "").upper(), WORLDWIDE))
         q = request.url.query
         return RedirectResponse(f"/remote-jobs-in/{to}" + (f"?{q}" if q else ""), 301 if place else 302,
                                 headers=None if place else {"Cache-Control": "private, no-store"})
