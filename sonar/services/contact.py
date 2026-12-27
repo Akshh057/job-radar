@@ -9,8 +9,8 @@ contact, and the link to the original post (which shows all of that).
 Career-page and job-board jobs show everything, but on the free plan their link goes through
 /jobs/{id}/go, which counts a few free opens a week (sonar.services.applies).
 
-FREE_CONTACTS lets each free account open that many hidden jobs' contacts, once ever (`open_free`).
-It is 0: only the people we emailed a free contact to still have one.
+Each free account also opens FREE_CONTACTS hidden jobs' contacts, once ever (`open_free`), so
+people can try it before they pay. There is no trial.
 
 `view(job, user)` returns the job as that person may see it. Everything that renders a job
 for someone (pages, JSON, alerts, the homepage) goes through it, so the contact never reaches

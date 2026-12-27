@@ -1,4 +1,5 @@
-"""FREE_CONTACTS: free accounts can open a hidden job's contact. Off by default; only people we emailed one keep it."""
+"""Each free account opens FREE_CONTACTS hidden jobs' contacts (3), once ever, in place of a Pro trial.
+Most tests here set it to 1, which is quicker to use up."""
 
 import pytest
 from fastapi.testclient import TestClient
@@ -91,20 +92,62 @@ def test_it_can_be_switched_off(client, monkeypatch):
     assert _clean(client.get(f"/jobs/{jid}/contact").text) == [] and _opens() == 0
 
 
-def test_off_by_default_and_the_page_goes_straight_to_the_price(client, monkeypatch):
-    from sonar.settings import Settings
-
-    assert Settings.model_fields["free_contacts"].default == 0
+def test_off_goes_straight_to_the_price(client, monkeypatch):
     monkeypatch.setattr(get_settings(), "free_contacts", 0)
     jid = _hidden_job()
     html = client.get(f"/jobs/{jid}").text
-    assert "See the contact ·" in html and "on us" not in html and 'action="/pay/guest"' in html
+    assert "See the contact ·" in html and "contacts free" not in html and 'action="/pay/guest"' in html
     r = client.get(f"/jobs/{jid}/contact", follow_redirects=False)  # an old link: no sign-in for nothing
     assert r.headers["location"] == f"/jobs/{jid}#apply"
-    assert "first contact is free" not in client.get(f"/login?next=/jobs/{jid}/contact").text
+
+
+def test_three_contacts_then_the_price_and_no_trial(client, monkeypatch):
+    from sonar.settings import Settings
+
+    assert Settings.model_fields["free_contacts"].default == 3 and Settings.model_fields["trial_days"].default == 0
+    monkeypatch.setattr(get_settings(), "free_contacts", 3)
+    jobs = [_hidden_job(), *_more(5)]
+    assert "Every account opens 3 contacts free." in client.get(f"/jobs/{jobs[0]}").text
+    assert "A free account opens 3 contacts" in client.get(f"/login?next=/jobs/{jobs[0]}/contact").text
+    make_student(email="free@example.com", name="Asha Rao")
+    login(client, "free@example.com", name="Asha Rao")
+    settings_page = client.get("/app/settings").text
+    assert "3 hidden job contacts</strong> free" in settings_page and "/app/settings/trial" not in settings_page
+    assert "You have 3 free contacts." in client.get(f"/jobs/{jobs[0]}").text
+    html = client.get(f"/jobs/{jobs[0]}/contact").text
+    assert "You can open 2 more." in html and "you have 2 free contacts left" in html
+    assert "after_free_contact" not in html and "See all" not in html  # no price while some are left
+    assert "You have 2 free contacts left." in client.get(f"/jobs/{jobs[1]}").text
+    assert "You can open 1 more." in client.get(f"/jobs/{jobs[1]}/contact").text
+    html = client.get(f"/jobs/{jobs[2]}/contact").text
+    assert "That was your last free contact." in html and "after_free_contact" in html and "See all 3 contacts" in html
+    html = client.get(f"/jobs/{jobs[3]}/contact").text
+    assert "hire2@co2.in" not in html and "used your free contacts" in html and "See the contact ·" in html
+    assert _opens() == 3
+    client.post("/app/settings/trial")
+    assert "hire2@co2.in" not in client.get(f"/jobs/{jobs[3]}").text  # an old trial form gives nothing
+
+
+def test_pages_say_three_contacts_and_no_trial(client, monkeypatch):
+    monkeypatch.setattr(get_settings(), "free_contacts", 3)
     for page in ("/", "/pricing", "/pricing.md", "/help", "/changelog", "/llms.txt"):
         text = client.get(page).text
-        assert "1 hidden job contact" not in text and "{free_contacts}" not in text and "0 hidden" not in text, page
+        assert "{free_contacts}" not in text and "{trial_days}" not in text and "0-day" not in text, page
+        assert "3 hidden job contacts" in text or "3 in all" in text, page
+
+
+def test_a_draft_opens_its_contact_and_comes_back(client, monkeypatch):
+    monkeypatch.setattr(get_settings(), "free_contacts", 3)
+    make_student(email="free@example.com", name="Asha Rao")
+    jid = _hidden_job()
+    login(client, "free@example.com", name="Asha Rao")
+    page = client.post(f"/app/jobs/{jid}/apply")
+    assert "See the address free" in page.text and "kabir.m@swiggy.in" not in page.text
+    aid = str(page.url).rstrip("/").split("/")[-1]
+    r = client.get(f"/jobs/{jid}/contact?draft={aid}", follow_redirects=False)
+    assert r.headers["location"] == f"/app/applications/{aid}"
+    page = client.get(r.headers["location"]).text
+    assert "kabir.m@swiggy.in" in page and "See the address free" not in page
 
 
 def test_people_we_emailed_one_still_have_it(client, monkeypatch):

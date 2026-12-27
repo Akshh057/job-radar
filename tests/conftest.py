@@ -7,6 +7,7 @@ os.environ["GROQ_API_KEY"] = ""
 os.environ["GOOGLE_CLIENT_ID"] = ""
 os.environ["GOOGLE_CLIENT_SECRET"] = ""
 os.environ["TELEGRAM_BOT_TOKEN"] = "test"
+os.environ["TRIAL_DAYS"] = "0"  # as live; a developer's .env may differ
 os.environ["UPLOAD_DIR"] = "/tmp/hiringsonar-test-uploads"
 
 import pytest

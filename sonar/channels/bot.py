@@ -37,7 +37,7 @@ HELP = (
     "I watch LinkedIn, X and HN for hiring posts and message you the ones that fit, minutes after they go up.\n\n"
     "Apply for me sends your resume from your own Gmail right away. Apply with me shows you the email first. "
     "Get a referral finds someone at the company who offers referrals.\n\n"
-    "Commands: jobs · status · plan · trial · pause · resume · help"
+    "Commands: jobs · status · plan · pause · resume · help"
 )
 
 

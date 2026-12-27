@@ -946,8 +946,9 @@ def job_apply_link(request: Request, job_id: str, s: Session = Depends(get_db), 
 
 
 @router.get("/jobs/{job_id}/contact")
-def job_contact(request: Request, job_id: str, s: Session = Depends(get_db), user=Depends(current_user)):
-    """Show a hidden job's contact with the account's free one (sonar.services.contact), signing in first if needed."""
+def job_contact(request: Request, job_id: str, draft: int = 0, s: Session = Depends(get_db), user=Depends(current_user)):
+    """Show a hidden job's contact with one of the account's free ones (sonar.services.contact), signing in
+    first if needed. ?draft=<application id> goes back to that draft."""
     job = s.get(Job, job_id) or _404()
     page = f"/jobs/{job.id}"
     headers = {"Cache-Control": "private, no-store", "X-Robots-Tag": "noindex, nofollow"}
@@ -957,8 +958,8 @@ def job_contact(request: Request, job_id: str, s: Session = Depends(get_db), use
         to = f"/login?next={page}/contact&ref=job-contact" if contact.free_left(None) else page + "#apply"
         return RedirectResponse(to, 303, headers=headers)
     if job.is_hidden and user.role == "student" and not contact.unlocked(user, job) and contact.open_free(s, user, job):
-        request.session["ph_event"] = {"name": "free_contact_opened", "props": {"market": job.market or ""}}
-    return RedirectResponse(page + "#apply", 303, headers=headers)
+        request.session["ph_event"] = {"name": "free_contact_opened", "props": {"market": job.market or "", "left": contact.free_left(user)}}
+    return RedirectResponse(f"/app/applications/{draft}" if draft > 0 else page + "#apply", 303, headers=headers)
 
 
 @router.get("/jobs/{job_id}/{slug}")

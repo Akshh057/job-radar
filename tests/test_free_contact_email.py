@@ -20,6 +20,7 @@ DAY = fce.LAUNCHED.replace(hour=6) + timedelta(days=1)
 def mail(monkeypatch):
     monkeypatch.setattr(fce, "GAP_SECONDS", 0)
     monkeypatch.setenv("FREE_CONTACTS", "1")
+    monkeypatch.setenv("FREE_CONTACT_EMAILS_PER_DAY", "70")
     monkeypatch.setenv("RESEND_API_KEY", "re_test")
     monkeypatch.setenv("EMAIL_FROM", "HiringSonar <hello@mail.example.com>")
     get_settings.cache_clear()

@@ -5,7 +5,7 @@ description: How {app} finds jobs, applies from your Gmail, gets referrals and e
 
 ## Is it free?
 
-Mostly. Reading every job, alerts, matches, referrals, resume tailoring and the tracker are free, and you can open {free_links} company apply links in any 7 days. [Pro](/pricing) opens all of them. The free plan sends up to {free_applies} applications a day for you; a {trial_days}-day unlimited trial needs no card and simply ends.
+Mostly. Reading every job, alerts, matches, referrals, resume tailoring and the tracker are free, and you can open {free_links} company apply links in any 7 days. [Pro](/pricing) opens all of them. The free plan sends up to {free_applies} applications a day for you, and opens {free_contacts} hidden job contacts in all.
 
 ## Does it send anything without asking me?
 
@@ -21,7 +21,7 @@ One permission: **send email as you**. We can't read any of your email, so when 
 
 ## What is a hidden job?
 
-An opening someone posted on LinkedIn or X ("we're hiring, DM me") instead of a job portal. Fewer people see them, so being early matters. Who posted it and how to reach them is part of [Pro](/pricing).
+An opening someone posted on LinkedIn or X ("we're hiring, DM me") instead of a job portal. Fewer people see them, so being early matters. Who posted it and how to reach them is part of [Pro](/pricing); a free account opens {free_contacts}.
 
 ## What about jobs on company career pages?
 

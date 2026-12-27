@@ -58,7 +58,7 @@ def test_signed_out_and_crawlers_see_the_job_but_not_the_contact(client):
         html = client.get(f"/jobs/{jid}", headers={"user-agent": ua}).text
         assert "Product Analyst Intern" in html and "₹40,000" in html
         assert _clean(html) == [], ua  # page, JSON-LD and the post's text
-        assert "Sign up to see the contact" in html and "Their email, straight from the post" in html
+        assert "See this contact free" in html and "Their email, straight from the post" in html
 
 
 def test_free_user_sees_the_lock_and_pro_sees_the_contact(client):
@@ -66,7 +66,7 @@ def test_free_user_sees_the_lock_and_pro_sees_the_contact(client):
     jid = _hidden_job()
     login(client, "free@example.com", name="Asha Rao")
     html = client.get(f"/jobs/{jid}").text
-    assert _clean(html) == [] and "Try Pro free for" in html and "Write my application" in html
+    assert _clean(html) == [] and "You have 3 free contacts." in html and "Write my application" in html
     _pro(uid)
     html = client.get(f"/jobs/{jid}").text
     assert "kabir.m@swiggy.in" in html and "Kabir Mehta" in html and "linkedin.com/posts/kabir" in html

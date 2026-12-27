@@ -7,7 +7,7 @@ Questions or something broken? Email {support_email}.
 
 ## December 2026
 
-**Hidden job contacts are part of Pro.** For a few days each free account could open one. If you opened yours, or we emailed you about it, you still have it. [Pro](/pricing) opens all of them.
+**{free_contacts} hidden job contacts free.** Every free account can now open {free_contacts}: who posted the job and how to reach them. This replaces the 24-hour Pro trial. [Pro](/pricing) opens all of them.
 
 **Email alerts for India.** Every India list and city page now has alerts by email too.
 

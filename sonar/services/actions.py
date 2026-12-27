@@ -106,7 +106,8 @@ def notify_matches(s, user_id: int, max_items: int = 3, digest: bool = False, ke
             ]
             links = [
                 {"label": "See the job", "url": f"{base_url}/jobs/{job.id}"},
-                {"label": "Unlock contact (Pro)", "url": f"{base_url}/app/settings?next=/jobs/{job.id}#plan"},
+                {"label": "See the contact free", "url": f"{base_url}/jobs/{job.id}/contact"} if contact.free_left(user)
+                else {"label": "Unlock contact (Pro)", "url": f"{base_url}/app/settings?next=/jobs/{job.id}#plan"},
             ]
         else:
             buttons = (
@@ -285,10 +286,10 @@ def send_application(app_id: int) -> None:
             enqueue(s, "send_application", {"application_id": app.id}, run_at=tomorrow,
                     dedupe_key=f"send_app_later:{app.id}")
             if plans.effective_plan(owner) == "free":
-                buttons = None if owner.trial_used else [{"label": "Try unlimited free", "data": "tr:"}]
+                buttons = None if not plans.trial_open(owner) else [{"label": "Try unlimited free", "data": "tr:"}]
                 notify(s, app.user_id, f"allowance:{app.user_id}:{now():%Y%m%d}",
                        f"That's today's {plans.daily_limit(owner)} free applications. The rest go out tomorrow morning."
-                       + ("" if owner.trial_used else
+                       + ("" if not plans.trial_open(owner) else
                           f" Want unlimited for {'24 hours' if get_settings().trial_days == 1 else f'{get_settings().trial_days} days'}? No card, it just ends.")
                        + f" Or invite a friend: +{get_settings().invite_bonus_applies} a day for each one who joins.",
                        buttons, links=[{"label": "Invite a friend", "url": f"{get_settings().base_url}/app/settings#invite"}])

@@ -46,6 +46,7 @@ def test_job_page_offers_paying_and_no_trial_at_the_lock(dodo, client):
 
 
 def test_trial_at_the_lock_comes_back_with_the_setting(dodo, client, monkeypatch):
+    monkeypatch.setenv("TRIAL_DAYS", "1")
     monkeypatch.setenv("TRIAL_AT_PAYWALL", "true")
     get_settings.cache_clear()
     make_student(email="trialon@example.com", chat=None)
@@ -63,7 +64,8 @@ def test_signed_out_visitors_see_the_real_price(dodo, client):
     assert "New accounts get Pro free" not in html
 
 
-def test_trial_is_still_offered_in_settings(dodo, client):
+def test_trial_can_be_offered_in_settings(dodo, client, monkeypatch):
+    monkeypatch.setattr(get_settings(), "trial_days", 1)
     make_student(email="settrial@example.com", chat=None)
     login(client, "settrial@example.com")
     assert 'action="/app/settings/trial"' in client.get("/app/settings").text
@@ -89,6 +91,7 @@ def test_no_trial_button_once_the_trial_is_used(dodo, client):
 
 def test_without_checkout_set_up_the_trial_stays_the_main_button(client, monkeypatch):
     monkeypatch.setenv("DODO_API_KEY", "")
+    monkeypatch.setenv("TRIAL_DAYS", "1")
     get_settings.cache_clear()
     make_student(email="nopay@example.com", chat=None)
     jid = _hidden_job()

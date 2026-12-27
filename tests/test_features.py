@@ -31,6 +31,7 @@ def test_apply_for_me_sends_without_a_draft_step(sent_telegram, monkeypatch):
 
 
 def test_free_allowance_then_trial_lifts_it(sent_telegram, monkeypatch):
+    monkeypatch.setattr(get_settings(), "trial_days", 1)
     monkeypatch.setattr(get_settings(), "free_applies_per_day", 0)
     uid = make_student(gmail=True)
     job_id = make_job()

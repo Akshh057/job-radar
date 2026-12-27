@@ -87,7 +87,9 @@ def test_trial_and_checkout_return_to_the_locked_job(dodo_both, monkeypatch):
     assert r_ret.status_code == 303 and r_ret.headers["location"] == f"/jobs/{jid}"
 
 
-def test_sidebar_upgrade_cta_trial_countdown_and_matches_lock_chip():
+def test_sidebar_upgrade_cta_trial_countdown_and_matches_lock_chip(monkeypatch):
+    monkeypatch.setattr(get_settings(), "trial_days", 1)
+    monkeypatch.setattr(get_settings(), "free_contacts", 0)
     from sonar.web.app import create_app
 
     client = TestClient(create_app())
@@ -151,7 +153,7 @@ def test_telegram_jobs_command_resends_and_buttons_are_contextual(sent_telegram)
     assert len(first_batch) == 2
     locked_msg, board_msg = first_batch[0], first_batch[1]
     assert [b["label"] for b in locked_msg["buttons"]] == ["Write application", "Get a referral", "Skip"]
-    assert any("Unlock contact (Pro)" == l["label"] for l in locked_msg["links"])
+    assert {"label": "See the contact free", "url": f"{get_settings().base_url}/jobs/{jid}/contact"} in locked_msg["links"]
     assert [b["label"] for b in board_msg["buttons"]] == ["Get a referral", "Skip"]
     assert board_msg["links"][0]["label"] == "Open listing"
 

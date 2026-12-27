@@ -17,7 +17,7 @@
     <section class="pr-card" aria-labelledby="pr-free">
       <h2 id="pr-free">Free</h2>
       <p class="pr-price">{{ '₹0' if inr else '$0' }}</p>
-      <ul><li>Every job to read, with all filters</li><li>{{ settings().free_apply_links_per_week }} apply links a week</li>{% if settings().free_contacts %}<li>{{ settings().free_contacts }} hidden job contact, to see how it works</li>{% endif %}<li>One list of matches a day on Telegram</li><li>New jobs from any list by email, once a week</li><li>{{ settings().free_applies_per_day }} written applications a day</li><li>Referral finder, resume score and tracker</li></ul>
+      <ul><li>Every job to read, with all filters</li><li>{{ settings().free_apply_links_per_week }} apply links a week</li>{% if settings().free_contacts %}<li>{{ settings().free_contacts }} hidden job contacts in all</li>{% endif %}<li>One list of matches a day on Telegram</li><li>New jobs from any list by email, once a week</li><li>{{ settings().free_applies_per_day }} written applications a day</li><li>Referral finder, resume score and tracker</li></ul>
       {% if not user %}<a class="btn" rel="nofollow" href="/login?ref=pricing">Start free</a>{% else %}<a class="btn" href="/app">See your matches</a>{% endif %}
     </section>
     <section class="pr-card pr-pro" aria-labelledby="pr-pro">

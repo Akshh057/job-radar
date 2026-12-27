@@ -128,7 +128,8 @@ def test_paying_or_starting_the_trial_sends_waiting_matches(sent_telegram):
     assert _statuses() == {uid: "notified"}
 
 
-def test_starting_trial_in_bot_sends_waiting_matches(sent_telegram):
+def test_starting_trial_in_bot_sends_waiting_matches(sent_telegram, monkeypatch):
+    monkeypatch.setattr(get_settings(), "trial_days", 1)
     from sonar.channels import bot
     from sonar.channels.base import Inbound
 

@@ -141,7 +141,7 @@ class Settings(BaseSettings):
     # Job alerts by email (sonar.services.job_alerts). Resend's free tier is 100 emails a day in all.
     alert_emails_per_day: int = 60
     alert_confirms_per_day: int = 25
-    free_contact_emails_per_day: int = 70  # to sign-ups before 23 Dec 2026; leaves 30 of Resend's free 100 for sign-in codes; 0 stops it
+    free_contact_emails_per_day: int = 0  # off since 27 Dec 2026 (280 sent; its text says one contact, accounts now open 3)
     email_postal_address: str = ""  # shown at the foot of alert emails; US law asks for one in marketing email
     legal_entity: str = "HiringSonar"
     legal_city: str = "India"
@@ -160,11 +160,11 @@ class Settings(BaseSettings):
     # Career-page jobs: how many company apply links the free plan opens in any 7 days. 0 = no limit.
     free_apply_links_per_week: int = 3
     # Hidden jobs: how many posters' contacts each free account opens, once ever. 0 = none, Pro only.
-    # Was 1 from 23 to 27 Dec 2026: 134 people used it, 2 opened checkout, nobody paid.
-    free_contacts: int = 0
-    trial_days: int = 1
+    # 1 from 23 to 27 Dec 2026: 134 people used it, 2 opened checkout, nobody paid. 3 since, in place of the trial.
+    free_contacts: int = 3
+    trial_days: int = 0  # a no-card Pro trial. 0 = none (off since 27 Dec 2026: 17 used it, none paid)
     # Offer the free trial right at the contact lock too (job page, draft). Off: 17 trials there,
-    # 15 grabbed one contact in a minute and left, none paid. The trial stays on Settings/Matches.
+    # 15 grabbed one contact in a minute and left, none paid. Needs TRIAL_DAYS.
     trial_at_paywall: bool = False
     # Invite a friend: extra free applications a day for each invited friend who uploads a resume.
     invite_bonus_applies: int = 5

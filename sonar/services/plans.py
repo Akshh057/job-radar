@@ -2,7 +2,7 @@
 
 free       a daily allowance of applications sent through us (FREE_APPLIES_PER_DAY),
            plus INVITE_BONUS_APPLIES for each invited friend who uploaded a resume
-trial      unlimited for TRIAL_DAYS, started by the student, once, no card; it just expires
+trial      unlimited for TRIAL_DAYS, started by the student, once, no card; it just expires (0 = no trial)
 unlimited  paid; same as trial until plan_until
 
 Alerts: trial and unlimited get each match the minute it's found. Free gets one daily
@@ -52,9 +52,16 @@ def daily_limit(user: User) -> int:
     return s.max_auto_applies_per_day
 
 
+def trial_open(user: User) -> bool:
+    return get_settings().trial_days > 0 and not user.trial_used
+
+
 def start_trial(user: User) -> str:
     if effective_plan(user) != "free":
         return f"You're already on unlimited until {user.plan_until:%d %b}."
+    if get_settings().trial_days <= 0:
+        n = get_settings().free_contacts
+        return ("There's no Pro trial any more." + (f" Every free account opens {n} hidden job contacts instead." if n else ""))
     if user.trial_used:
         return "You've already used your free trial."
     days = get_settings().trial_days
