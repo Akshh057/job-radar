@@ -20,6 +20,7 @@ log = logging.getLogger("sonar.warm")
 EVERY = 2.5 * 3600
 PAUSE = 0.2  # between pages: about 2,000 of them in 10 to 15 minutes, leaving the server free for people
 _busy = threading.Lock()
+_counting = threading.Lock()
 
 
 def paths() -> list[str]:
@@ -27,7 +28,7 @@ def paths() -> list[str]:
     from sonar.web import routes_discover
 
     with session_scope() as s:
-        found = routes_discover._build(s)
+        found = routes_discover.counts(s)
     # The fullest pages first: they are the ones most likely to be asked for.
     return sorted((p for p, n in found.items() if n >= routes_discover._enough(p)), key=lambda p: -found[p])
 
@@ -51,6 +52,24 @@ def run(base: str, pause: float = PAUSE) -> int:
             time.sleep(pause)
     log.info("warmed %s pages", ok)
     return ok
+
+
+def count() -> None:
+    """Count the landing pages for the web process, in the background."""
+    if not get_settings().landing_counts_file or not _counting.acquire(blocking=False):
+        return
+
+    def work():
+        from sonar.web import routes_discover
+
+        try:
+            routes_discover.write_counts()
+        except Exception:
+            log.exception("could not count landing pages")
+        finally:
+            _counting.release()
+
+    threading.Thread(target=work, daemon=True).start()
 
 
 def start() -> None:

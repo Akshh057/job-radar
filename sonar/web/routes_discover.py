@@ -17,7 +17,9 @@ Pages with fewer than MIN_JOBS jobs still load but carry noindex and are left ou
 
 from __future__ import annotations
 
+import json
 import logging
+import os
 import threading
 import time
 from datetime import datetime, timezone
@@ -69,7 +71,7 @@ TTL = 600
 
 
 def clear_cache() -> None:
-    _CACHE.update(at=0.0, data=None, busy=False)
+    _CACHE.update(at=0.0, data=None, busy=False, file=None)
 
 
 def counts(s: Session) -> dict[str, int]:
@@ -78,6 +80,8 @@ def counts(s: Session) -> dict[str, int]:
     Built once, then kept: after TTL seconds the old counts are still served while one background
     thread rebuilds them, so visitors never run these two big queries and they never pile up.
     """
+    if _from_file():
+        return _CACHE["data"]
     if _CACHE["data"] is None:
         with _LOCK:  # the first visits after a restart wait for one build instead of all running it
             if _CACHE["data"] is None:
@@ -88,6 +92,42 @@ def counts(s: Session) -> dict[str, int]:
                 _CACHE["busy"] = True
                 threading.Thread(target=_rebuild, daemon=True).start()
     return _CACHE["data"]
+
+
+FILE_OK = 3 * 3600  # older than this, the worker has stopped: count here instead
+
+
+def _from_file() -> bool:
+    """Take the worker's counts when they are there: counting reads every remote job's title, which is
+    seconds of work the web process shouldn't do while people wait, least of all right after a restart."""
+    path = get_settings().landing_counts_file
+    if not path:
+        return False
+    try:
+        at = os.stat(path).st_mtime
+        if time.time() - at > FILE_OK:
+            return False
+        if _CACHE.get("file") != at or _CACHE["data"] is None:
+            with open(path) as f:
+                _CACHE.update(data=json.load(f), file=at, at=time.monotonic())
+        return True
+    except (OSError, ValueError):
+        return False
+
+
+def write_counts() -> int:
+    """The worker's half: count, then swap the file in whole."""
+    from sonar.db import session_scope
+
+    path = get_settings().landing_counts_file
+    if not path:
+        return 0
+    with session_scope() as s:
+        data = _build(s)
+    with open(path + ".new", "w") as f:
+        json.dump(data, f)
+    os.replace(path + ".new", path)
+    return len(data)
 
 
 def _rebuild() -> None:

@@ -222,3 +222,19 @@ def test_llms_txt_names_the_pages_and_alerts_follow_them(client):
     w = job_alerts.watch("/remote-jobs-in/kenya/writer")
     assert w.path == "/remote-jobs-in/kenya/writer" and "Kenya" in w.label and w.filters["open_to"] == "kenya"
     assert job_alerts.watch("/remote-jobs-in/atlantis") is None and job_alerts.watch("/remote-jobs-in/kenya/astronaut") is None
+
+
+def test_the_web_process_reads_the_workers_counts(client, tmp_path, monkeypatch):
+    from sonar.settings import get_settings
+    from sonar.web import routes_discover
+
+    f = tmp_path / "counts.json"
+    monkeypatch.setattr(get_settings(), "landing_counts_file", str(f))
+    _jobs(5, ["*"])
+    with session_scope() as s:
+        assert routes_discover.counts(s)["/remote-jobs-in/worldwide"] == 5  # no file yet: it counts itself
+    assert routes_discover.write_counts() > 0
+    monkeypatch.setattr(routes_discover, "_build", lambda s: 1 / 0)
+    routes_discover.clear_cache()
+    with session_scope() as s:
+        assert routes_discover.counts(s)["/remote-jobs-in/worldwide"] == 5

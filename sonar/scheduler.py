@@ -65,6 +65,9 @@ def run(tick: float = 10.0) -> None:
                 last["job_fields"] = now
             except Exception:
                 log.exception("could not fill job fields")
+        if now - last.get("landing_counts", -1e9) >= 900:
+            warm.count()
+            last["landing_counts"] = now
         if now - last.get("warm_pages", -1e9) >= warm.EVERY:  # landing pages ready for ChatGPT's visits
             warm.start()
             last["warm_pages"] = now

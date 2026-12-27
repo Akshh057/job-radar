@@ -134,6 +134,8 @@ class Settings(BaseSettings):
     page_cache_dir: str = "/tmp/hiringsonar-pages"
     # The web process's own address (http://127.0.0.1:8000): the worker keeps landing pages ready there. Empty = off.
     warm_pages_url: str = ""
+    # Where the worker leaves the landing page counts for the web process to read. Empty = the web process counts.
+    landing_counts_file: str = ""
 
     # Public pages (about, contact, legal). Fill these in before launch.
     support_email: str = "help@example.com"
