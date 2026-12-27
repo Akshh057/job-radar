@@ -260,7 +260,11 @@ def _query_jobs(s: Session, q: str = "", market: str = "", city: str = "", job_t
     a = select(Job.id, *[k.label(f"k{i}") for i, k in enumerate(keys)], ((nth - 1) / 2).label("turn"),
                senior.label("senior"), Job.posted_at.label("at"), in_co.label("in_co"), of_co.label("of_co")).where(where).subquery()
     shown = literal(True) if q else a.c.in_co <= PER_COMPANY
-    listed = total if q else (s.scalar(select(func.count()).select_from(a).where(shown)) or 0)
+    if q:
+        listed = total
+    else:  # how many rows are left after folding: a plain count per company, not the ranking all over again
+        per = select(func.count().label("n")).select_from(Job).where(where).group_by(who).subquery()
+        listed = int(s.scalar(select(func.sum(func.least(per.c.n, PER_COMPANY)))) or 0)
     by = [a.c[f"k{i}"] for i in range(len(keys))] + [a.c.turn]
     # Tech, no level picked: senior and other roles take turns, so neither crowds the other out.
     pos = func.row_number().over(partition_by=[*by, a.c.senior], order_by=[a.c.at.desc(), a.c.id])
