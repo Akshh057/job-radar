@@ -23,6 +23,20 @@ _busy = threading.Lock()
 _counting = threading.Lock()
 
 
+# Pages many others link to that are slow to build and aren't in the landing page counts.
+HUBS = ("/", "/jobs", "/remote-jobs", "/browse", "/hiring", "/funded-startups", "/hidden-jobs", "/us-hidden-jobs", "/new-grad-jobs",
+        "/fresher-jobs", "/remote-internships", "/off-campus-drives", "/visa-sponsorship-jobs", "/h1b-sponsors",
+        "/reports/us-new-grad-hiring", "/reports/us-new-grad-hiring.json", "/reports/fresher-hiring", "/reports/fresher-hiring.json")
+
+
+def hubs() -> list[str]:
+    from sonar.markets import INDIAN_CITIES, US_CITIES
+    from sonar.web.deps import slugify
+
+    return [*HUBS, *(f"/{p}/{slugify(c)}" for p in ("fresher-jobs", "internships", "reports/fresher-hiring") for c in sorted(INDIAN_CITIES)),
+            *(f"/{p}/{slugify(c)}" for p in ("new-grad-jobs", "reports/us-new-grad-hiring") for c in sorted(US_CITIES))]
+
+
 def paths() -> list[str]:
     from sonar.db import session_scope
     from sonar.web import routes_discover
@@ -40,7 +54,7 @@ def run(base: str, pause: float = PAUSE) -> int:
     headers = {"user-agent": "hiringsonar-page-cache", "host": site.netloc, "x-forwarded-proto": site.scheme}
     ok = failed = 0
     with httpx.Client(timeout=30, headers=headers) as c:
-        for p in paths():
+        for p in dict.fromkeys([*hubs(), *paths()]):
             try:
                 ok += c.get(base.rstrip("/") + p).status_code == 200
                 failed = 0

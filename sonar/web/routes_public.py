@@ -1200,7 +1200,9 @@ def report(request: Request, s: Session = Depends(get_db), user=Depends(current_
 
 @router.get("/reports/fresher-hiring/{city_slug}")
 def report_city(request: Request, city_slug: str, s: Session = Depends(get_db), user=Depends(current_user)):
-    city = CITY_SLUGS.get(city_slug) or _404()
+    city = CITY_SLUGS.get(city_slug)
+    if city not in INDIAN_CITIES:
+        _404()
     return _report(request, s, user, city=city, market="india")
 
 
@@ -1219,6 +1221,7 @@ def report_us_city(request: Request, city_slug: str, s: Session = Depends(get_db
 
 def _report(request: Request, s: Session, user, city: str, market: str = "india"):
     is_us = market == "us"
+    has_page = US_CITIES if is_us else INDIAN_CITIES  # a job can name other places ("India", "Berlin"): those have no page
     base = and_(_recent(30), Job.market == market)
     if city:
         base = and_(base, Job.cities.contains([city]))
@@ -1226,7 +1229,8 @@ def _report(request: Request, s: Session, user, city: str, market: str = "india"
     by_role = s.execute(select(Job.role_category, func.count()).where(base).group_by(Job.role_category)
                         .order_by(func.count().desc())).all()
     city_rows = [] if city else s.execute(select(func.unnest(Job.cities).label("c"), func.count()).where(base)
-                                          .group_by("c").order_by(func.count().desc()).limit(10)).all()
+                                          .group_by("c").order_by(func.count().desc()).limit(60)).all()
+    city_rows = [r for r in city_rows if r[0] in has_page][:10]
     by_type = dict(s.execute(select(Job.job_type, func.count()).where(base).group_by(Job.job_type)).all())
     companies = s.execute(select(Job.company, func.count()).where(base, Job.company != "")
                           .group_by(Job.company).having(func.count() >= 2).order_by(func.count().desc()).limit(15)).all()
@@ -1241,7 +1245,7 @@ def _report(request: Request, s: Session, user, city: str, market: str = "india"
     latest = s.scalars(select(Job).where(base).order_by(Job.posted_at.desc()).limit(6)).all() if city else []
     city_links = [c for c, n in s.execute(select(func.unnest(Job.cities).label("c"), func.count())
                                           .where(_recent(30), Job.market == market).group_by("c")
-                                          .order_by(func.count().desc()).limit(24)).all() if n >= 1 and c != city]
+                                          .order_by(func.count().desc()).limit(80)).all() if c in has_page and c != city][:24]
     report_base = "/reports/us-new-grad-hiring" if is_us else "/reports/fresher-hiring"
     jobs_base = "/new-grad-jobs" if is_us else "/fresher-jobs"
     return render(request, "report.html", {
@@ -1346,7 +1350,7 @@ def offline(request: Request):
 def robots():
     private = "Disallow: /app\nDisallow: /company\nDisallow: /auth\nDisallow: /login\nDisallow: /screen\nDisallow: /admin\nDisallow: /boost\nDisallow: /try\nDisallow: /jobs/*/go\nDisallow: /jobs/*/contact\n"
     ai = "".join(f"User-agent: {b}\nAllow: /\n{private}\n" for b in AI_BOTS)
-    return f"User-agent: *\n{private}\n{ai}Sitemap: {get_settings().base_url}/sitemap.xml\nSitemap: {get_settings().base_url}/sitemap-h1b.xml\n"
+    return f"User-agent: *\n{private}\n{ai}Sitemap: {get_settings().base_url}/sitemap.xml\nSitemap: {get_settings().base_url}/sitemap-jobs.xml\nSitemap: {get_settings().base_url}/sitemap-h1b.xml\n"
 
 
 @router.get("/sitemap.xml")
@@ -1381,7 +1385,7 @@ def sitemap(s: Session = Depends(get_db)):
         select(Job.company).where(_recent(60), Job.company != "").group_by(Job.company)
         .having(func.count() >= 3).order_by(func.count().desc()).limit(500))]
     for jid, title, company, posted_at in s.execute(
-        select(Job.id, Job.title, Job.company, Job.posted_at).where(_recent(30))
+        select(Job.id, Job.title, Job.company, Job.posted_at).where(_recent(30), *_shown())
         .order_by(Job.posted_at.desc()).limit(5000)
     ):
         lastmod = posted_at.date().isoformat() if posted_at else ""
@@ -1390,6 +1394,33 @@ def sitemap(s: Session = Depends(get_db)):
     seen: set[str] = set()
     urls = [(u, lm) for u, lm in urls if not (u in seen or seen.add(u))]
     return _sitemap_xml(urls)
+
+
+def _shown() -> tuple:
+    """The jobs our lists show: open, named company, each opening once."""
+    return _not_closed(), Job.rank > quality.UNLISTED, Job.company != "", Job.is_repeat.is_(False)
+
+
+# Job ids are random hex, so their first character cuts the jobs into 16 even files, far below the 50,000 a file may hold.
+_PARTS = "0123456789abcdef"
+
+
+@router.get("/sitemap-jobs.xml")
+def sitemap_jobs():
+    """Every open job. sitemap.xml has only the newest 5,000, a few hours' worth since the career pages came in."""
+    base = get_settings().base_url
+    body = "".join(f"<sitemap><loc>{base}/sitemap-jobs-{p}.xml</loc></sitemap>" for p in _PARTS)
+    return Response(f'<?xml version="1.0" encoding="UTF-8"?><sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{body}</sitemapindex>',
+                    media_type="application/xml")
+
+
+@router.get("/sitemap-jobs-{part}.xml")
+def sitemap_jobs_part(part: str, s: Session = Depends(get_db)):
+    if len(part) != 1 or part not in _PARTS:
+        _404()
+    rows = s.execute(select(Job.id, Job.title, Job.company, Job.posted_at)
+                     .where(func.left(Job.id, 1) == part, _still_open(), *_shown()).order_by(Job.posted_at.desc()).limit(50_000))
+    return _sitemap_xml([(f"/jobs/{i}/{slugify(t + ' ' + c)}", at.date().isoformat()) for i, t, c, at in rows])
 
 
 @router.get("/sitemap-h1b.xml")

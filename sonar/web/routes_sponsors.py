@@ -25,7 +25,7 @@ from sonar.db import get_db
 from sonar.markets import US_CITIES
 from sonar.models import Job
 from sonar.web.deps import current_user, render, slugify
-from sonar.web.routes_public import CITY_SLUGS, ROLE_LABELS, _404, _company_slug, _exp_where, _list, _recent
+from sonar.web.routes_public import CITY_SLUGS, ROLE_LABELS, _404, _company_slug, _exp_where, _list, _not_closed, _recent, _still_open
 
 router = APIRouter()
 
@@ -244,13 +244,15 @@ def company_hiring(request: Request, company_slug: str, s: Session = Depends(get
     cols = (Job.id, Job.company, Job.market, Job.visa, Job.posted_at, Job.cities, Job.role_category, Job.job_type, Job.is_hidden, Job.remote,
             Job.title, Job.open_to)
     tidy = and_(Job.rank > quality.UNLISTED, Job.is_repeat.is_(False))
-    # The last 30 days, like every other list. Older or untidy rows only when there is nothing better to show.
+    # Every open job, like every other list. Older or untidy rows only when there is nothing better to show.
     rows, days = [], 30
-    for days, extra in ((30, tidy), (60, tidy), (60, None)):
-        rows = s.execute(select(*cols).where(mine, _recent(days), *([] if extra is None else [extra]))
+    for days, which in ((90, and_(_still_open(), _not_closed(), tidy)), (60, and_(_recent(60), tidy)), (60, _recent(60))):
+        rows = s.execute(select(*cols).where(mine, which)
                          .order_by(Job.posted_at.desc()).limit(2000)).all()
         if rows:
             break
+    if rows and rows[-1].posted_at >= datetime.now(timezone.utc) - timedelta(days=30):
+        days = 30
     company = rows[0].company if rows else company_name(s, company_slug)
     rec = h1b.record(company) if company else None
     if not rows and not rec:

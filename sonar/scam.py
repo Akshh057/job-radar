@@ -36,9 +36,14 @@ _BIG_NAMES = re.compile(
     r"capgemini|hcl|meta|apple|oracle|kpmg|pwc|ey)\b", re.I)
 
 
-def scam_reasons(text: str, company: str = "", apply_email: str = "") -> list[str]:
+# On an employer's own career page these words mean something else: "crypto" is the product (OKX, Nubank), and
+# "refundable security deposit" is the employer warning people about fake recruiters (Red Bull).
+_POSTS_ONLY = {"asks the candidate to pay", "money or crypto scheme"}
+
+
+def scam_reasons(text: str, company: str = "", apply_email: str = "", career_page: bool = False) -> list[str]:
     """Reasons this post looks like a scam. Empty list means it passed."""
-    reasons = [why for why, rx in _RULES if rx.search(text or "")]
+    reasons = [why for why, rx in _RULES if rx.search(text or "") and not (career_page and why in _POSTS_ONLY)]
     # A household-name company recruiting through a free webmail address is the
     # classic fake-offer pattern. Small startups using Gmail are normal, so only
     # flag it for big names.

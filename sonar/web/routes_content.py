@@ -240,14 +240,40 @@ def _dataset_for_market(s: Session, market: str, window_label: str) -> JSONRespo
     }, headers={"Cache-Control": "public, max-age=600"})
 
 
+_DATA: dict[str, tuple[float, JSONResponse]] = {}  # market -> (when, answer): seven counts over every job take seconds
+_DATA_BUSY: set[str] = set()
+DATA_FRESH = 1800
+
+
+def _dataset(s: Session, market: str, window_label: str) -> JSONResponse:
+    """The last answer at once; when it is old, a new one is built behind it for the next visit."""
+    from sonar.db import session_scope
+
+    def build() -> None:
+        try:
+            with session_scope() as own:
+                _DATA[market] = (time.monotonic(), _dataset_for_market(own, market, window_label))
+        except Exception:
+            log.warning("could not rebuild the %s dataset", market, exc_info=True)
+        finally:
+            _DATA_BUSY.discard(market)
+
+    if market not in _DATA:
+        _DATA[market] = (time.monotonic(), _dataset_for_market(s, market, window_label))
+    elif time.monotonic() - _DATA[market][0] > DATA_FRESH and market not in _DATA_BUSY:
+        _DATA_BUSY.add(market)
+        threading.Thread(target=build, daemon=True).start()
+    return _DATA[market][1]
+
+
 @router.get("/reports/fresher-hiring.json")
 def dataset(s: Session = Depends(get_db)):
-    return _dataset_for_market(s, "india", "last 30 days, India")
+    return _dataset(s, "india", "last 30 days, India")
 
 
 @router.get("/reports/us-new-grad-hiring.json")
 def dataset_us(s: Session = Depends(get_db)):
-    return _dataset_for_market(s, "us", "last 30 days, United States")
+    return _dataset(s, "us", "last 30 days, United States")
 
 
 # ---------------------------------------------------------------- browse + role x city

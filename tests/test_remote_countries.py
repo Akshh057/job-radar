@@ -167,7 +167,8 @@ def test_warming_opens_the_fullest_pages_and_stops_when_the_site_is_down(client,
     assert paths[0].endswith(("/nigeria", "/nigeria/virtual-assistant", "/remote-jobs/operations")) and len(paths) == len(set(paths))
     opened = []
     monkeypatch.setattr(httpx.Client, "get", lambda self, url: opened.append(url) or httpx.Response(200))
-    assert warm.run("http://127.0.0.1:1", pause=0) == len(paths) == len(opened)
+    assert warm.run("http://127.0.0.1:1", pause=0) == len(opened) == len({*warm.hubs(), *paths})
+    assert opened[0].endswith(":1/") and any(u.endswith("/reports/us-new-grad-hiring") for u in opened)
 
     def down(self, url):
         opened.append(url)

@@ -39,10 +39,11 @@ def _schema():
 
 @pytest.fixture(autouse=True)
 def _clean():
-    from sonar.web.routes_content import _DRIVES_CACHE
+    from sonar.web.routes_content import _DATA, _DRIVES_CACHE
     from sonar.web.routes_public import clear_try_cache
 
     _DRIVES_CACHE.update(at=0.0, rows=None, busy=False)  # page cache must not carry jobs between tests
+    _DATA.clear()
     from sonar.web import routes_discover
 
     routes_discover.clear_cache()

@@ -267,12 +267,17 @@ def _listed_fallback(base: dict, raw: dict) -> dict:
     }
 
 
+# Systems that host employers' own career pages (sonar.sources.boards), not posts anyone can write.
+CAREER_PAGES = {"greenhouse", "lever", "ashby", "smartrecruiters", "workable", "recruitee", "oracle"}
+
+
 def build_job(raw: dict, max_age_days: float) -> Optional[dict]:
     """Turn a raw post into a job row, or None if it isn't a real, safe opening."""
     job = _build_job(raw, max_age_days)
     if job is None:
         return None
-    reasons = scam_reasons(job["raw_text"], job.get("company", ""), job.get("direct_email", ""))
+    reasons = scam_reasons(job["raw_text"], job.get("company", ""), job.get("direct_email", ""),
+                           career_page=job.get("source") in CAREER_PAGES)
     if reasons:
         log.info("dropped as scam (%s): %s", "; ".join(reasons), job["post_url"])
         return None

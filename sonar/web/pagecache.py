@@ -46,8 +46,9 @@ def _default_dir() -> str:
 
 
 DIR = _default_dir()
-# At most this many stored pages (about 8 KB each, so roughly 80 MB). Above it the oldest go first.
-MAX_FILES = 10_000
+# At most this many stored pages (about 8 KB each, so roughly 320 MB). Above it the oldest go first. It has to hold
+# every landing page (about 5,000) and six hours of crawlers' job pages, or the landing pages are thrown out.
+MAX_FILES = 40_000
 CLEAN_EVERY = 200  # writes between clean-ups
 
 _PATHS = re.compile(
@@ -55,7 +56,7 @@ _PATHS = re.compile(
     r"|funded-startups|india-jobs(?:/[\w-]+)?|(?:us|europe)-jobs/[\w-]+|remote-jobs/[\w-]+(?:/[\w-]+)?"
     r"|jobs-in/[\w-]+(?:/[\w-]+)?|remote-jobs-in/[\w-]+(?:/[\w-]+)?"
     r"|fresher-jobs(?:/[\w-]+)?|internships/[\w-]+|hiring(?:/[^/]+)?|roles/[\w-]+"
-    r"|reports/fresher-hiring(?:/[\w-]+)?|tools/stipend-calculator)$"
+    r"|reports/(?:fresher|us-new-grad)-hiring(?:/[\w-]+)?|tools/stipend-calculator)$"
 )
 # Job pages are kept only for crawlers: people's visits are counted on the page, so they always
 # go to the database. Crawlers (AI search reads tens of thousands of these) get the stored copy,
