@@ -363,7 +363,7 @@ def off_campus(request: Request, s: Session = Depends(get_db), user=Depends(curr
     today = sum(1 for r in table if r["latest"].date() == datetime.now(timezone.utc).date())
     from sonar.web import routes_discover
 
-    where = routes_discover.near(s, home="india", kinds=("entry-level", "internship"), seed=f"drives{datetime.now(timezone.utc):%j}")
+    where = routes_discover.near(s, home="india", kinds=("entry-level", "internship"), seed=f"drives{datetime.now(timezone.utc):%j%H}")  # ChatGPT's crawler is back every few hours
     return render(request, "drives.html", {"user": user, "where": where, "rows": table, "total": total, "cities": cities,
                                             "today": today, "updated": datetime.now(timezone.utc)})
 
