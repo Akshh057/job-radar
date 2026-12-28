@@ -102,7 +102,11 @@ def clean_company(name: str) -> str:
     return name
 
 
+_COORDINATES = re.compile(r"(?:\s*\|\s*-?\d{1,3}\.\d{3,})+\s*$")  # "Pittsboro, NC 27312 | 35.756142911 | -79.17"
+
+
 def _raw(source: str, company: str, title: str, location: str, url: str, desc: str, posted, entry=None, pay: str = "") -> dict:
+    location = _COORDINATES.sub("", location or "")
     return {
         "listed": True,
         # Only Indian entry-level roles are read by the AI: its free daily quota is needed for hiring

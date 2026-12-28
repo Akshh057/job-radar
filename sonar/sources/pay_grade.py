@@ -33,7 +33,7 @@ _LOW = re.compile(
     r"staff|workers?|advis[oe]rs?|key ?holders?)|key ?holders?|merchandis(?:er|ers|ing)|demonstrators?|brand ambassadors?|promoters?|"
     r"shop manager|store manager|assistant (?:store |restaurant |shop )managers?|assistant managers?(?= *(?:$|[(\d]|- *(?:distribution|store|restaurant)))|shift (?:lead\w*|manager|supervisor|runner)|"
     r"care (?:assistants?|workers?|givers?)|caregivers?|(?:home|personal|health ?care|nursing) (?:care )?(?:aides?|assistants?|attendants?)|"
-    r"support workers?|companions?|baby ?sitters?|nann(?:y|ies)|child ?care|daycare|"
+    r"cna|(?:certified )?nurs(?:e|ing)['’]?s? (?:aides?|assistants?)|direct support (?:professional|staff)|support workers?|companions?|baby ?sitters?|nann(?:y|ies)|child ?care|daycare|"
     r"behavior technicians?|rbt|security (?:guards?|officers?)|guards?|door supervisor|life ?guards?|"
     r"personal trainers?|fitness (?:counsel\w+|instructor|coach)|receptionists?|data entry|tele ?call(?:er|ers|ing)|telemarket\w*|"
     r"canvass\w*|door[- ]to[- ]door|seasonal|field interviewer|test drivers?|data collection|volunteers?|crossing guard|usher|"

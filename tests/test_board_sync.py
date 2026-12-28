@@ -107,14 +107,14 @@ def test_boards_file_has_no_repeats_and_loads():
 
 
 @pytest.mark.parametrize("title", ["Delivery Driver", "Cashier", "Verkäufer (m/w/d)", "Employé Commercial H/F", "Warehouse Associate",
-                                   "Assistant Manager", "Barista - Part Time", "Personal Trainer", "Care Assistant"])
+                                   "Assistant Manager", "Barista - Part Time", "Personal Trainer", "Care Assistant", "CNA (Certified Nurse Aide)", "Nursing Assistant"])
 def test_low_paid_work_is_left_out(title):
     assert not board_sync.wanted(title, "")
 
 
 @pytest.mark.parametrize("title", ["Senior Software Engineer", "Delivery Manager", "Retail Data Analyst", "Regional Information Security Officer",
                                    "Assistant Manager, Public Affairs", "Backend Programmer, Dedicated Server", "Account Executive",
-                                   "SAP Extended Warehouse Management SME", "Investment Banking Associate", "Product Marketing Manager"])
+                                   "SAP Extended Warehouse Management SME", "Investment Banking Associate", "Registered Nurse (RN)", "Nursing Manager", "Product Marketing Manager"])
 def test_good_jobs_are_kept(title):
     assert board_sync.wanted(title, "")
 
@@ -155,3 +155,7 @@ def test_workable_job_in_two_cities_is_one_job():
     http = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, json={"name": "Beta", "jobs": [row, {**row, "city": "Varna"}]})))
     job, = boards.workable("beta", http)
     assert (job["company"], job["location"]) == ("Beta", "Sofia, Bulgaria (remote)")
+
+
+def test_map_coordinates_are_cut_from_a_place():
+    assert boards._raw("greenhouse", "A", "Nurse", "Pittsboro, NC 27312 | 35.756142911 | -79.177", "u", "", None)["location"] == "Pittsboro, NC 27312"
