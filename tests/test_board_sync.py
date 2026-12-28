@@ -22,7 +22,7 @@ def _ago(days):
 POSTINGS = [
     {"id": "744000000000001", "name": "Java Developer", "releasedDate": _ago(2), "company": {"name": "Acme"},
      "location": {"country": "in", "fullLocation": "Pune, India"}},
-    {"id": "744000000000002", "name": "Store Manager", "releasedDate": _ago(60), "company": {"name": "Acme"},
+    {"id": "744000000000002", "name": "Finance Manager", "releasedDate": _ago(60), "company": {"name": "Acme"},
      "location": {"country": "ng", "fullLocation": "Lagos, Nigeria"}},
     {"id": "744000000000003", "name": "PHP Developer", "releasedDate": _ago(900), "company": {"name": "Acme"},
      "location": {"country": "in", "fullLocation": "Noida, India"}},
@@ -61,9 +61,9 @@ def test_saves_every_place_but_not_old_or_survey_adverts(web):
     assert board_sync.run()["added"] == 2
     with session_scope() as s:
         rows = {j.title: j for j in s.scalars(select(Job))}
-        assert set(rows) == {"Java Developer", "Store Manager"}
-        assert rows["Store Manager"].location == "Lagos, Nigeria"
-        assert rows["Store Manager"].market == "other"  # an office in Lagos is not a worldwide job
+        assert set(rows) == {"Java Developer", "Finance Manager"}
+        assert rows["Finance Manager"].location == "Lagos, Nigeria"
+        assert rows["Finance Manager"].market == "other"  # an office in Lagos is not a worldwide job
         assert "Build and run things" in rows["Java Developer"].raw_text
         assert not rows["Java Developer"].is_hidden
         # saved quietly: nobody is alerted and no search engine is pinged
@@ -85,10 +85,10 @@ def test_second_run_renews_without_reading_descriptions_again(web):
 
 def test_office_job_stays_listed_while_the_employer_lists_it(web, client):
     board_sync.run()
-    assert "Store Manager" in client.get("/jobs").text  # posted 60 days ago, still on the career page
+    assert "Finance Manager" in client.get("/jobs").text  # posted 60 days ago, still on the career page
     with session_scope() as s:
-        s.scalar(select(Job).where(Job.title == "Store Manager")).open_until = NOW - timedelta(hours=1)
-    assert "Store Manager" not in client.get("/jobs?q=store").text
+        s.scalar(select(Job).where(Job.title == "Finance Manager")).open_until = NOW - timedelta(hours=1)
+    assert "Finance Manager" not in client.get("/jobs?q=finance").text
 
 
 def test_recruitee_offer():
@@ -104,3 +104,16 @@ def test_boards_file_has_no_repeats_and_loads():
     more = boards.load_boards(boards.MORE_FILE)
     assert len(more) > 1000 and len(more) == len(set(more))
     assert not set(more) & set(boards.load_boards() + boards.load_boards(boards.REMOTE_FILE))
+
+
+@pytest.mark.parametrize("title", ["Delivery Driver", "Cashier", "Verkäufer (m/w/d)", "Employé Commercial H/F", "Warehouse Associate",
+                                   "Assistant Manager", "Barista - Part Time", "Personal Trainer", "Care Assistant"])
+def test_low_paid_work_is_left_out(title):
+    assert not board_sync.wanted(title, "")
+
+
+@pytest.mark.parametrize("title", ["Senior Software Engineer", "Delivery Manager", "Retail Data Analyst", "Regional Information Security Officer",
+                                   "Assistant Manager, Public Affairs", "Backend Programmer, Dedicated Server", "Account Executive",
+                                   "SAP Extended Warehouse Management SME", "Investment Banking Associate", "Product Marketing Manager"])
+def test_good_jobs_are_kept(title):
+    assert board_sync.wanted(title, "")

@@ -29,6 +29,7 @@ from sonar.db import session_scope
 from sonar.models import Job
 from sonar.services.backfill_remote import _save
 from sonar.sources import boards
+from sonar.sources.pay_grade import low_paid
 
 log = logging.getLogger("sonar.board_sync")
 
@@ -41,7 +42,7 @@ _LEAVE_OUT = re.compile(  # paid surveys and unpaid work dressed as jobs
 
 
 def wanted(title: str, location: str) -> bool:
-    return bool((title or "").strip()) and not _LEAVE_OUT.search(title)
+    return bool((title or "").strip()) and not _LEAVE_OUT.search(title) and not low_paid(title)
 
 
 class _Pace:
@@ -133,7 +134,8 @@ def _read(kind: str, name: str, client: httpx.Client, country: str, deadline: fl
 
 
 def all_boards() -> list[tuple[str, str]]:
-    return list(dict.fromkeys(b for f in (boards.BOARDS_FILE, boards.REMOTE_FILE, boards.MORE_FILE) for b in boards.load_boards(f)))
+    # Board names ignore case ("BoschGroup" and "boschgroup" are one company).
+    return list({(k, n.lower()): (k, n) for f in (boards.MORE_FILE, boards.REMOTE_FILE, boards.BOARDS_FILE) for k, n in boards.load_boards(f)}.values())
 
 
 def _tidy() -> None:
