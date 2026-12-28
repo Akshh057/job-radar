@@ -10,6 +10,7 @@ Boards to watch come from data/boards.txt, one per line:
     greenhouse:<board token>     e.g. greenhouse:razorpaysoftwareprivatelimited
     lever:<company>              e.g. lever:cred
     ashby:<board name>           e.g. ashby:zepto
+    oracle:<host>/<site>         e.g. oracle:eeho.fa.us2.oraclecloud.com/jobsearch (data/boards_more.txt only)
     smartrecruiters:<company id> e.g. smartrecruiters:Swiggy (case as in jobs.smartrecruiters.com URLs)
 """
 
@@ -55,7 +56,7 @@ def load_boards(path: Path = BOARDS_FILE) -> list[tuple[str, str]]:
         if ":" in line:
             kind, _, name = line.partition(":")
             name, _, real = name.partition("|")  # "ashby:lilt-production | LILT": Lever and Ashby don't give the name
-            if kind in FETCHERS and name.strip():
+            if (kind in FETCHERS or kind in PAGED) and name.strip():
                 out.append((kind, name.strip()))
                 if real.strip():
                     NAMES[(kind, name.strip())] = real.strip()
@@ -244,7 +245,27 @@ def recruitee(name: str, client: httpx.Client, keep=is_candidate) -> list[dict]:
     return out
 
 
-FETCHERS = {"recruitee": recruitee, "greenhouse": greenhouse, "lever": lever, "ashby": ashby, "smartrecruiters": smartrecruiters}
+def workable(name: str, client: httpx.Client, keep=is_candidate) -> list[dict]:
+    r = client.get(f"https://apply.workable.com/api/v1/widget/accounts/{name}", params={"details": "true"})
+    r.raise_for_status()
+    d, out, seen = r.json(), [], set()
+    for j in d.get("jobs", []):  # one row per city: the first one names the job
+        if j.get("url") in seen or not j.get("url"):
+            continue
+        seen.add(j["url"])
+        loc = ", ".join(x for x in (j.get("city"), j.get("state"), j.get("country")) if x)
+        if j.get("telecommuting"):
+            loc = f"{loc} (remote)".strip()
+        if keep(j.get("title", ""), loc):
+            out.append(_raw("workable", d.get("name") or name.title(), j["title"], loc, j["url"], j.get("description", ""),
+                            f"{j['published_on']}T00:00:00+00:00" if j.get("published_on") else None))
+    return out
+
+
+# Read whole by sonar.services.board_sync only: they need a call per job. An oracle name is "<host>/<site>".
+PAGED = ("smartrecruiters", "oracle")
+
+FETCHERS = {"workable": workable, "recruitee": recruitee, "greenhouse": greenhouse, "lever": lever, "ashby": ashby, "smartrecruiters": smartrecruiters}
 
 
 def is_remote_post(p: dict) -> bool:

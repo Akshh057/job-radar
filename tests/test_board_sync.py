@@ -117,3 +117,41 @@ def test_low_paid_work_is_left_out(title):
                                    "SAP Extended Warehouse Management SME", "Investment Banking Associate", "Product Marketing Manager"])
 def test_good_jobs_are_kept(title):
     assert board_sync.wanted(title, "")
+
+
+def test_oracle_site_is_read_whole_then_only_renewed(monkeypatch):
+    day = _ago(3)[:10]
+    calls = []
+
+    def answer(req):
+        calls.append(req.url.path.rsplit("/", 1)[-1])
+        if "Details" in req.url.path:
+            return httpx.Response(200, json={"items": [{"ExternalDescriptionStr": "<p>Run the ledger.</p>", "WorkplaceTypeCode": "ORA_REMOTE",
+                                                        "InternalResponsibilitiesStr": "staff only", "ExternalPostedStartDate": _ago(3)}]})
+        return httpx.Response(200, json={"items": [{"TotalJobsCount": 2, "requisitionList": [
+            {"Id": "77", "Title": "Finance Manager", "PostedDate": day, "PrimaryLocation": "PUNE, India",
+             "secondaryLocations": [{"Name": "Delhi, India"}]},
+            {"Id": "78", "Title": "Cashier", "PostedDate": day, "PrimaryLocation": "PUNE, India"}]}]})
+
+    real = httpx.Client
+    name = "abcd.fa.us2.oraclecloud.com/CX_1"
+    monkeypatch.setattr(board_sync.httpx, "Client", lambda **kw: real(transport=httpx.MockTransport(answer)))
+    monkeypatch.setattr(board_sync, "all_boards", lambda: [("oracle", name)])
+    monkeypatch.setitem(boards.NAMES, ("oracle", name), "Acme Bank")
+    assert board_sync.run()["added"] == 1
+    with session_scope() as s:
+        j = s.scalars(select(Job)).one()
+        assert (j.title, j.company, j.remote) == ("Finance Manager", "Acme Bank", True)
+        assert j.post_url == "https://abcd.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/77"
+        assert "Run the ledger" in j.raw_text and "staff only" not in j.raw_text and "Delhi" in j.location
+    calls.clear()
+    res = board_sync.run()
+    assert (res["added"], res["renewed"]) == (0, 1) and calls == ["recruitingCEJobRequisitions"]
+
+
+def test_workable_job_in_two_cities_is_one_job():
+    row = {"title": "Data Engineer", "url": "https://apply.workable.com/j/ABC", "city": "Sofia", "country": "Bulgaria",
+           "telecommuting": True, "published_on": "2026-12-20", "description": "<p>Pipelines</p>"}
+    http = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, json={"name": "Beta", "jobs": [row, {**row, "city": "Varna"}]})))
+    job, = boards.workable("beta", http)
+    assert (job["company"], job["location"]) == ("Beta", "Sofia, Bulgaria (remote)")

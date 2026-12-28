@@ -9,8 +9,8 @@ This is the other half: many more companies, once a day. Like backfill_remote it
 no alerts and no pings to search engines. Each run also renews `open_until` on the jobs an employer still lists;
 a job that has left its page is not renewed, so it drops off our lists four days later.
 
-SmartRecruiters needs one more call per new job for the description. Its public API allows 10 calls a second;
-we stay under that, and jobs we already have cost nothing.
+SmartRecruiters and Oracle need one more call per new job for the description. SmartRecruiters allows 10 calls a
+second and we stay under that; each Oracle site gets at most 5 a second. Jobs we already have cost nothing.
 """
 
 from __future__ import annotations
@@ -34,8 +34,13 @@ from sonar.sources.pay_grade import low_paid
 log = logging.getLogger("sonar.board_sync")
 
 BATCH = 400
+WORKERS = 4  # companies read at the same time
 SR_CALLS_PER_SECOND = 8
-_SR_ID = re.compile(r"/(\d{9,})(?:-|$|\?)")
+ORACLE_CALLS_PER_SECOND = 5  # to any one employer's site
+_JOB_NO = {  # a job's own number in its address
+    "smartrecruiters": re.compile(r"/(\d{9,})(?:-|$|\?)"),
+    "oracle": re.compile(r"^https://([^/]+)/.*/job/([^/?]+)"),
+}
 _LEAVE_OUT = re.compile(  # paid surveys and unpaid work dressed as jobs
     r"\b(?:research (?:panel|participants?)|paid (?:survey|research|focus group)|survey (?:taker|participant)|focus group|"
     r"opinion research|market research[- ]participant|(?:event|conference|hospice|unpaid)[\w ]* volunteers?|volunteer \(unpaid\))\b", re.I)
@@ -63,9 +68,9 @@ class _Pace:
 _sr_pace = _Pace(SR_CALLS_PER_SECOND)
 
 
-def _sr_get(client: httpx.Client, url: str, params: dict | None = None) -> dict:
+def _get(client: httpx.Client, pace: _Pace, url: str, params: dict | None = None) -> dict:
     for attempt in range(4):
-        _sr_pace.wait()
+        pace.wait()
         r = client.get(url, params=params)
         if r.status_code != 429:
             r.raise_for_status()
@@ -74,21 +79,20 @@ def _sr_get(client: httpx.Client, url: str, params: dict | None = None) -> dict:
     raise httpx.HTTPError(f"still told to slow down: {url}")
 
 
-def _sr_have(name: str) -> dict[str, str]:
-    """SmartRecruiters' own job number -> our id, for the jobs we have from this company."""
-    prefix = f"https://jobs.smartrecruiters.com/{name}/".lower()
+def _number(kind: str, url: str) -> str:
+    m = _JOB_NO[kind].search(url)
+    return "/".join(m.groups()) if m else ""
+
+
+def _known(kind: str) -> dict[str, str]:
+    """The employer's own job number -> our id, for every job we have from this system. Read once a run."""
     with session_scope() as s:
-        rows = s.execute(select(Job.id, Job.post_url).where(
-            Job.source == "smartrecruiters", Job.post_url.ilike(prefix.replace("_", r"\_") + "%"))).all()
-    return {m[1]: i for i, u in rows if (m := _SR_ID.search(u))}
+        rows = s.execute(select(Job.id, Job.post_url).where(Job.source == kind).execution_options(yield_per=5000))
+        return {n: i for i, u in rows if (n := _number(kind, u))}
 
 
-def _sr_item(name: str, j: dict, client: httpx.Client) -> dict | None:
-    try:
-        d = _sr_get(client, f"https://api.smartrecruiters.com/v1/companies/{name}/postings/{j['id']}")
-    except (httpx.HTTPError, ValueError) as e:
-        log.warning("smartrecruiters %s/%s: %s", name, j.get("id"), e)
-        return None
+def _sr_item(name: str, j: dict, client: httpx.Client, pace: _Pace) -> dict:
+    d = _get(client, pace, f"https://api.smartrecruiters.com/v1/companies/{name}/postings/{j['id']}")
     sections = (d.get("jobAd") or {}).get("sections") or {}
     desc = "".join(f"<h3>{(sections.get(k) or {}).get('title', '')}</h3>{(sections.get(k) or {}).get('text', '')}"
                    for k in ("jobDescription", "qualifications", "additionalInformation", "companyDescription"))
@@ -102,28 +106,73 @@ def _sr_item(name: str, j: dict, client: httpx.Client) -> dict | None:
                        j["name"], loc, url, desc, j.get("releasedDate"))
 
 
-def _smartrecruiters(name: str, client: httpx.Client, country: str, deadline: float):
-    """Yields lists of new jobs; renews the ones we have as it goes."""
-    base, offset, have = f"https://api.smartrecruiters.com/v1/companies/{name}/postings", 0, _sr_have(name)
-    with ThreadPoolExecutor(4) as pool:
+def _sr_page(name: str, client: httpx.Client, pace: _Pace, offset: int, country: str) -> tuple[list[dict], int]:
+    d = _get(client, pace, f"https://api.smartrecruiters.com/v1/companies/{name}/postings",
+             {"limit": 100, "offset": offset, **({"country": country} if country else {})})
+    return [{**j, "no": str(j["id"]), "title": j.get("name", ""), "at": j.get("releasedDate")} for j in d.get("content", [])], \
+        d.get("totalFound") or 0
+
+
+_ORACLE = "https://{}/hcmRestApi/resources/latest/recruitingCEJobRequisition"
+
+
+def _oracle_page(name: str, client: httpx.Client, pace: _Pace, offset: int, country: str) -> tuple[list[dict], int]:
+    host, _, site = name.partition("/")
+    d = (_get(client, pace, _ORACLE.format(host) + "s", {
+        "onlyData": "true", "expand": "requisitionList.secondaryLocations",
+        "finder": f"findReqs;siteNumber={site},limit=200,offset={offset},sortBy=POSTING_DATES_DESC"}).get("items") or [{}])[0]
+    return [{**j, "no": f"{host}/{j['Id']}", "title": j.get("Title", ""), "at": f"{j['PostedDate']}T00:00:00+00:00"}
+            for j in d.get("requisitionList") or [] if j.get("PostedDate")], d.get("TotalJobsCount") or 0
+
+
+def _oracle_item(name: str, j: dict, client: httpx.Client, pace: _Pace) -> dict:
+    host, _, site = name.partition("/")
+    d = (_get(client, pace, _ORACLE.format(host) + "Details", {
+        "onlyData": "true", "expand": "all", "finder": f'ById;Id="{j["Id"]}",siteNumber={site}'}).get("items") or [{}])[0]
+    # Only the fields the public page shows; the "Internal..." ones are for the employer's own staff.
+    desc = "".join(f"<p>{d[k]}</p>" for k in ("ExternalDescriptionStr", "ExternalResponsibilitiesStr", "ExternalQualificationsStr",
+                                             "CorporateDescriptionStr") if d.get(k))
+    more = [x.get("Name") for x in j.get("secondaryLocations") or [] if x.get("Name")]
+    loc = "; ".join(dict.fromkeys([j.get("PrimaryLocation") or "", *more]))[:180].strip("; ")
+    if (j.get("WorkplaceTypeCode") or d.get("WorkplaceTypeCode")) == "ORA_REMOTE" and "remote" not in loc.lower():
+        loc = f"{loc} (remote)".strip()
+    return boards._raw("oracle", boards.NAMES.get(("oracle", name)) or host.split(".")[0], j["title"], loc,
+                       f"https://{host}/hcmUI/CandidateExperience/en/sites/{site}/job/{j['Id']}",
+                       desc or j.get("ShortDescriptionStr") or "", d.get("ExternalPostedStartDate") or j["at"])
+
+
+_PAGED = {"smartrecruiters": (_sr_page, _sr_item, 100), "oracle": (_oracle_page, _oracle_item, 200)}
+
+
+def _paged(kind: str, name: str, client: httpx.Client, country: str, deadline: float, have: dict[str, str]):
+    """Yields each page's new jobs; renews the ones we have as it goes."""
+    page, item, size = _PAGED[kind]
+    pace, offset = _sr_pace if kind == "smartrecruiters" else _Pace(ORACLE_CALLS_PER_SECOND), 0
+
+    def full(j: dict) -> dict | None:
+        try:
+            return item(name, j, client, pace)
+        except (httpx.HTTPError, ValueError, KeyError) as e:
+            log.warning("%s %s %s: %s", kind, name, j["no"], str(e)[:120])
+            return None
+
+    with ThreadPoolExecutor(3) as pool:
         while time.monotonic() < deadline:
-            page = _sr_get(client, base, {"limit": 100, "offset": offset, **({"country": country} if country else {})})
-            rows = [j for j in page.get("content", []) if wanted(j.get("name", ""), "")
-                    and not boards._too_old(j.get("releasedDate"), boards.REMOTE_MAX_AGE)]
-            if still := [have[str(j["id"])] for j in rows if str(j["id"]) in have]:
+            rows, total = page(name, client, pace, offset, country)
+            rows = [j for j in rows if wanted(j["title"], "") and not boards._too_old(j["at"], boards.REMOTE_MAX_AGE)]
+            if still := [have[j["no"]] for j in rows if j["no"] in have]:
                 until = datetime.now(timezone.utc) + boards.SEEN_FOR
                 with session_scope() as s:
                     s.execute(update(Job), [{"id": i, "open_until": until} for i in still])
-            new = [j for j in rows if str(j["id"]) not in have]
-            yield [i for i in pool.map(lambda j: _sr_item(name, j, client), new) if i], len(still)
-            offset += 100
-            if offset >= (page.get("totalFound") or 0):
+            yield [i for i in pool.map(full, [j for j in rows if j["no"] not in have]) if i], len(still)
+            offset += size
+            if offset >= total:
                 return
 
 
-def _read(kind: str, name: str, client: httpx.Client, country: str, deadline: float):
-    if kind == "smartrecruiters":
-        yield from _smartrecruiters(name, client, country, deadline)
+def _read(kind: str, name: str, client: httpx.Client, country: str, deadline: float, have: dict[str, str]):
+    if kind in _PAGED:
+        yield from _paged(kind, name, client, country, deadline, have)
         return
     got = boards.FETCHERS[kind](name, client, wanted)
     if real := boards.NAMES.get((kind, name)):
@@ -150,32 +199,44 @@ def _tidy() -> None:
 
 
 def run(kind: str = "", country: str = "", limit: int = 0, minutes: float = 0) -> dict:
+    logging.getLogger("httpx").setLevel(logging.WARNING)  # a line per call would fill the server's log
     deadline = time.monotonic() + minutes * 60 if minutes else float("inf")
     todo = [b for b in all_boards() if not kind or b[0] == kind]
     todo = todo[:limit] if limit else todo
-    added = renewed = failed = done = tidied = 0
-    with httpx.Client(timeout=30, headers={"User-Agent": "HiringSonar/1.0 (job board)"}) as client:
-        for k, name in todo:
-            if time.monotonic() >= deadline:
-                break
-            here = 0
-            try:
-                for items, still in _read(k, name, client, country, deadline):
-                    renewed += still
-                    for p in items:
-                        p["entry"] = False  # read by rules: the free AI quota is for hiring posts
-                        p["whole_board"] = True
-                        p["raw_text"] = p["raw_text"].replace("\x00", "")  # Postgres refuses it
-                    for i in range(0, len(items), BATCH):
-                        a, f = _save(items[i:i + BATCH])
-                        here, renewed = here + a, renewed + f
-            except Exception as e:  # one dead board must not stop the rest
-                failed += 1
-                log.warning("board %s:%s failed: %s", k, name, str(e)[:200])
-            added, done = added + here, done + 1
-            if (added + renewed) // 50_000 > tidied:
-                tidied = (added + renewed) // 50_000
-                _tidy()
-            print(f"{done}/{len(todo)} {k}:{name} +{here:,} | added {added:,}, renewed {renewed:,}, failed {failed}", flush=True)
+    have = {k: _known(k) for k in _PAGED if any(b[0] == k for b in todo)}
+    n = {"boards": 0, "of": len(todo), "added": 0, "renewed": 0, "failed": 0}
+    lock, tidied = threading.Lock(), 0
+
+    def one(board: tuple[str, str]) -> None:
+        nonlocal tidied
+        if time.monotonic() >= deadline:
+            return
+        k, name = board
+        added = renewed = failed = 0
+        try:
+            for items, still in _read(k, name, client, country, deadline, have.get(k, {})):
+                renewed += still
+                for p in items:
+                    p["entry"] = False  # read by rules: the free AI quota is for hiring posts
+                    p["whole_board"] = True
+                    p["raw_text"] = p["raw_text"].replace("\x00", "")  # Postgres refuses it
+                for i in range(0, len(items), BATCH):
+                    a, f = _save(items[i:i + BATCH])
+                    added, renewed = added + a, renewed + f
+        except Exception as e:  # one dead board must not stop the rest
+            failed = 1
+            log.warning("board %s:%s failed: %s", k, name, str(e)[:200])
+        with lock:
+            n["boards"], n["added"], n["renewed"], n["failed"] = n["boards"] + 1, n["added"] + added, n["renewed"] + renewed, n["failed"] + failed
+            tidy = (n["added"] + n["renewed"]) // 50_000 > tidied
+            tidied += tidy
+            if added or n["boards"] % 50 == 0:
+                print(f"{n['boards']}/{len(todo)} {k}:{name} +{added:,} | added {n['added']:,}, renewed {n['renewed']:,}, "
+                      f"failed {n['failed']}", flush=True)
+        if tidy:
+            _tidy()
+
+    with httpx.Client(timeout=30, headers={"User-Agent": "HiringSonar/1.0 (job board)"}) as client, ThreadPoolExecutor(WORKERS) as pool:
+        list(pool.map(one, todo))
     _tidy()
-    return {"boards": done, "of": len(todo), "added": added, "renewed": renewed, "failed": failed}
+    return n
