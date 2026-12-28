@@ -99,6 +99,11 @@ def main() -> None:
     ix.add_argument("--limit", type=int, default=100)
     br = sub.add_parser("backfill-remote", help="read a remote job feed from end to end, once")
     br.add_argument("--pages", type=int, default=8000)
+    bs = sub.add_parser("sync-boards", help="read every company career page we know, whole, and save new jobs in bulk")
+    bs.add_argument("--kind", default="")
+    bs.add_argument("--country", default="", help="SmartRecruiters only: a two-letter country, e.g. in")
+    bs.add_argument("--limit", type=int, default=0)
+    bs.add_argument("--minutes", type=float, default=0)
     sub.add_parser("index-seo", help="ping IndexNow with US & Global SEO/GEO landing pages and blog posts")
     args = parser.parse_args()
 
@@ -214,6 +219,10 @@ def main() -> None:
         from sonar.services import backfill_remote
 
         print(backfill_remote.run(pages=args.pages))
+    elif args.cmd == "sync-boards":
+        from sonar.services import board_sync
+
+        print(board_sync.run(kind=args.kind, country=args.country, limit=args.limit, minutes=args.minutes))
     elif args.cmd == "index-seo":
         from sonar.services.google_indexing import index_seo_pages
 

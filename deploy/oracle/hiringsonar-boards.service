@@ -1,0 +1,16 @@
+[Unit]
+Description=HiringSonar: read every company career page we know
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=opc
+WorkingDirectory=/opt/hiringsonar
+EnvironmentFile=/opt/hiringsonar/.env
+ExecStart=/opt/hiringsonar/.venv/bin/python -m sonar sync-boards
+# The first run reads for hours; a daily run is mostly renewals. People using the site come first.
+TimeoutStartSec=infinity
+Nice=15
+IOSchedulingClass=idle
+MemoryHigh=900M

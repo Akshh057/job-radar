@@ -25,7 +25,7 @@ def test_city_role_page_answers_with_a_count_and_the_month(client):
     assert r.status_code == 200
     assert f"<title>4 Software jobs in Bengaluru ({month_year()})" in r.text
     assert '<span class="h1-count">4</span> Software jobs in Bengaluru' in r.text
-    assert "there are 4 software jobs in Bengaluru from the last 30 days" in r.text
+    assert "there are 4 software jobs in Bengaluru open now" in r.text
     assert "Hiring most: Acme and Zeta." in r.text
     assert 'name="robots"' not in r.text
     assert '/jobs-in/bengaluru/software">' in r.text  # canonical

@@ -1,0 +1,10 @@
+[Unit]
+Description=HiringSonar career pages, daily at 2 am India time
+# Jobs drop off the lists four days after they were last seen, so a missed day or two is fine.
+
+[Timer]
+OnCalendar=*-*-* 20:30:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -65,7 +65,7 @@ def _recent(days: int = 30):
 
 
 def _still_open():
-    """Remote jobs stay listed while their employer or feed says they are open, for up to three months."""
+    """Jobs stay listed while their employer or feed says they are open, for up to three months."""
     now = datetime.now(timezone.utc)
     return and_(Job.posted_at >= now - timedelta(days=90),
                 or_(Job.posted_at >= now - timedelta(days=30), Job.open_until > now))
@@ -134,7 +134,7 @@ def _job_where(s: Session, q: str = "", market: str = "", city: str = "", job_ty
     apply to, from the countries each job names (sonar.eligibility).
     """
     # No "Open role" rows, and no jobs that won't say who is hiring: nobody can judge those.
-    conds = [_still_open() if remote and days == 30 else _recent(days), _not_closed(), Job.rank > quality.UNLISTED, Job.company != ""]
+    conds = [_still_open() if days == 30 else _recent(days), _not_closed(), Job.rank > quality.UNLISTED, Job.company != ""]
     if not city:  # one opening posted for nine cities shows once here, and in each city's own list
         conds.append(Job.is_repeat.is_(False))
     if visa == "yes":  # the posting says it sponsors
@@ -346,7 +346,7 @@ def _list(request: Request, s: Session, user, *, h1: str, title: str, descriptio
                  for k, lbl in [("", "Any experience")] + [(k, v[0]) for k, v in quality.BANDS.items()]]
     posted_links = [{"key": k, "label": lbl, "count": counts.get(k, 0),
                      "href": request.url.path + ("?" + urlencode(other + ([("posted", k)] if k else [])) if other or k else "")}
-                    for k, lbl in [("", "Last 30 days")] + [(k, v[1]) for k, v in POSTED.items()]]
+                    for k, lbl in [("", "Any time")] + [(k, v[1]) for k, v in POSTED.items()]]
     no_visa = [(k, v) for k, v in kept if k != "visa"]
     visa_href = request.url.path + ("?" + urlencode(no_visa + ([] if visa_on else [("visa", "1")])) if no_visa or not visa_on else "")
     pager_prefix = (urlencode(kept) + "&") if kept else ""

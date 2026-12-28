@@ -4,7 +4,7 @@ AI search (ChatGPT, Perplexity, Claude) cites small pages that answer one questi
 like "348 remote software jobs open to people in India". Their crawlers follow links and mostly
 ignore sitemaps, so every page here is linked from /browse, from its sibling pages and from job pages.
 
-Families (all over the last 30 days, every level):
+Families (every open job, every level):
 
 - /india-jobs, /india-jobs/{role}, /us-jobs/{role}, /europe-jobs/{role}
 - /remote-jobs/{role} and /remote-jobs/{role}/{market}  (remote roles open to people in that market)
@@ -79,7 +79,7 @@ def clear_cache() -> None:
 
 
 def counts(s: Session) -> dict[str, int]:
-    """Path -> number of jobs in the last 30 days, for every landing page.
+    """Path -> number of open jobs, for every landing page.
 
     Built once, then kept: after TTL seconds the old counts are still served while one background
     thread rebuilds them, so visitors never run these two big queries and they never pile up.
@@ -153,7 +153,7 @@ def _build(s: Session) -> dict[str, int]:
         data[path] = data.get(path, 0) + n
 
     rows = s.execute(select(Job.market, Job.role_category, func.count())
-                     .where(_recent(30), _not_closed(), Job.company != "", Job.rank > 0, Job.is_repeat.is_(False)).group_by(Job.market, Job.role_category)).all()
+                     .where(_still_open(), _not_closed(), Job.company != "", Job.rank > 0, Job.is_repeat.is_(False)).group_by(Job.market, Job.role_category)).all()
     for market, role, n in rows:
         if market in PLACES:
             prefix = PLACES[market][0]
@@ -163,7 +163,7 @@ def _build(s: Session) -> dict[str, int]:
     _count_open(s, add)
     # Counted the same way the city pages filter (the cities list), so the numbers match.
     city = func.unnest(Job.cities).label("city")
-    sub = select(city, Job.role_category.label("role")).where(_recent(30), _not_closed(), Job.company != "", Job.rank > 0).subquery()
+    sub = select(city, Job.role_category.label("role")).where(_still_open(), _not_closed(), Job.company != "", Job.rank > 0).subquery()
     for c, role, n in s.execute(select(sub.c.city, sub.c.role, func.count()).group_by(sub.c.city, sub.c.role)).all():
         if c in ALL_CITIES:
             add(f"/jobs-in/{slugify(c)}", n)
@@ -301,13 +301,13 @@ def _answer(s: Session, phrase: str, filters: dict, c: dict) -> str:
     """
     total, day = c.get("", 0), c.get("24h", 0)
     if not total:
-        return f"No {phrase} were posted in the last 30 days. New posts arrive every few minutes."
+        return f"No {phrase} are open right now. New posts arrive every few minutes."
     where = _job_where(s, **filters)
     top = [co for co, _ in s.execute(
         select(Job.company, func.count()).where(where, Job.company != "")
         .group_by(Job.company).order_by(func.count().desc(), Job.company).limit(3)).all()]
     today = datetime.now(timezone.utc).strftime("%-d %B %Y")
-    text = (f"As of {today}, there are {total:,} {phrase} {'open now' if filters.get('remote') else 'from the last 30 days'}, "
+    text = (f"As of {today}, there are {total:,} {phrase} open now, "
             f"{day:,} of them posted in the last 24 hours.")
     if top:
         names = top[0] if len(top) == 1 else ", ".join(top[:-1]) + " and " + top[-1]

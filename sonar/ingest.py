@@ -232,6 +232,8 @@ def _listed_fallback(base: dict, raw: dict) -> dict:
     cities = extract_cities(location)
     remote = bool(raw.get("remote") or "remote" in location.lower())
     market = detect_market(location, cities, remote)
+    if raw.get("whole_board") and market == "global" and not remote:
+        market = "other"  # an office somewhere we have no page for, not a job open to the world
     skills = [str(s).strip().lower()[:40] for s in (raw.get("skills") or []) if str(s).strip()][:8]
     job_type = raw.get("job_type") or ("internship" if "intern" in low else "full_time")
     summary = (raw.get("summary") or f"{title} at {raw.get('company', '')}, {location}.").strip()[:500]

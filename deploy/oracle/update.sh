@@ -12,10 +12,11 @@ git archive --format=tar.gz main | ssh -i "$KEY" "$HOST" '
   .venv/bin/python -m sonar migrate
   # Install changed systemd units (e.g. CacheDirectory=hiringsonar-pages) and reload them.
   reload=
-  for u in hiringsonar-api.service hiringsonar-worker.service; do
+  for u in hiringsonar-api.service hiringsonar-worker.service hiringsonar-boards.service hiringsonar-boards.timer; do
     if ! cmp -s deploy/oracle/$u /etc/systemd/system/$u; then sudo cp deploy/oracle/$u /etc/systemd/system/$u; reload=1; fi
   done
   if [ -n "$reload" ]; then sudo systemctl daemon-reload; fi
+  sudo systemctl enable -q --now hiringsonar-boards.timer
   # Stored pages point at the old ?v= assets: clear both places PAGE_CACHE_DIR can be.
   sudo rm -rf /tmp/hiringsonar-pages/* /var/cache/hiringsonar-pages/*
   sudo systemctl restart hiringsonar-api hiringsonar-worker

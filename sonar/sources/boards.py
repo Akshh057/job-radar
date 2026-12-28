@@ -31,6 +31,7 @@ log = logging.getLogger("sonar.sources.boards")
 
 BOARDS_FILE = Path("data/boards.txt")
 REMOTE_FILE = Path("data/boards_remote.txt")  # same format; companies we read for their remote jobs only
+MORE_FILE = Path("data/boards_more.txt")  # same format; read once a day, every job in every place (sonar.services.board_sync)
 
 SEEN_FOR = timedelta(days=4)  # boards are read every few hours; four days covers an outage
 
@@ -121,7 +122,7 @@ def _raw(source: str, company: str, title: str, location: str, url: str, desc: s
     }
 
 
-def greenhouse(token: str, client: httpx.Client) -> list[dict]:
+def greenhouse(token: str, client: httpx.Client, keep=is_candidate) -> list[dict]:
     r = client.get(f"https://boards-api.greenhouse.io/v1/boards/{token}/jobs", params={"content": "true"})
     r.raise_for_status()
     company = token
@@ -129,13 +130,13 @@ def greenhouse(token: str, client: httpx.Client) -> list[dict]:
     for j in r.json().get("jobs", []):
         loc = (j.get("location") or {}).get("name", "")
         company = j.get("company_name") or company
-        if is_candidate(j.get("title", ""), loc):
+        if keep(j.get("title", ""), loc):
             out.append(_raw("greenhouse", company, j["title"], loc, j["absolute_url"], j.get("content", ""),
                             j.get("first_published") or j.get("updated_at")))
     return out
 
 
-def lever(name: str, client: httpx.Client) -> list[dict]:
+def lever(name: str, client: httpx.Client, keep=is_candidate) -> list[dict]:
     r = client.get(f"https://api.lever.co/v0/postings/{name}", params={"mode": "json"})
     r.raise_for_status()
     out = []
@@ -143,14 +144,14 @@ def lever(name: str, client: httpx.Client) -> list[dict]:
         loc = (j.get("categories") or {}).get("location", "") or ""
         if j.get("workplaceType") == "remote" and "remote" not in loc.lower():
             loc = f"{loc} (remote)".strip()
-        if is_candidate(j.get("text", ""), loc):
+        if keep(j.get("text", ""), loc):
             desc = (j.get("description") or "") + "".join(
                 f"<h3>{x.get('text', '')}</h3>{x.get('content', '')}" for x in j.get("lists", []))
             out.append(_raw("lever", name.title(), j["text"], loc, j["hostedUrl"], desc, j.get("createdAt")))
     return out
 
 
-def ashby(name: str, client: httpx.Client) -> list[dict]:
+def ashby(name: str, client: httpx.Client, keep=is_candidate) -> list[dict]:
     r = client.get(f"https://api.ashbyhq.com/posting-api/job-board/{name}", params={"includeCompensation": "true"})
     r.raise_for_status()
     out = []
@@ -161,7 +162,7 @@ def ashby(name: str, client: httpx.Client) -> list[dict]:
             loc = "; ".join([loc, *more])[:180]
         if j.get("isRemote") and "remote" not in loc.lower():
             loc = f"{loc} (remote)".strip() if loc else "Remote"
-        if is_candidate(j.get("title", ""), loc):
+        if keep(j.get("title", ""), loc):
             out.append(_raw("ashby", name.title(), j["title"], loc, j["jobUrl"],
                             j.get("descriptionHtml", ""), j.get("publishedAt"),
                             pay=(j.get("compensation") or {}).get("scrapeableCompensationSalarySummary") or ""))
@@ -222,7 +223,28 @@ def smartrecruiters(name: str, client: httpx.Client, known: set[str] | None = No
     return out
 
 
-FETCHERS = {"greenhouse": greenhouse, "lever": lever, "ashby": ashby, "smartrecruiters": smartrecruiters}
+_COUNTRY = {"DE": "Germany", "NL": "Netherlands", "FR": "France", "BE": "Belgium", "ES": "Spain", "IT": "Italy", "PL": "Poland",
+            "AT": "Austria", "CH": "Switzerland", "PT": "Portugal", "GB": "United Kingdom", "IN": "India", "US": "United States"}
+
+
+def recruitee(name: str, client: httpx.Client, keep=is_candidate) -> list[dict]:
+    r = client.get(f"https://{name}.recruitee.com/api/offers/")
+    r.raise_for_status()
+    out = []
+    for j in r.json().get("offers", []):
+        # "Bad Kreuznach, Rheinland-Pfalz, Deutschland": the country in English, so the job lands on the right lists
+        country = _COUNTRY.get((j.get("country_code") or "").upper()) or j.get("country")
+        loc = ", ".join(x for x in (j.get("city"), country) if x) or j.get("location") or ""
+        if j.get("remote") and "remote" not in loc.lower():
+            loc = f"{loc} (remote)".strip()
+        if keep(j.get("title", ""), loc):
+            out.append(_raw("recruitee", j.get("company_name") or name.title(), j["title"], loc, j["careers_url"],
+                            (j.get("description") or "") + (j.get("requirements") or ""),
+                            (j.get("published_at") or "").replace(" UTC", "+00:00").replace(" ", "T")))
+    return out
+
+
+FETCHERS = {"recruitee": recruitee, "greenhouse": greenhouse, "lever": lever, "ashby": ashby, "smartrecruiters": smartrecruiters}
 
 
 def is_remote_post(p: dict) -> bool:

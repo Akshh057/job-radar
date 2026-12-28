@@ -64,7 +64,7 @@ def test_us_and_europe_hubs_are_landing_pages(client):
         _job(market="us", cities=["New York"], location="New York")
     r = client.get("/us-jobs")
     assert r.status_code == 200
-    assert "there are 3 jobs in the US from the last 30 days" in r.text
+    assert "there are 3 jobs in the US open now" in r.text
     assert "posted today (" not in r.text
     site = client.get("/sitemap.xml").text
     assert site.count("/us-jobs</loc>") == 1 and site.count("/europe-jobs</loc>") == 1

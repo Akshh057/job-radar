@@ -32,7 +32,7 @@ def _save(items: list[dict]) -> tuple[int, int]:
     by_id = {ingest.job_id_for(i["post_url"]): i for i in items}
     with session_scope() as s:
         have = dict(s.execute(select(Job.id, Job.open_to).where(Job.id.in_(by_id))).all())
-        fix = [{"id": i, "open_until": by_id[i]["open_until"], "open_to": by_id[i]["open_to"] or list(have[i] or [])} for i in have]
+        fix = [{"id": i, "open_until": by_id[i]["open_until"], "open_to": by_id[i].get("open_to") or list(have[i] or [])} for i in have]
         if fix:
             s.execute(update(Job), fix)
         rows = []
