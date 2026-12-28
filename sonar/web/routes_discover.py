@@ -476,8 +476,9 @@ def near(s: Session, titles=(), codes=(), home: str = "", seed: str = "", kinds=
     named = turn([p for p, (code, _) in eligibility.COUNTRIES.items() if code in codes])[:3]
     rest = turn([p for p in eligibility.COUNTRIES if c.get(f"/remote-jobs-in/{p}", 0) >= MIN_SHARED])
     places = list(dict.fromkeys([*([home] if home else []), *named, WORLDWIDE, *rest]))
-    out = [_link(c, f"/remote-jobs-in/{p}/{k}", _remote_h1(p, k)) for p in places[:3] for k in kinds[:2]]
-    out += [_link(c, f"/remote-jobs-in/{p}", _remote_h1(p)) for p in places[:n]]
+    name = {p: "Worldwide" if p == WORLDWIDE else _cap(eligibility.COUNTRIES[p][1].removeprefix("the ")) for p in places}
+    out = [_link(c, f"/remote-jobs-in/{p}/{k}", f"{_cap(eligibility.TITLES[k][0])} jobs, {name[p]}") for p in places[:3] for k in kinds[:2]]
+    out += [_link(c, f"/remote-jobs-in/{p}", name[p]) for p in places[:n]]
     return _group("Remote jobs by where you live", [x for x in out if x][:n])
 
 
