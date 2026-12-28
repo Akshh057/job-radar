@@ -23,6 +23,8 @@ import os
 import re
 import threading
 import time
+import zlib
+from collections import Counter
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -270,11 +272,18 @@ def links_for_job(s: Session, job: Job) -> list[dict]:
     if job.remote and job.open_to:
         codes = set(job.open_to)
         places = [WORLDWIDE] if eligibility.WORLD in codes else \
-            [p for p, (code, _) in eligibility.COUNTRIES.items() if code in codes][:2]
+            [p for p, (code, _) in eligibility.COUNTRIES.items() if code in codes]
+        if len(places) > 2:  # a job open to many countries leads to different ones than the next job does
+            i = zlib.crc32(job.id.encode()) % len(places)
+            places = (places[i:] + places[:i])[:2]
         for p in places:
             for k in eligibility.title_kinds(job.title)[:3]:
                 out.append(_link(c, f"/remote-jobs-in/{p}/{k}", _remote_h1(p, k)))
             out.append(_link(c, f"/remote-jobs-in/{p}", _remote_h1(p)))
+    elif not job.remote and job.market in HOME:
+        p = HOME[job.market]
+        out += [_link(c, f"/remote-jobs-in/{p}/{k}", _remote_h1(p, k)) for k in eligibility.title_kinds(job.title)[:2]]
+        out.append(_link(c, f"/remote-jobs-in/{p}", _remote_h1(p)))
     if role and job.remote:
         if job.market in REMOTE_FOR:
             out.append(_link(c, f"/remote-jobs/{role}/{job.market}",
@@ -439,6 +448,39 @@ def remote_links(s: Session) -> list[dict]:
     ) if g]
 
 
+HOME = {"india": "india", "us": "united-states"}  # market -> its country page
+_ROLE_KINDS = {"software": ("software-developer", "web-developer"), "data": ("data-analyst", "data-scientist"),
+               "product": ("product-manager", "business-analyst"), "design": ("ui-ux-design", "graphic-design"),
+               "marketing": ("marketing", "social-media"), "sales": ("sales", "sales-development"),
+               "finance": ("accountant", "financial-analyst"), "operations": ("operations", "virtual-assistant"),
+               "growth": ("marketing", "digital-marketing"), "business": ("business-analyst", "sales"),
+               "consulting": ("business-analyst", "project-manager"), "hr": ("recruiter",), "content": ("writer", "content-writer")}
+
+
+def near(s: Session, titles=(), codes=(), home: str = "", seed: str = "", kinds=(), role: str = "", n: int = 10) -> Optional[dict]:
+    """Country pages close to what this page is about: its job titles, its country, and the countries its jobs take.
+
+    ChatGPT's crawler follows links in the body of a page and skips the footer (its log, 28 Dec 2026: none of the
+    footer's country links were read in 13 hours), so the pages it does read need these in the body. `seed` moves
+    the last places along from page to page, so together they reach every country.
+    """
+    c = counts(s)
+    kinds = list(kinds) or list(_ROLE_KINDS.get(role, ())) or \
+        [k for k, _ in Counter(k for t in titles for k in eligibility.title_kinds(t)).most_common(2)]
+    codes = set(codes)
+
+    def turn(xs: list) -> list:
+        i = zlib.crc32(seed.encode()) % len(xs) if xs else 0
+        return xs[i:] + xs[:i]
+
+    named = turn([p for p, (code, _) in eligibility.COUNTRIES.items() if code in codes])[:3]
+    rest = turn([p for p in eligibility.COUNTRIES if c.get(f"/remote-jobs-in/{p}", 0) >= MIN_SHARED])
+    places = list(dict.fromkeys([*([home] if home else []), *named, WORLDWIDE, *rest]))
+    out = [_link(c, f"/remote-jobs-in/{p}/{k}", _remote_h1(p, k)) for p in places[:3] for k in kinds[:2]]
+    out += [_link(c, f"/remote-jobs-in/{p}", _remote_h1(p)) for p in places[:n]]
+    return _group("Remote jobs by where you live", [x for x in out if x][:n])
+
+
 def _cap(label: str) -> str:
     return label[:1].upper() + label[1:]
 
@@ -581,6 +623,7 @@ def city_jobs(request: Request, city_slug: str, role: str = "", s: Session = Dep
         related.append(_group("Wider searches", [_link(c, f"/{p}/{role}", f"{role_jobs(role)} in {name}"),
                                                  _link(c, f"/remote-jobs/{role}/{market}",
                                                        f"Remote, open to {REMOTE_FOR[market][1]}")]))
+    related.append(near(s, home=HOME.get(market, ""), role=role, kinds=() if role else ("entry-level",), seed=path))
     phrase = lc(h1)
     return _page(request, s, user, path=path, h1=h1, phrase=phrase,
                  description=f"Live count of {phrase}, from LinkedIn and X hiring posts and company career pages. "

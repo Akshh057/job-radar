@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import threading
 import time
+from collections import Counter
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
@@ -229,10 +230,19 @@ def company_name(s: Session, slug: str) -> str:
 SHOWN = 60
 
 
+def _where_you_live(s: Session, rows: list, slug: str):
+    from sonar.web import routes_discover
+
+    markets = Counter(r.market for r in rows if r.market in routes_discover.HOME).most_common(1)
+    return routes_discover.near(s, titles=[r.title for r in rows[:200]], codes={x for r in rows for x in (r.open_to or [])},
+                                home=routes_discover.HOME[markets[0][0]] if markets else "", seed=slug)
+
+
 @router.get("/hiring/{company_slug}")
 def company_hiring(request: Request, company_slug: str, s: Session = Depends(get_db), user=Depends(current_user)):
     mine = and_(Job.company != "", company_is(company_slug))
-    cols = (Job.id, Job.company, Job.market, Job.visa, Job.posted_at, Job.cities, Job.role_category, Job.job_type, Job.is_hidden, Job.remote)
+    cols = (Job.id, Job.company, Job.market, Job.visa, Job.posted_at, Job.cities, Job.role_category, Job.job_type, Job.is_hidden, Job.remote,
+            Job.title, Job.open_to)
     tidy = and_(Job.rank > quality.UNLISTED, Job.is_repeat.is_(False))
     # The last 30 days, like every other list. Older or untidy rows only when there is nothing better to show.
     rows, days = [], 30
@@ -264,4 +274,5 @@ def company_hiring(request: Request, company_slug: str, s: Session = Depends(get
         "roles": sorted({ROLE_LABELS.get(r.role_category, "") for r in rows if r.role_category and r.role_category != "other"} - {""}),
         "interns": sum(1 for r in rows if r.job_type == "internship"),
         "hidden": sum(1 for r in rows if r.is_hidden), "remote": sum(1 for r in rows if r.remote),
+        "where": _where_you_live(s, rows, company_slug),
         "alert_path": f"/hiring/{company_slug}", "days": days, "updated": datetime.now(timezone.utc)})

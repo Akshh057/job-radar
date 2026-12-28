@@ -23,5 +23,11 @@
       <td>{{ r.latest|age }} ago</td><td>{{ r.count }}</td></tr>{% endfor %}</tbody>
   </table></div>
   {% else %}<div class="card"><p class="muted" style="margin:0">No drives found in the last 30 days yet.</p></div>{% endif %}
+  {% if where %}
+  <nav class="related" aria-label="{{ where.title }}"><section class="related-group">
+    <h2>{{ where.title }}</h2>
+    <ul class="chip-links">{% for l in where.links %}<li><a href="{{ l.href }}">{{ l.label }} <span class="n">{{ '{:,}'.format(l.count) }}</span></a></li>{% endfor %}</ul>
+  </section></nav>
+  {% endif %}
 </div>
 {% endblock %}

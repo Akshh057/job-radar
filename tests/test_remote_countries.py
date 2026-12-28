@@ -1,5 +1,6 @@
 """Remote jobs by where the person lives: who may apply, and the pages built on it."""
 
+import re
 import pytest
 
 from sonar import eligibility, quality
@@ -261,3 +262,30 @@ def test_the_web_process_reads_the_workers_counts(client, tmp_path, monkeypatch)
     routes_discover.clear_cache()
     with session_scope() as s:
         assert routes_discover.counts(s)["/remote-jobs-in/worldwide"] == 5
+
+
+def _body_links(html):
+    """Links in the body of a page: ChatGPT's crawler skips the footer."""
+    return set(re.findall(r'href="(/remote-jobs-in/[^"?]+)', html.split('<footer class="f"')[0]))
+
+
+def test_pages_ai_crawlers_read_link_to_country_pages_in_the_body(client):
+    from sonar.web import pagecache, routes_discover
+
+    _jobs(16, ["*"], title="Data Analyst", role="data")
+    _jobs(16, ["*"], title="Entry Level Associate")
+    _jobs(6, ["in"], title="Data Analyst", role="data", location="India (Remote)", market="india")
+    office = make_job(url="https://example.com/near-1", title="Data Analyst", company="Near Co", remote=False, open_to=[], cities=["Pune"],
+                      location="Pune", market="india", role_category="data", direct_email="")
+    with session_scope() as s:
+        assert set(eligibility.TITLES) >= {k for ks in routes_discover._ROLE_KINDS.values() for k in ks}
+        assert set(routes_discover._ROLE_KINDS) >= set(routes_discover.ROLES)
+        a, b = (routes_discover.near(s, home="india", seed=x)["links"] for x in ("one", "another"))
+        assert len(a) == len(b) == 10 and a != b  # the last places move on from page to page
+    routes_discover.clear_cache()
+    pagecache.clear()
+    assert {"/remote-jobs-in/india", "/remote-jobs-in/india/data-analyst"} <= _body_links(client.get(f"/jobs/{office}").text)
+    assert {"/remote-jobs-in/india", "/remote-jobs-in/india/data-analyst", "/remote-jobs-in/worldwide"} <= _body_links(client.get("/hiring/near-co").text)
+    for path in ("/off-campus-drives", "/fresher-jobs/pune", "/internships/pune", "/jobs-in/pune", "/jobs-in/pune/data", "/roles/data-jobs-in-pune"):
+        r = client.get(path)
+        assert r.status_code == 200 and len(_body_links(r.text)) >= 5, path

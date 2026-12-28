@@ -832,12 +832,20 @@ def remote_jobs(request: Request, s: Session = Depends(get_db), user=Depends(cur
                  canonical="/remote-jobs", related=routes_discover.remote_links(s), remote=True)
 
 
+def _where_you_live(s: Session, city: str, kinds: tuple, seed: str) -> list[dict]:
+    from sonar.web import routes_discover
+
+    g = routes_discover.near(s, home="india" if not city or city in INDIAN_CITIES else "", kinds=kinds, seed=seed)
+    return [g] if g else []
+
+
 @router.get("/internships/{city_slug}")
 def internships_city(request: Request, city_slug: str, s: Session = Depends(get_db), user=Depends(current_user)):
     city = CITY_SLUGS.get(city_slug) or _404()
     return _list(request, s, user, h1=f"Internships in {city}", title=f"Internships in {city}, posted today",
                  description=f"Hidden internships in {city} found in LinkedIn and X hiring posts, most before they reach job portals.",
-                 canonical=f"/internships/{city_slug}", city=city, job_type="internship")
+                 canonical=f"/internships/{city_slug}", city=city, job_type="internship",
+                 related=_where_you_live(s, city, ("internship", "entry-level"), f"internships{city_slug}"))
 
 
 @router.get("/remote-internships")
@@ -857,6 +865,7 @@ def fresher_jobs(request: Request, city_slug: Optional[str] = None, field: str =
                  canonical=f"/fresher-jobs/{city_slug}" if city_slug else "/fresher-jobs",
                  market="india" if (not city or city in INDIAN_CITIES) else "",
                  city=city, job_type="full_time", exp="0-1",
+                 related=_where_you_live(s, city, ("entry-level", "software-developer"), f"fresher{city_slug}"),
                  field=field if field in job_fields.LABELS else "")
 
 

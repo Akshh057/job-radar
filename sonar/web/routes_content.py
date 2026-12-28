@@ -275,10 +275,13 @@ def role_city(request: Request, combo: str, s: Session = Depends(get_db), user=D
         _404()
     city = CITY_SLUGS.get(city_slug) or _404()
     label = ROLE_LABELS[role]
+    from sonar.web import routes_discover
+
     return _list(request, s, user, h1=f"{label} jobs in {city} for freshers",
                  title=f"{label} jobs and internships in {city} for freshers",
                  description=f"Entry-level {label.lower()} jobs and internships in {city}, from hiring posts and career pages.",
-                 canonical=f"/roles/{combo}", role=role, city=city, exp="0-1")
+                 canonical=f"/roles/{combo}", role=role, city=city, exp="0-1",
+                 related=[x for x in [routes_discover.near(s, home="india" if city in INDIAN_CITIES else "", role=role, seed=combo)] if x])
 
 
 # ---------------------------------------------------------------- off-campus drives
@@ -358,7 +361,10 @@ def off_campus(request: Request, s: Session = Depends(get_db), user=Depends(curr
     total = sum(r["count"] for r in table)
     cities = len({c for r in table for c in r["where"].split(", ") if c})
     today = sum(1 for r in table if r["latest"].date() == datetime.now(timezone.utc).date())
-    return render(request, "drives.html", {"user": user, "rows": table, "total": total, "cities": cities,
+    from sonar.web import routes_discover
+
+    where = routes_discover.near(s, home="india", kinds=("entry-level", "internship"), seed=f"drives{datetime.now(timezone.utc):%j}")
+    return render(request, "drives.html", {"user": user, "where": where, "rows": table, "total": total, "cities": cities,
                                             "today": today, "updated": datetime.now(timezone.utc)})
 
 
