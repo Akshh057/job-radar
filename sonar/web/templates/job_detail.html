@@ -260,5 +260,19 @@
     <ul class="tip-list">{% for t in tips %}<li>{{ t }}</li>{% endfor %}</ul></details>
   </article>
 </div>
+{% if onward or near %}
+<div class="wrap"><div class="jd-next">
+  {% if onward %}
+  <section class="jd-alike" aria-labelledby="onward"><h2 class="sec-title" id="onward">{{ onward_title }}</h2>
+    <ul>{% for s in onward %}<li>{{ company_logo(s.company) }}<div><a href="/jobs/{{ s.id }}/{{ (s.title ~ ' ' ~ s.company)|slug }}">{{ s.title }}</a><span>{{ s.company }} · {{ s.posted_at|age }} ago</span></div></li>{% endfor %}</ul>
+  </section>
+  {% endif %}
+  {% if near %}
+  <nav aria-label="{{ near.title }}"><h2 class="sec-title">{{ near.title }}</h2>
+    <ul class="chip-links">{% for l in near.links %}<li><a href="{{ l.href }}">{{ l.label }} <span class="n">{{ '{:,}'.format(l.count) }}</span></a></li>{% endfor %}</ul>
+  </nav>
+  {% endif %}
+</div></div>
+{% endif %}
 <div class="jd-bar" data-apply-bar hidden><a class="btn btn-apply-hero" href="#apply">{{ "See who posted it" if job.contact_locked else "Apply for this role" }}</a></div>
 {% endblock %}

@@ -128,7 +128,7 @@ def indexnow_notify(urls: Iterable[str]) -> bool:
                 "keyLocation": f"{base}/{key}.txt",
                 "urlList": url_list[:10000],
             },
-            timeout=10,
+            timeout=30,
         )
         if r.status_code in (200, 202):
             return True
@@ -168,6 +168,32 @@ def index_recent_jobs(limit: int = 100) -> dict[str, int]:
     g_ok = sum(1 for u in urls if google_notify(u)) if _load_sa() else 0
     in_ok = len(urls) if indexnow_notify(urls) else 0
     return {"total": len(urls), "google": g_ok, "indexnow": in_ok}
+
+
+def index_open_jobs(since=None, pause: float = 5) -> dict[str, int]:
+    """Tell IndexNow (Bing, which ChatGPT also searches) about every open job, or those saved after `since`.
+    The bulk loaders save without pinging anyone, so without this most jobs are never announced."""
+    from sqlalchemy import select
+
+    from sonar.db import session_scope
+    from sonar.models import Job
+    from sonar.web.deps import slugify
+    from sonar.web.routes_public import _shown, _still_open
+
+    base = get_settings().base_url.rstrip("/")
+    with session_scope() as s:
+        rows = s.execute(select(Job.id, Job.title, Job.company)
+                         .where(_still_open(), *_shown(), *([Job.created_at >= since] if since else []))
+                         .order_by(Job.posted_at.desc())).all()
+    urls = [f"{base}/jobs/{i}/{slugify(t + ' ' + c)}" for i, t, c in rows]
+    sent = 0
+    for i in range(0, len(urls), 10_000):  # the most one call may hold
+        if i:
+            time.sleep(pause)
+        if not indexnow_notify(urls[i:i + 10_000]):
+            break  # told to slow down, or it is down: the crawlers still have the sitemap
+        sent += len(urls[i:i + 10_000])
+    return {"total": len(urls), "indexnow": sent}
 
 
 def index_seo_pages() -> dict[str, int]:

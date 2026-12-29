@@ -1062,6 +1062,7 @@ def job_page(request: Request, job_id: str, slug: str = "", peek: str = "", s: S
             "@type": "QuantitativeValue", "minValue": job.stipend_min, "maxValue": job.stipend_max or job.stipend_min,
             "unitText": "MONTH"}}
     similar = _similar(s, job)
+    more_links, near = _places(s, job)
     # Scraped text goes into a <script> block: escape HTML-significant characters so a
     # post can't close the tag or start a comment/escape sequence.
     ld_json = ld and json.dumps(ld).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
@@ -1103,7 +1104,8 @@ def job_page(request: Request, job_id: str, slug: str = "", peek: str = "", s: S
                                                 "tg_connect_url": tg_connect_url,
                                                 "asks": asks, "open_to": _open_to(request, job),
                                                 "sections": jd.sections(shown.raw_text or "", job.title, job.company),
-                                                "more_links": routes_discover.links_for_job(s, job),
+                                                "more_links": more_links, "onward": _onward(s, job),
+                                                "onward_title": _onward_title(job), "near": near,
                                                 "brief": brief,
                                                 "brief_badge": brief_badge,
                                                 "tg_channel": channel_for(job),
@@ -1157,6 +1159,51 @@ def _similar(s: Session, job: Job, n: int = 5) -> list:
         if len(rows) >= n:
             break
     return rows
+
+
+def _places(s: Session, job: Job) -> tuple[list, Optional[dict]]:
+    """Lists this job belongs to, and the country and job title pages close to it, without repeating a link."""
+    from sonar.web import routes_discover
+
+    links = routes_discover.links_for_job(s, job)
+    near = routes_discover.near(s, titles=[job.title], codes=job.open_to or (), home=routes_discover.HOME.get(job.market, ""),
+                                role=job.role_category, seed=job.id, n=14)
+    if near:
+        had = {x["href"] for x in links}
+        near["links"] = [x for x in near["links"] if x["href"] not in had]
+    return links, near if near and near["links"] else None
+
+
+def _onward_title(job: Job) -> str:
+    from sonar.web.routes_discover import lc
+
+    role = lc(ROLE_LABELS.get(job.role_category, "")) if job.role_category != "other" else ""
+    place = {"india": " in India", "us": " in the US", "europe": " in the UK & Europe"}.get(job.market, "")
+    return f"More {role + ' ' if role else ''}jobs{place}"
+
+
+def _onward(s: Session, job: Job, hops: int = 6) -> list:
+    """Links that make every open job reachable: ChatGPT's crawler finds pages by following links, and "Similar
+    jobs" above always shows the newest few, so nothing led to the other 4 lakh.
+
+    Jobs of one kind (market + role) form a ring in id order. Each page links to the next two, so no job is ever
+    left out, and to a few places further round the ring, so any job is a handful of clicks from any other.
+    The places come from the job's own id: the page links to the same jobs each time it is read.
+    """
+    ring = [Job.market == job.market, Job.role_category == job.role_category, Job.rank > quality.UNLISTED,
+            Job.is_repeat.is_(False), Job.company != "", _still_open(), _not_closed()]
+
+    def after(at: str, n: int) -> list:
+        cols = (Job.id, Job.title, Job.company, Job.posted_at)
+        got = s.execute(select(*cols).where(*ring, Job.id > at).order_by(Job.id).limit(n)).all()
+        if len(got) < n:  # past the end: go on from the start
+            got += s.execute(select(*cols).where(*ring).order_by(Job.id).limit(n - len(got))).all()
+        return got
+
+    rows = after(job.id, 2)
+    for i in range(hops):
+        rows += after(hashlib.sha256(f"{job.id}{i}".encode()).hexdigest()[:16], 1)
+    return list({r.id: r for r in rows if r.id != job.id}.values())
 
 
 def _more_hidden(s: Session, job: Job, user: Any, n: int = 3) -> tuple[list, int]:

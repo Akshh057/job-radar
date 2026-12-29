@@ -64,3 +64,49 @@ def test_report_data_is_kept_between_visits(client):
     first = client.get("/reports/fresher-hiring.json").json()
     assert first["totals"]["liveListings"] == 1
     assert client.get("/reports/fresher-hiring.json").json() == first
+
+
+def test_every_open_job_can_be_reached_from_any_other_by_links(client):
+    ids = {make_job(url=f"https://x.co/{i}", title=f"Data Analyst {i}", company=f"Co {i}", posted_at=_ago(i / 2)) for i in range(40)}
+    closed = make_job(url="https://x.co/closed", open_until=_ago(1))
+    away = make_job(url="https://x.co/us", market="us", cities=["Austin"])
+    todo, seen = [min(ids)], set()
+    while todo:
+        job = todo.pop()
+        if job in seen:
+            continue
+        seen.add(job)
+        page = client.get(f"/jobs/{job}").text
+        foot = page[page.index('class="jd-next"'):page.index("</main>")]
+        assert "More data &amp; analytics jobs in India" in foot
+        links = re.findall(r'href="/jobs/(\w+)/', foot)
+        assert job not in links and len(links) == len(set(links)) >= 2
+        todo += links
+    assert seen == ids and closed not in seen and away not in seen
+
+
+def test_job_pages_lead_to_country_and_job_title_pages(client):
+    from sonar.web import routes_discover
+
+    for i in range(20):
+        make_job(url=f"https://x.co/r{i}", title="Virtual Assistant", company=f"Co {i}", remote=True, open_to=["*"], market="global")
+    office = make_job(url="https://x.co/o", title="Virtual Assistant", company="Desk", market="us", cities=["Austin"])
+    routes_discover.clear_cache()
+    page = client.get(f"/jobs/{office}").text
+    links = re.findall(r'href="(/remote-jobs-in/[^"]+)"', page[:page.index("<footer")])
+    assert len(links) == len(set(links)) >= 8 and any(u.endswith("/virtual-assistant") for u in links)
+    assert all(client.get(u).status_code == 200 for u in links)
+
+
+def test_open_jobs_are_announced_in_calls_of_ten_thousand_and_stop_when_refused(client, monkeypatch):
+    from sonar.services import google_indexing as g
+
+    for i in range(3):
+        make_job(url=f"https://x.co/{i}")
+    make_job(url="https://x.co/closed", open_until=_ago(1))
+    calls = []
+    monkeypatch.setattr(g, "indexnow_notify", lambda urls: calls.append(urls) or True)
+    assert g.index_open_jobs(pause=0) == {"total": 3, "indexnow": 3} and len(calls) == 1
+    assert g.index_open_jobs(since=datetime.now(timezone.utc) + timedelta(hours=1)) == {"total": 0, "indexnow": 0}
+    monkeypatch.setattr(g, "indexnow_notify", lambda urls: False)
+    assert g.index_open_jobs(pause=0) == {"total": 3, "indexnow": 0}

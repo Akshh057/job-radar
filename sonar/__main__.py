@@ -105,6 +105,7 @@ def main() -> None:
     bs.add_argument("--limit", type=int, default=0)
     bs.add_argument("--minutes", type=float, default=0)
     sub.add_parser("index-seo", help="ping IndexNow with US & Global SEO/GEO landing pages and blog posts")
+    sub.add_parser("index-open-jobs", help="tell IndexNow about every open job, 10,000 a call")
     args = parser.parse_args()
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -222,7 +223,17 @@ def main() -> None:
     elif args.cmd == "sync-boards":
         from sonar.services import board_sync
 
+        from datetime import datetime, timezone
+
+        from sonar.services.google_indexing import index_open_jobs
+
+        began = datetime.now(timezone.utc)
         print(board_sync.run(kind=args.kind, country=args.country, limit=args.limit, minutes=args.minutes))
+        print("announced to search engines:", index_open_jobs(since=began))
+    elif args.cmd == "index-open-jobs":
+        from sonar.services.google_indexing import index_open_jobs
+
+        print(index_open_jobs())
     elif args.cmd == "index-seo":
         from sonar.services.google_indexing import index_seo_pages
 
