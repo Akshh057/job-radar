@@ -146,7 +146,7 @@ def test_ai_visits_are_logged_and_people_are_not(client, caplog):
         client.get("/remote-jobs-in/nigeria", headers={"user-agent": "Mozilla/5.0 (compatible; ChatGPT-User/1.0; +https://openai.com/bot)"})
         client.get("/remote-jobs-in/kenya", headers={"user-agent": "Mozilla/5.0 Chrome/140"})
     lines = [r.getMessage() for r in caplog.records if "aivisit" in r.getMessage()]
-    assert len(lines) == 1 and lines[0].startswith("aivisit chatgpt-user 200 ") and lines[0].endswith("/remote-jobs-in/nigeria")
+    assert len(lines) == 1 and lines[0].startswith("aivisit chatgpt-user 200 ") and lines[0].endswith("/remote-jobs-in/nigeria -")
 
 
 def test_legit_page_says_what_it_costs_and_is_linked(client):

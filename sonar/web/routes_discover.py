@@ -315,23 +315,70 @@ def _answer(s: Session, phrase: str, filters: dict, c: dict) -> str:
     return text
 
 
-def _lead(s: Session, what: str, filters: dict, c: dict) -> str:
+def _facts(s: Session, filters: dict, n: int) -> dict:
+    """How many of these jobs name the country, and who is hiring most. Read once for the line and the questions."""
+    place = eligibility.COUNTRIES.get(filters.get("open_to", ""))
+    where = _job_where(s, **filters)
+    named = (s.scalar(select(func.count()).select_from(Job).where(where, Job.open_to.contains([place[0]]))) or 0) if place and n else 0
+    top = [co for co, _ in s.execute(select(Job.company, func.count()).where(where).group_by(Job.company)
+                                     .order_by(func.count().desc(), Job.company).limit(3))] if n else []
+    return {"n": n, "place": place, "named": named, "top": top, "today": datetime.now(timezone.utc).strftime("%-d %B %Y")}
+
+
+def _and(names: list) -> str:
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def _split(f: dict) -> str:
+    far = f["n"] - f["named"]
+    if not f["named"]:
+        return "It is open worldwide." if far == 1 else "All of them are open worldwide."
+    if not far:
+        return f"{'It names' if f['n'] == 1 else 'All of them name'} {f['place'][1]} or its region."
+    return (f"{f['named']:,} {'names' if f['named'] == 1 else 'name'} {f['place'][1]} or its region, "
+            f"and {far:,} {'is' if far == 1 else 'are'} open worldwide.")
+
+
+def _lead(what: str, f: dict) -> str:
     """The first line under the heading: how many, who can apply, as of when, who is hiring."""
-    n = c.get("", 0)
-    if not n:
+    if not f["n"]:
         return ""
-    split = ""
-    if (place := eligibility.COUNTRIES.get(filters.get("open_to", ""))):
-        named = s.scalar(select(func.count()).select_from(Job).where(_job_where(s, **filters), Job.open_to.contains([place[0]]))) or 0
-        split = f" {named:,} {'names' if named == 1 else 'name'} {place[1]} or its region, and {n - named:,} {'is' if n - named == 1 else 'are'} open worldwide."
-    return f"HiringSonar lists {n:,} open {what} as of {datetime.now(timezone.utc).strftime('%-d %B %Y')}." + split
+    return (f"HiringSonar lists {f['n']:,} open {what} as of {f['today']}." + (f" {_split(f)}" if f["place"] else "")
+            + (f" Hiring now: {_and(f['top'])}." if f["top"] else ""))
+
+
+def _questions(place: str, kind: str, f: dict) -> list[tuple[str, str]]:
+    """The questions people type, answered from this page's own numbers."""
+    if not f["n"]:
+        return []
+    st = get_settings()
+    jobs = f"remote {eligibility.TITLES[kind][0]} jobs" if kind else "remote jobs"
+    name = f["place"][1] if f["place"] else ""
+    here = f"open to people in {name}" if name else "open worldwide"
+    who, cost = _remote_notes(place)
+    return [
+        (f"How many {jobs} are {here}?", f"{f['n']:,} as of {f['today']}." + (f" {_split(f)}" if name else "")),
+        (f"Can I apply to these jobs from {name}?" if name else "Can I apply to these jobs from any country?", who),
+        *([(f"Which companies are hiring for {jobs} {here}?", f"{_and(f['top'])} {'has' if len(f['top']) == 1 else 'have'} the most open now.")] if f["top"] else []),
+        ("Are these jobs real?", f"{st.app_name} reads them from company career pages, job feeds and public hiring posts, runs a scam check "
+                                  "on each one and links to the original. A real employer never asks you to pay to be hired."),
+        ("What does it cost to apply?", cost),
+    ]
 
 
 def _page(request: Request, s: Session, user, *, path: str, h1: str, phrase: str, description: str,
           related: list, title: str = "", min_index: int = MIN_JOBS, notes: tuple = (), lead: str = "", own_words: bool = True,
-          where: Optional[list] = None, quick: Optional[list] = None, **filters):
+          where: Optional[list] = None, quick: Optional[list] = None, questions=None, crumbs: tuple = (), **filters):
+    known: dict = {}
+
+    def facts(c: dict) -> dict:
+        if not known:
+            known.update(_facts(s, filters, c.get("", 0)))
+        return known
+
     return _list(request, s, user, h1=h1, title=title or h1, description=description, canonical=path, notes=notes,
-                 own_words=own_words, where=where, quick=quick, lead=(lambda c: _lead(s, lead, filters, c)) if lead else None,
+                 own_words=own_words, where=where, quick=quick, lead=(lambda c: _lead(lead, facts(c))) if lead else None,
+                 questions=(lambda c: questions(facts(c))) if questions else None, crumbs=crumbs,
                  answer="" if lead else lambda c: _answer(s, phrase, filters, c), related=[g for g in related if g],
                  min_index=min_index, h1_count=True, **filters)
 
@@ -448,6 +495,35 @@ def remote_links(s: Session) -> list[dict]:
     ) if g]
 
 
+# Where most people who look for remote work from home live, outside the US and Europe.
+_FIRST = ("nigeria", "philippines", "india", "pakistan", "kenya", "south-africa", "bangladesh", "ghana", "egypt", "nepal")
+
+
+def directory(s: Session) -> list[dict]:
+    """The homepage's list of lists. Search crawlers rank a site's pages by the links they get from its main ones and
+    fetch only the top of that order (arxiv.org/abs/2612.05157), and the homepage led to none of these."""
+    c = counts(s)
+
+    def name(p: str) -> str:
+        return _cap(eligibility.COUNTRIES[p][1].removeprefix("the "))
+
+    def best(place: str, n: int) -> list:
+        got = [_link(c, f"/remote-jobs-in/{place}/{k}", _cap(lbl)) for k, (lbl, _) in eligibility.TITLES.items()]
+        return sorted((x for x in got if x), key=lambda x: -x["count"])[:n]
+
+    countries = [_link(c, f"/remote-jobs-in/{p}", name(p))
+                 for p in (*_FIRST, *sorted((p for p in eligibility.COUNTRIES if p not in _FIRST), key=name))]
+    groups = [
+        _group("Remote jobs by country", [_link(c, f"/remote-jobs-in/{WORLDWIDE}", "Worldwide"), *countries[:len(_FIRST)]]),
+        _group("More countries", countries[len(_FIRST):]),
+        _group("Remote jobs open worldwide", best(WORLDWIDE, 60)),
+        *(_group(f"Remote jobs in {name(p)}", best(p, 12)) for p in _FIRST),
+        *(_group(f"Jobs in {place}", [_link(c, f"/{prefix}/{r}", ROLE_LABELS[r]) for r in ROLES]
+                 + [_link(c, f"/jobs-in/{slugify(x)}", x) for x in CITIES_BY_MARKET[m]]) for m, (prefix, place) in PLACES.items()),
+    ]
+    return [g for g in groups if g]
+
+
 HOME = {"india": "india", "us": "united-states"}  # market -> its country page
 _ROLE_KINDS = {"software": ("software-developer", "web-developer"), "data": ("data-analyst", "data-scientist"),
                "product": ("product-manager", "business-analyst"), "design": ("ui-ux-design", "graphic-design"),
@@ -545,6 +621,10 @@ def remote_in(request: Request, place: str, kind: str = "", s: Session = Depends
     return _page(request, s, user, path=path, h1=h1, phrase=lc(h1), related=related, own_words=own_words, where=homes, quick=quick,
                  lead=f"remote {label + ' ' if label else ''}jobs " + (f"for people in {here[1]}" if here else "for people anywhere in the world"),
                  min_index=MIN_REMOTE if path in c else 10**9,
+                 questions=lambda f: _questions(place, kind, f),
+                 crumbs=(("Jobs", "/jobs"), ("Remote jobs", "/remote-jobs"),
+                         ("Worldwide" if place == WORLDWIDE else _cap(here[1].removeprefix("the ")), f"/remote-jobs-in/{place}"),
+                         *(((_cap(label), path),) if kind else ())),
                  description=f"{what} {where}. Each one names who can apply, or is open worldwide. Updated through the day.",
                  notes=_remote_notes(place), remote=True, open_to=place,
                  extra=only)

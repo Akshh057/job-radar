@@ -110,3 +110,38 @@ def test_open_jobs_are_announced_in_calls_of_ten_thousand_and_stop_when_refused(
     assert g.index_open_jobs(since=datetime.now(timezone.utc) + timedelta(hours=1)) == {"total": 0, "indexnow": 0}
     monkeypatch.setattr(g, "indexnow_notify", lambda urls: False)
     assert g.index_open_jobs(pause=0) == {"total": 3, "indexnow": 0}
+
+
+def test_country_pages_say_the_answer_on_the_page_and_in_its_data(client):
+    import json
+
+    for i in range(6):
+        make_job(url=f"https://x.co/w{i}", title="Virtual Assistant", company="Wide Co", remote=True, open_to=["*"], market="global")
+    for i in range(2):
+        make_job(url=f"https://x.co/n{i}", title="Virtual Assistant", company="Lagos </script> Co", remote=True, open_to=["ng"], market="other")
+    page = client.get("/remote-jobs-in/nigeria/virtual-assistant").text
+    line = re.search(r'<p class="lh-lead">(.*?)</p>', page)[1]
+    assert line.startswith("HiringSonar lists 8 open remote virtual assistant jobs for people in Nigeria as of ")
+    assert "2 name Nigeria or its region, and 6 are open worldwide." in line and "Hiring now: Wide Co and Lagos" in line
+    graph = {x["@type"]: x for x in json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>', page, re.S)[1])["@graph"]}
+    assert [x["name"] for x in graph["BreadcrumbList"]["itemListElement"]] == ["Jobs", "Remote jobs", "Nigeria", "Virtual assistant"]
+    asked = [q["name"] for q in graph["FAQPage"]["mainEntity"]]
+    assert "Can I apply to these jobs from Nigeria?" in asked and all(f"<h3>{q}</h3>" in page for q in asked)
+    assert 'class="lh-lead"' not in client.get("/remote-jobs-in/nigeria/virtual-assistant?posted=24h").text
+    assert client.get("/remote-jobs-in/kenya/translator").status_code == 200  # nothing open: no line, no questions, no error
+
+
+def test_the_homepage_leads_to_every_country_page(client):
+    from sonar.web import routes_discover
+
+    for i in range(20):
+        make_job(url=f"https://x.co/r{i}", title="Virtual Assistant", company=f"Co {i}", remote=True, open_to=["*"], market="global")
+        make_job(url=f"https://x.co/i{i}", title="Backend Developer", company=f"In {i}", role_category="software")
+    routes_discover.clear_cache()
+    page = client.get("/").text
+    links = set(re.findall(r'href="([^"]+)"', page[page.index('id="dir-title"'):page.index("<footer")]))
+    assert {f"/remote-jobs-in/{p}" for p in routes_discover.eligibility.COUNTRIES} <= links
+    assert {"/remote-jobs-in/worldwide", "/remote-jobs-in/nigeria/virtual-assistant", "/india-jobs/software", "/jobs-in/bengaluru"} <= links
+    lists = client.get("/sitemap-lists.xml").text
+    assert all(f"{u}</loc><lastmod>" in lists for u in ("/remote-jobs-in/nigeria", "/india-jobs/software"))
+    assert client.get("/robots.txt").text.index("/sitemap-lists.xml") < client.get("/robots.txt").text.index("/sitemap.xml")

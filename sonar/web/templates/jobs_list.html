@@ -4,7 +4,7 @@
 {% block title %}{{ title }} · {{ settings().app_name }}{% endblock %}
 {% block description %}{{ lead or answer or description }}{% endblock %}
 {% block robots %}{% if noindex %}<meta name="robots" content="noindex,follow">{% elif not own_words %}<meta name="googlebot" content="noindex,follow">{% endif %}{% endblock %}
-{% block canonical %}<link rel="canonical" href="{{ settings().base_url }}{{ canonical }}">{% endblock %}
+{% block canonical %}<link rel="canonical" href="{{ settings().base_url }}{{ canonical }}">{% if ld %}<script type="application/ld+json">{{ ld|safe }}</script>{% endif %}{% endblock %}
 {% macro pill(name, label, on) %}<label class="pick{% if on %} is-on{% endif %}"><span class="visually-hidden">{{ label }}</span><select name="{{ name }}" data-auto>{{ caller() }}</select></label>{% endmacro %}
 {% macro opt(v, label, cur) %}<option value="{{ v }}"{% if v == cur %} selected{% endif %}>{{ label }}</option>{% endmacro %}
 {% block page_head %}
@@ -18,6 +18,7 @@
     </label>
     {% endif %}
   </div>
+  {% if lead %}<p class="lh-lead">{{ lead }}</p>{% endif %}
   {% if where %}<p class="lh-hint" data-where-hint hidden></p>{% endif %}
   {% set all = canonical == '/jobs' %}
   {% set role_now = filters.role or filters.field or '' %}
@@ -76,10 +77,15 @@
   {% else %}
     <div class="card empty"><h3>No jobs match that yet</h3><p class="muted">Try a wider search, or sign up and we'll message you when one is posted.</p>{% if clear_url %}<a class="btn" href="{{ clear_url }}">Clear filters</a> {% endif %}<a class="btn btn-primary" rel="nofollow" href="/login?ref=empty-list">Start free</a></div>
   {% endif %}
-  {% if intro or notes or related %}
+  {% if intro or notes or related or qa %}
   <div class="list-about">
     {% if intro %}<p class="lede-below">{{ intro }}</p>{% endif %}
     {% if notes %}<details class="list-how"><summary>How we choose these jobs</summary>{% for n in notes %}<p>{{ n }}</p>{% endfor %}</details>{% endif %}
+    {% if qa %}
+    <section class="list-qa" aria-labelledby="qa-title"><h2 id="qa-title">Questions</h2>
+      {% for q, a in qa %}<h3>{{ q }}</h3><p>{{ a }}</p>{% endfor %}
+    </section>
+    {% endif %}
     {% if related %}
     <nav class="related" aria-label="Related job searches">
       {% for group in related %}

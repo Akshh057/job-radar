@@ -75,6 +75,20 @@ def _not_closed():
     return or_(Job.open_until.is_(None), Job.open_until > datetime.now(timezone.utc))
 
 
+def _list_ld(name: str, text: str, path: str, crumbs: tuple, qa: list) -> str:
+    """What a list page is, where it sits and the questions it answers, for search engines. Same words as the page."""
+    base = get_settings().base_url.rstrip("/")
+    graph = [
+        {"@type": "CollectionPage", "@id": f"{base}{path}#page", "url": base + path, "name": name, "description": text, "inLanguage": "en",
+         "dateModified": datetime.now(timezone.utc).date().isoformat(), "breadcrumb": {"@id": f"{base}{path}#crumbs"}},
+        {"@type": "BreadcrumbList", "@id": f"{base}{path}#crumbs", "itemListElement": [
+            {"@type": "ListItem", "position": i, "name": n, "item": base + u} for i, (n, u) in enumerate(crumbs, 1)]}]
+    if qa:
+        graph.append({"@type": "FAQPage", "@id": f"{base}{path}#faq", "mainEntity": [
+            {"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": a}} for q, a in qa]})
+    return json.dumps({"@context": "https://schema.org", "@graph": graph}).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+
+
 def _norm_company_sql(col):
     stripped = func.regexp_replace(
         func.lower(col),
@@ -291,7 +305,8 @@ def month_year(now: Optional[datetime] = None) -> str:
 def _list(request: Request, s: Session, user, *, h1: str, title: str, description: str, canonical: str,
           intro: str = "", answer="", related: Optional[list] = None, min_index: int = 0, h1_count: bool = False,
           notes: tuple = (), lead: Optional[Callable] = None, own_words: bool = True,
-          where: Optional[list] = None, quick: Optional[list] = None, **filters):
+          where: Optional[list] = None, quick: Optional[list] = None,
+          questions: Optional[Callable] = None, crumbs: tuple = (), **filters):
     from sonar import ai
     from sonar.services import company_intel, job_alerts, mailer
 
@@ -321,6 +336,7 @@ def _list(request: Request, s: Session, user, *, h1: str, title: str, descriptio
     if callable(answer):  # landing pages: the answer sentence reuses the counts just made
         answer = answer(counts) if not q else ""
     first = lead(counts) if lead and not (q or posted or exp or asked_field) and page == 1 else ""
+    qa = questions(counts) if questions and first else []
     briefs = company_intel.briefs_for_jobs(s, jobs)
     brief_badges: dict[str, str] = {}
     for j in jobs:
@@ -370,7 +386,8 @@ def _list(request: Request, s: Session, user, *, h1: str, title: str, descriptio
         "q": q, "filters": filters, "roles": ROLE_LABELS, "city_slugs": sorted(set(CITY_SLUGS.values())),
         "cities_by_market": CITIES_BY_MARKET, "markets": MARKETS, "market_labels": MARKET_LABELS,
         "pager_prefix": pager_prefix, "field_labels": job_fields.LABELS, "field_urls": field_urls,
-        "brief_badges": brief_badges, "answer": answer, "notes": notes, "lead": first, "own_words": own_words,
+        "brief_badges": brief_badges, "answer": answer, "notes": notes, "lead": first, "qa": qa,
+        "ld": _list_ld(seo_title, first, canonical, crumbs, qa) if crumbs and first else "", "own_words": own_words,
         "where": where or [], "quick": quick or [],
         "home": next(({"code": w["cc"].lower(), "name": w["name"].removeprefix("the ")} for w in where or [] if w["on"]), None), "related": related or [], "noindex": noindex,
         "h1_count": h1_count, "posted": posted, "posted_links": posted_links,
@@ -415,7 +432,10 @@ def home(request: Request, s: Session = Depends(get_db), user=Depends(current_us
     if not tabs and radar:
         tabs = [{"key": "all", "label": "Newest", "href": "/jobs", "jobs": _home_jobs(s, base, n=6)}]
     with_email = next((j for j in posts if j.has_email), None)
+    from sonar.web import routes_discover
+
     return render(request, "landing.html", {
+        "directory": routes_discover.directory(s),
         "user": user, "week": week, "radar": radar, "tabs": tabs, "boards": len(load_boards()),
         "companies": _home_companies(s), "post": with_email or (posts[0] if posts else None),
         "visa_job": next(iter(_home_jobs(s, base, Job.visa == "yes", Job.market == "us", n=1)), None),
@@ -1397,7 +1417,7 @@ def offline(request: Request):
 def robots():
     private = "Disallow: /app\nDisallow: /company\nDisallow: /auth\nDisallow: /login\nDisallow: /screen\nDisallow: /admin\nDisallow: /boost\nDisallow: /try\nDisallow: /jobs/*/go\nDisallow: /jobs/*/contact\n"
     ai = "".join(f"User-agent: {b}\nAllow: /\n{private}\n" for b in AI_BOTS)
-    return f"User-agent: *\n{private}\n{ai}Sitemap: {get_settings().base_url}/sitemap.xml\nSitemap: {get_settings().base_url}/sitemap-jobs.xml\nSitemap: {get_settings().base_url}/sitemap-h1b.xml\n"
+    return f"User-agent: *\n{private}\n{ai}Sitemap: {get_settings().base_url}/sitemap-lists.xml\nSitemap: {get_settings().base_url}/sitemap.xml\nSitemap: {get_settings().base_url}/sitemap-jobs.xml\nSitemap: {get_settings().base_url}/sitemap-h1b.xml\n"
 
 
 @router.get("/sitemap.xml")
@@ -1423,7 +1443,8 @@ def sitemap(s: Session = Depends(get_db)):
 
     from sonar.web import routes_sponsors
 
-    urls += [(p, "") for p in sorted(routes_discover.live_pages(s))]
+    today = datetime.now(timezone.utc).date().isoformat()  # these lists change every day
+    urls += [(p, today) for p in sorted(routes_discover.live_pages(s))]
     urls += [(p, "") for p in routes_sponsors.live_pages(s)]
     urls += [("/hiring", ""), ("/changelog", "")]
     urls += [(f"/reports/fresher-hiring/{slugify(c)}", "") for c in sorted(INDIAN_CITIES)]
@@ -1450,6 +1471,15 @@ def _shown() -> tuple:
 
 # Job ids are random hex, so their first character cuts the jobs into 16 even files, far below the 50,000 a file may hold.
 _PARTS = "0123456789abcdef"
+
+
+@router.get("/sitemap-lists.xml")
+def sitemap_lists(s: Session = Depends(get_db)):
+    """The pages that answer a question ("remote jobs open to people in Nigeria") on their own, fullest first."""
+    from sonar.web import routes_discover
+
+    n, today = routes_discover.counts(s), datetime.now(timezone.utc).date().isoformat()
+    return _sitemap_xml([(p, today) for p in sorted(routes_discover.live_pages(s), key=lambda p: (-n[p], p))])
 
 
 @router.get("/sitemap-jobs.xml")

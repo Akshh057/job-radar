@@ -111,7 +111,9 @@ class LogAiVisits:
         try:
             await self.app(scope, receive, watch)
         finally:
-            log.info("aivisit %s %s %dms %s", found[0].lower(), status, (time.monotonic() - began) * 1000, scope.get("path", ""))
+            # The address tells a real OpenAI visit from someone using its name (openai.com/searchbot.json).
+            ip = next((v.decode("latin-1", "ignore") for k, v in scope.get("headers") or () if k == b"cf-connecting-ip"), "-")
+            log.info("aivisit %s %s %dms %s %s", found[0].lower(), status, (time.monotonic() - began) * 1000, scope.get("path", ""), ip)
 
 
 class HeadAsGet:

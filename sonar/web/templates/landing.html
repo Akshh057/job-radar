@@ -296,6 +296,19 @@
   </div>
 </section>
 
+{% if directory %}
+<section class="hs-sec dir" aria-labelledby="dir-title">
+  <div class="wrap">
+    <h2 id="dir-title" class="sec-h">Every list, by place and job&nbsp;title</h2>
+    {% for g in directory %}
+    <details class="dir-g"{% if loop.first %} open{% endif %}><summary>{{ g.title }}</summary>
+      <ul class="chip-links">{% for l in g.links %}<li><a href="{{ l.href }}">{{ l.label }} <span class="n">{{ '{:,}'.format(l.count) }}</span></a></li>{% endfor %}</ul>
+    </details>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
 <section class="close" aria-labelledby="close-title">
   <div class="hs-grid">
     <div class="close-card">
