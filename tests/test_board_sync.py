@@ -159,3 +159,58 @@ def test_workable_job_in_two_cities_is_one_job():
 
 def test_map_coordinates_are_cut_from_a_place():
     assert boards._raw("greenhouse", "A", "Nurse", "Pittsboro, NC 27312 | 35.756142911 | -79.177", "u", "", None)["location"] == "Pittsboro, NC 27312"
+
+
+def _breezy(no, title, country, remote=True, how="remote", city=""):
+    p = {"country": {"id": country[0], "name": country[1]}, "is_remote": remote, "remote_details": {"value": how}, "city": city}
+    return {"id": f"{no:012x}", "name": title, "url": f"https://acme.breezy.hr/p/{no:012x}-x", "published_date": _ago(2),
+            "location": p, "locations": [p], "company": {"name": "Acme"}, "salary": ""}
+
+
+def test_breezy_jobs_are_open_worldwide_only_when_the_employer_picked_it(monkeypatch):
+    rows = [_breezy(1, "Virtual Assistant", ("worldwide", "Worldwide")), _breezy(2, "Bookkeeper", ("US", "United States")),
+            _breezy(3, "Recruiter", ("PH", "Philippines"), how="remote-location", city="Manila"),
+            _breezy(4, "Office Manager", ("NG", "Nigeria"), how="hybrid"), _breezy(5, "Accountant", ("PK", "Pakistan"), remote=False, how=None)]
+    asked = []
+
+    def answer(req):
+        asked.append(req.url.path)
+        if req.url.path == "/json":
+            return httpx.Response(200, json=rows)
+        return httpx.Response(200, text='<div class="description"><p>Help our clients every day.</p></div><form>Apply</form>')
+
+    real = httpx.Client
+    monkeypatch.setattr(board_sync.httpx, "Client", lambda **kw: real(transport=httpx.MockTransport(answer)))
+    monkeypatch.setattr(board_sync, "all_boards", lambda: [("breezy", "acme")])
+    monkeypatch.setitem(board_sync.LANES, "breezy", (2, 1000))
+    assert board_sync.run()["added"] == 5
+    with session_scope() as s:
+        got = {j.title: (j.remote, list(j.open_to)) for j in s.scalars(select(Job))}
+        assert "Help our clients" in s.scalars(select(Job)).first().raw_text
+    assert got["Virtual Assistant"] == (True, ["*"]) and got["Bookkeeper"] == (True, ["us"]) and got["Recruiter"] == (True, ["ph"])
+    assert got["Office Manager"][1] == [] and got["Accountant"] == (False, [])
+    asked.clear()
+    assert board_sync.run()["renewed"] == 5 and asked == ["/json"]
+
+
+def test_a_system_that_says_slow_down_is_waited_for_then_left_alone(monkeypatch):
+    waits, asked = [], []
+    monkeypatch.setattr(board_sync._Pace, "hold", lambda self, s: waits.append(s))
+    monkeypatch.setattr(board_sync, "LANES", {"greenhouse": (1, 1000), "lever": (1, 1000)})
+    state = {"left": 2}
+
+    def answer(req):
+        name = req.url.path.split("/")[3]
+        asked.append(name)
+        if name == "patient" and not state["left"]:
+            return httpx.Response(200, json={"jobs": [{"title": "Accountant", "location": {"name": "Lagos, Nigeria"}, "company_name": "Patient",
+                                                        "absolute_url": "https://job-boards.greenhouse.io/patient/jobs/1", "content": "x", "updated_at": _ago(1)}]})
+        state["left"] = max(0, state["left"] - 1) if name == "patient" else 0
+        return httpx.Response(429, headers={"retry-after": "0"})
+
+    real = httpx.Client
+    monkeypatch.setattr(board_sync.httpx, "Client", lambda **kw: real(transport=httpx.MockTransport(answer)))
+    monkeypatch.setattr(board_sync, "all_boards", lambda: [("greenhouse", "patient"), ("greenhouse", "closed"), ("greenhouse", "never")])
+    res = board_sync.run()
+    assert res["added"] == 1 and waits[:2] == [30, 60] and asked.count("patient") == 3
+    assert asked.count("closed") == board_sync.TRIES and "never" not in asked

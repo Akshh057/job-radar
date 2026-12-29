@@ -11,6 +11,7 @@ Boards to watch come from data/boards.txt, one per line:
     lever:<company>              e.g. lever:cred
     ashby:<board name>           e.g. ashby:zepto
     oracle:<host>/<site>         e.g. oracle:eeho.fa.us2.oraclecloud.com/jobsearch (data/boards_more.txt only)
+    breezy:<company>             e.g. breezy:20four7va (data/boards_more.txt only)
     smartrecruiters:<company id> e.g. smartrecruiters:Swiggy (case as in jobs.smartrecruiters.com URLs)
 """
 
@@ -266,8 +267,25 @@ def workable(name: str, client: httpx.Client, keep=is_candidate) -> list[dict]:
     return out
 
 
+def breezy_place(j: dict) -> str:
+    """Where a Breezy job is, from what the employer picked. "Fully remote, no location restrictions" is Breezy's own
+    wording, but many leave it on a job filed under one country, so only a job filed under Worldwide counts as open to
+    everyone; the others are remote in the places they name."""
+    out, remote = [], False
+    for p in j.get("locations") or [j.get("location") or {}]:
+        how, country = (p.get("remote_details") or {}).get("value") or "", p.get("country") or {}
+        remote = remote or bool(p.get("is_remote")) and how != "hybrid"
+        if country.get("id") == "worldwide":
+            name = "Worldwide" if p.get("is_remote") and how == "remote" else ""
+        else:
+            name = ", ".join(dict.fromkeys(x for x in (p.get("city"), country.get("name")) if x))
+        out.append(f"{name} (hybrid)" if name and how == "hybrid" else name)
+    where = "; ".join(dict.fromkeys(x for x in out if x))[:170]
+    return f"{where} (remote)".strip() if remote else where
+
+
 # Read whole by sonar.services.board_sync only: they need a call per job. An oracle name is "<host>/<site>".
-PAGED = ("smartrecruiters", "oracle")
+PAGED = ("smartrecruiters", "oracle", "breezy")
 
 FETCHERS = {"workable": workable, "recruitee": recruitee, "greenhouse": greenhouse, "lever": lever, "ashby": ashby, "smartrecruiters": smartrecruiters}
 

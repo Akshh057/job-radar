@@ -152,6 +152,59 @@ def from_names(names: Iterable[str]) -> list[str]:
     return sorted(codes_in(" ; ".join(str(n) for n in names)))
 
 
+# Where a post says its applicants must be, in its own words: "open to candidates in Nigeria", "Remote - Pakistan only",
+# "must be based in the Philippines", "Location: Lahore, Pakistan". Not where its customers, offices or team are.
+_WHO_RE = re.compile(
+    r"\b(?:open to|hiring|accepting|considering|prefer(?:ring)?|only|all|for)?\s*(?:candidates?|applicants?)\s+"
+    r"(?:(?:who (?:are|live|reside)\s+)?(?:currently\s+)?(?:based|located|residing|living)?\s*)(?:in|from|across|within)\s+"
+    r"|\bapplications from\s+"
+    r"|\bopen to (?:\w+\s+){0,4}(?:in|from|across|within)\s+"
+    r"|\b(?:must|should|need to|have to|required to)\s+(?:be\s+)?(?:currently\s+)?(?:based|located|resid(?:e|ing)|live|living)\s+(?:in|within)\s+"
+    r"|\bremote(?:ly)?\s*(?:[-\u2013\u2014,:(|]+\s*)?(?:(?:from|in|within|across)\s+)?(?=[A-Z])"
+    r"|\b(?:job |work )?(?:location|locations|hiring regions?|hiring locations?|eligible countries)\s*:\s*", re.I)
+_POSTS = ("linkedin", "x", "bluesky", "hn")
+_SAYS_REMOTE = re.compile(r"\bremote(?:ly)?\b|\bwork(?:ing)? from home\b|\bwfh\b", re.I)
+_LEAD_IN = re.compile(r"(?:anywhere (?:in|within|across)|across|within|the|all of|any of|following countries:?|remote|[-,(/&|:]|and|or|\s)+", re.I)
+# "You don't have to be based in Pakistan"; "Headquarters: Remote, Ireland" is the company's address.
+_NOT = re.compile(r"(?:\b(?:not?|cannot|unable|except|excluding|outside|headquarters)\b|n['\u2019]t\b)[^.\n]{0,40}$", re.I)
+
+
+# "Applicants in the EU: read our privacy notice", "Candidates in Colorado: the pay range is ...": the law's words, not the job's.
+_LEGAL = re.compile(r"privacy|gdpr|data protection|personal (?:data|information)|pay range|salary range|compensation|accommodation|ordinance|act\b", re.I)
+
+
+def said_in(text: str) -> list[str]:
+    """Countries a post names as where its applicants must be; [] when it doesn't say."""
+    text = (text or "")[:8000]
+    out: list[str] = []
+    for m in _WHO_RE.finditer(text):
+        if _NOT.search(text[max(0, m.start() - 45):m.start()]):
+            continue
+        if _LEGAL.search(text[max(0, m.start() - 80):m.end() + 120]):
+            continue
+        at, line = m.end(), m[0].rstrip().endswith(":")
+        end = min(len(text), at + 140)
+        if line:  # "Location: Lahore, Pakistan": the country may follow a city, all on that line
+            out += codes_in(re.split(r"[.\n;]", text[at:end])[0][:70], sentence=True)
+            continue
+        while at < end:  # a run of places: "Mexico, Colombia, Egypt & Pakistan"
+            if lead := _LEAD_IN.match(text, at):
+                at = lead.end()
+            hit = _NAME_RE.match(text, at) or next((x for rx, _ in _REGION_RES if (x := rx.match(text, at))), None)
+            if not hit or hit[0] == "us":
+                break
+            out += codes_in(hit[0])
+            at = hit.end()
+    return sorted(set(out))
+
+
+# Work done with one's hands or in one room: "Remote, Worldwide" on these is an employer's slip.
+_IN_PERSON = re.compile(
+    r"\b(?:attendance officer|(?:truck|delivery|van|bus|cdl|taxi) driver|warehouse (?:worker|associate|operative|staff|picker|clerk)|forklift|cleaner|janitor|housekeep\w*|cook|(?:sous|head|line|pastry) chef|barista|bartender|waiter|waitress|"
+    r"electrician|plumber|welder|carpenter|mechanic|hvac|machine operator|assembler|field technician|security guard|caregiver|home health aide|"
+    r"dental (?:assistant|hygienist)|phlebotomist|hairdresser|stylist|lifeguard|groundskeeper|construction worker|labou?rer|site supervisor)\b", re.I)
+
+
 def _english(text: str) -> bool:
     """A long post written in another language is for people in the countries that speak it."""
     words = re.findall(r"[a-zà-ÿ']+", text.lower()[:3000])
@@ -179,7 +232,14 @@ def open_to(*, remote: bool, location: str, source: str = "", title: str = "", t
         return []  # "Berlin (Remote)", "Lagos, remote": a place we don't know the country of
     body = (text or "").replace("’", "'")
     world = bool(_WORLD_RE.search(location)) or source in _LISTS_LIMITS or bool(_SAYS_WORLD.search(f"{title}\n{body}"))
-    if not world:
+    if not world or _LIMITS.search(body):
+        # Not open to everyone, or nobody says so. The title or the post may still name the places. A region in a title
+        # ("Sales Engineer, EMEA") is where the customers are, so only countries count there.
+        if source in _POSTS and (not _SAYS_REMOTE.search(body) or re.search(r"\bon-?\s?site\b|\bin-?office\b", body, re.I)):
+            return []  # "Remote / Flexible" is what we write when a post doesn't say where the work is
+        in_title = _NAME_RE.findall(_US_WORD.sub(" ", title or ""))
+        return said_in(body) or sorted({_CODE[n.lower()] for n in in_title})
+    if _IN_PERSON.search(title or ""):
         return []
     # "Account Executive (Argentina)", "Sales Manager, EMEA", "Director, NYC": the title knows better.
     if _US_PLACES.search(title or ""):
@@ -187,7 +247,7 @@ def open_to(*, remote: bool, location: str, source: str = "", title: str = "", t
     in_title = codes_in(title, sentence=True)
     if in_title:
         return sorted(in_title)
-    return [] if _LIMITS.search(body) or not _english(body) else [WORLD]
+    return [WORLD] if _english(body) else []
 
 
 # ---------------------------------------------------------------- countries with their own pages

@@ -9,7 +9,7 @@ This is the other half: many more companies, once a day. Like backfill_remote it
 no alerts and no pings to search engines. Each run also renews `open_until` on the jobs an employer still lists;
 a job that has left its page is not renewed, so it drops off our lists four days later.
 
-SmartRecruiters and Oracle need one more call per new job for the description. SmartRecruiters allows 10 calls a
+SmartRecruiters, Breezy and Oracle need one more call per new job for the description. SmartRecruiters allows 10 calls a
 second and we stay under that; each Oracle site gets at most 5 a second. Jobs we already have cost nothing.
 """
 
@@ -34,11 +34,15 @@ from sonar.sources.pay_grade import low_paid
 log = logging.getLogger("sonar.board_sync")
 
 BATCH = 400
-WORKERS = 4  # companies read at the same time
-SR_CALLS_PER_SECOND = 8
+# Each system has its own queue, so waiting for one doesn't hold up the others: companies read at the same time, and
+# calls a second. On 29 Dec 2026, without this, Workable and Greenhouse refused 8,066 companies in one run.
+LANES = {"smartrecruiters": (2, 8), "oracle": (2, 0), "greenhouse": (2, 4), "breezy": (2, 4), "workable": (1, 0.5)}
+LANE = (1, 4)  # the rest
+TRIES = 5  # after a "too many requests", waiting 30 seconds, then 1, 2 and 4 minutes
 ORACLE_CALLS_PER_SECOND = 5  # to any one employer's site
 _JOB_NO = {  # a job's own number in its address
     "smartrecruiters": re.compile(r"/(\d{9,})(?:-|$|\?)"),
+    "breezy": re.compile(r"^https://([^/]+)/p/([0-9a-f]+)"),
     "oracle": re.compile(r"^https://([^/]+)/.*/job/([^/?]+)"),
 }
 _LEAVE_OUT = re.compile(  # paid surveys and unpaid work dressed as jobs
@@ -64,8 +68,18 @@ class _Pace:
         if pause > 0:
             time.sleep(pause)
 
+    def hold(self, seconds: float) -> None:
+        """Told to slow down: nobody calls for a while, and then a little less often."""
+        with self.lock:
+            self.next = max(self.next, time.monotonic() + seconds)
+            self.gap = min(self.gap * 1.25, 10)
 
-_sr_pace = _Pace(SR_CALLS_PER_SECOND)
+
+class _Refused(Exception):
+    """A system that still says "too many requests" after every wait: leave it alone until the next run."""
+
+
+_paces: dict[str, _Pace] = {}  # one for each system, set at the start of a run
 
 
 def _get(client: httpx.Client, pace: _Pace, url: str, params: dict | None = None) -> dict:
@@ -141,13 +155,29 @@ def _oracle_item(name: str, j: dict, client: httpx.Client, pace: _Pace) -> dict:
                        desc or j.get("ShortDescriptionStr") or "", d.get("ExternalPostedStartDate") or j["at"])
 
 
-_PAGED = {"smartrecruiters": (_sr_page, _sr_item, 100), "oracle": (_oracle_page, _oracle_item, 200)}
+def _breezy_page(name: str, client: httpx.Client, pace: _Pace, offset: int, country: str) -> tuple[list[dict], int]:
+    rows = _get(client, pace, f"https://{name}.breezy.hr/json")
+    return [{**j, "no": f"{name}.breezy.hr/{j['id']}", "title": j.get("name", ""), "at": j.get("published_date")} for j in rows], len(rows)
+
+
+def _breezy_item(name: str, j: dict, client: httpx.Client, pace: _Pace) -> dict:
+    pace.wait()
+    r = client.get(j["url"])
+    r.raise_for_status()
+    # The description is the block of that class, up to the form under it.
+    m = re.search(r'<div[^>]*class="description"[^>]*>(.*?)(?:<div[^>]*class="[^"]*\b(?:apply|application|share)|<form|</section|<footer)', r.text, re.S)
+    return boards._raw("breezy", boards.NAMES.get(("breezy", name)) or (j.get("company") or {}).get("name") or name.title(), j["title"],
+                       boards.breezy_place(j), f"https://{name}.breezy.hr/p/{j['id']}", m[1] if m else "", j["at"], pay=j.get("salary") or "")
+
+
+_PAGED = {"smartrecruiters": (_sr_page, _sr_item, 100), "oracle": (_oracle_page, _oracle_item, 200),
+          "breezy": (_breezy_page, _breezy_item, 100_000)}
 
 
 def _paged(kind: str, name: str, client: httpx.Client, country: str, deadline: float, have: dict[str, str]):
     """Yields each page's new jobs; renews the ones we have as it goes."""
     page, item, size = _PAGED[kind]
-    pace, offset = _sr_pace if kind == "smartrecruiters" else _Pace(ORACLE_CALLS_PER_SECOND), 0
+    pace, offset = _Pace(ORACLE_CALLS_PER_SECOND) if kind == "oracle" else _paces[kind], 0
 
     def full(j: dict) -> dict | None:
         try:
@@ -170,11 +200,29 @@ def _paged(kind: str, name: str, client: httpx.Client, country: str, deadline: f
                 return
 
 
+def _seconds(retry_after: str | None) -> float:
+    try:
+        return min(float(retry_after or 0), 900)
+    except ValueError:  # it may also be a date
+        return 0
+
+
 def _read(kind: str, name: str, client: httpx.Client, country: str, deadline: float, have: dict[str, str]):
     if kind in _PAGED:
         yield from _paged(kind, name, client, country, deadline, have)
         return
-    got = boards.FETCHERS[kind](name, client, wanted)
+    pace = _paces[kind]
+    for attempt in range(TRIES):
+        pace.wait()
+        try:
+            got = boards.FETCHERS[kind](name, client, wanted)
+            break
+        except httpx.HTTPStatusError as e:
+            if e.response.status_code != 429:
+                raise
+            if attempt == TRIES - 1:
+                raise _Refused(kind) from e
+            pace.hold(max(_seconds(e.response.headers.get("retry-after")), 30 * 2 ** attempt))
     if real := boards.NAMES.get((kind, name)):
         for p in got:
             p["raw_text"] = p["raw_text"].replace(f" at {p['company']}\n", f" at {real}\n", 1)
@@ -206,12 +254,15 @@ def run(kind: str = "", country: str = "", limit: int = 0, minutes: float = 0) -
     have = {k: _known(k) for k in _PAGED if any(b[0] == k for b in todo)}
     n = {"boards": 0, "of": len(todo), "added": 0, "renewed": 0, "failed": 0}
     lock, tidied = threading.Lock(), 0
+    _paces.clear()
+    _paces.update({k: _Pace(LANES.get(k, LANE)[1] or 1) for k, _ in todo})
+    refused: set[str] = set()
 
     def one(board: tuple[str, str]) -> None:
         nonlocal tidied
-        if time.monotonic() >= deadline:
-            return
         k, name = board
+        if time.monotonic() >= deadline or k in refused:
+            return
         added = renewed = failed = 0
         try:
             for items, still in _read(k, name, client, country, deadline, have.get(k, {})):
@@ -223,6 +274,10 @@ def run(kind: str = "", country: str = "", limit: int = 0, minutes: float = 0) -
                 for i in range(0, len(items), BATCH):
                     a, f = _save(items[i:i + BATCH])
                     added, renewed = added + a, renewed + f
+        except _Refused:
+            failed = 1
+            refused.add(k)
+            log.warning("%s still refuses after %s waits: left until the next run", k, TRIES - 1)
         except Exception as e:  # one dead board must not stop the rest
             failed = 1
             log.warning("board %s:%s failed: %s", k, name, str(e)[:200])
@@ -236,7 +291,14 @@ def run(kind: str = "", country: str = "", limit: int = 0, minutes: float = 0) -
         if tidy:
             _tidy()
 
-    with httpx.Client(timeout=30, headers={"User-Agent": "HiringSonar/1.0 (job board)"}) as client, ThreadPoolExecutor(WORKERS) as pool:
-        list(pool.map(one, todo))
+    with httpx.Client(timeout=30, headers={"User-Agent": "HiringSonar/1.0 (job board)"}) as client:
+        lanes: dict[str, list] = {}
+        for b in todo:
+            lanes.setdefault(b[0], []).append(b)
+        pools = [(ThreadPoolExecutor(LANES.get(k, LANE)[0]), of) for k, of in lanes.items()]
+        for done in [pool.map(one, of) for pool, of in pools]:
+            list(done)
+        for pool, _ in pools:
+            pool.shutdown()
     _tidy()
     return n

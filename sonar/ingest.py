@@ -268,7 +268,7 @@ def _listed_fallback(base: dict, raw: dict) -> dict:
 
 
 # Systems that host employers' own career pages (sonar.sources.boards), not posts anyone can write.
-CAREER_PAGES = {"greenhouse", "lever", "ashby", "smartrecruiters", "workable", "recruitee", "oracle"}
+CAREER_PAGES = {"greenhouse", "lever", "ashby", "smartrecruiters", "workable", "recruitee", "oracle", "breezy"}
 
 
 def build_job(raw: dict, max_age_days: float) -> Optional[dict]:

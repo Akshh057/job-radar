@@ -451,6 +451,21 @@ def mark_repeats(s, keys) -> None:
         WHERE j.id = r.id AND j.is_repeat IS DISTINCT FROM r.rep"""), {"keys": keys})
 
 
+def place_remote(s) -> dict[str, int]:
+    """Read again who may apply to the stored remote jobs that don't say, after a new rule in sonar.eligibility.
+    Much less work than a new VERSION, which reworks every job."""
+    from sqlalchemy import select, update
+
+    from sonar.models import Job
+
+    rows = s.execute(select(Job.id, Job.remote, Job.location, Job.source, Job.title, Job.raw_text, Job.market)
+                     .where(Job.remote.is_(True), Job.open_to == [])).all()
+    found = [{"id": r.id, "open_to": o} for r in rows if (o := _open_to(None, *r[1:]))]
+    if found:
+        s.execute(update(Job), found)
+    return {"read": len(rows), "placed": len(found)}
+
+
 def backfill(s, limit: int = 3000) -> int:
     """Rework stored jobs from an older VERSION, newest first. Returns how many were done."""
     from sqlalchemy import select

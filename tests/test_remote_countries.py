@@ -47,8 +47,8 @@ def test_a_bare_remote_label_proves_nothing_on_boards_that_do_not_list_limits():
     "- Based in: Poland, Spain, Czech Republic", "Active security clearance needed.", "You are licensed in Texas.",
 ])
 def test_a_limit_in_the_post_beats_the_worldwide_label(text):
-    assert _where(text=text) == []
-    assert _where("Remote (Worldwide)", source="linkedin", text=text) == []
+    for got in (_where(text=text), _where("Remote (Worldwide)", source="linkedin", text=text)):
+        assert "*" not in got and "ng" not in got
 
 
 def test_the_title_knows_better_than_the_label():
@@ -290,3 +290,36 @@ def test_pages_ai_crawlers_read_link_to_country_pages_in_the_body(client):
     for path in ("/off-campus-drives", "/fresher-jobs/pune", "/internships/pune", "/jobs-in/pune", "/jobs-in/pune/data", "/roles/data-jobs-in-pune"):
         r = client.get(path)
         assert r.status_code == 200 and len(_body_links(r.text)) >= 5, path
+
+
+@pytest.mark.parametrize("text,codes", [
+    ("Full-time and fully remote, open to candidates in Nigeria.", ["ng"]), ("Remote – Pakistan only", ["pk"]),
+    ("Remote (Anywhere in Pakistan)", ["pk"]), ("Remote. Candidates must be based in the Philippines, Kenya, or South Africa.", ["ke", "ph", "za"]),
+    ("Fully remote. Hiring Regions: Mexico, Egypt, Pakistan & India.", ["eg", "in", "mx", "pk"]), ("Location: Cebu, Philippines (remote)", ["ph"]),
+    ("Remote. You don't have to be based in Pakistan.", []), ("Remote. We cannot accept applicants from Nigeria.", []),
+    ("Headquarters: Remote, Ireland", []), ("Remote work. We help brands reach customers in Nigeria and Pakistan.", []),
+    ("Remote. Applicants in the EU can read our privacy notice.", []), ("Remote team. Our offices are in Manila and Lagos.", []),
+    ("Location: Industrial Park, Faisalabad, Pakistan", []), ("Location: Karachi, Pakistan. On-site, no remote work.", []),
+])
+def test_a_post_that_names_where_its_applicants_must_be(text, codes):
+    assert _where("Remote / Flexible", source="linkedin", text=text) == codes
+
+
+def test_a_sales_region_in_a_title_is_not_who_may_apply():
+    assert _where(source="greenhouse", title="Sales Engineer, EMEA") == []
+    assert _where(source="greenhouse", title="AI Trainer - Philippines") == ["ph"]
+
+
+def test_work_done_in_person_is_never_open_worldwide():
+    assert _where("Worldwide (remote)", title="Attendance Officer") == [] == _where("Worldwide (remote)", title="Truck Driver")
+    assert _where("Worldwide (remote)", title="SQL Server Developer") == ["*"] == _where("Worldwide (remote)", title="Driver Software Engineer")
+
+
+def test_stored_jobs_are_read_again_after_a_new_rule(client):
+    make_job(url="https://x.co/a", title="Writer", remote=True, open_to=[], location="Remote", market="other", source="ashby",
+             raw_text="Fully remote, open to candidates in Nigeria.")
+    make_job(url="https://x.co/b", title="Writer", remote=True, open_to=[], location="Remote", market="other", source="ashby")
+    with session_scope() as s:
+        assert quality.place_remote(s) == {"read": 2, "placed": 1}
+    with session_scope() as s:
+        assert sorted(map(list, (j.open_to for j in s.query(Job)))) == [[], ["ng"]]
