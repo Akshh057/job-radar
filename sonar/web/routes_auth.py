@@ -154,11 +154,14 @@ def google_callback(request: Request, code: str = "", state: str = "", error: st
 def _after_sign_in(request: Request, s: Session, user: User) -> None:
     """Start the signed-in session, and hand over any Pro paid for before signing up."""
     paid_email = request.session.get("guest_paid_email", "")
+    had_starter = bool(user.starter_at)
     claimed = payments.claim_guest_pro(s, user)
     applies.clear_session(request.session)
     request.session["uid"] = user.id
     if claimed:
         flash(request, f"Pro is on until {user.plan_until:%d %b}. Thanks for paying.")
+    elif user.starter_at and not had_starter:
+        flash(request, "Starter is on, and it's yours for good. Thanks for paying.")
     elif paid_email and paid_email.lower() != (user.email or "").lower():
         request.session["guest_paid_email"] = paid_email
         flash(request, f"Your payment is saved for {paid_email}. Sign out and sign in with that email to use it.")

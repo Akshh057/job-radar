@@ -130,7 +130,7 @@ def llms_txt():
 - Applies from the job seeker's own Gmail; they choose send-now or review-first.
 - Every listing passes a scam check (fees, earn-per-day pitches, impersonation) before it is shown.
 - Candidates who aren't selected after an exclusive interview are told why.
-- Free plan: every job to read, {s.free_apply_links_per_week} company apply links a week, {s.free_contacts} hidden job contacts in all, one daily digest of job matches and {s.free_applies_per_day} tailored applications a day. No trial. Pro: every apply link, who posted each hidden job and how to reach them, instant alerts the minute roles are posted, ₹99 for 7 days or ₹299 for 30 days in India, and $5 for 7 days, $10 for 30 days or $99 a year everywhere else. New jobs from any list also come by email with no account: weekly on Free, through the day on Pro.
+- Free plan: every job to read, {s.free_apply_links_per_week} company apply links a week, {s.free_contacts} hidden job contacts in all, one daily digest of job matches and {s.free_applies_per_day} tailored applications a day. No trial. Starter: ₹399 once in India or $4 once elsewhere, for {s.starter_contacts} more hidden job contacts and {s.starter_apply_links_per_week} apply links a week, with no end date. Pro: every apply link, who posted each hidden job and how to reach them, instant alerts the minute roles are posted, ₹99 for 7 days or ₹299 for 30 days in India, and $5 for 7 days, $10 for 30 days or $99 a year everywhere else. New jobs from any list also come by email with no account: weekly on Free, through the day on Pro.
 
 ## Remote jobs by country and job title
 

@@ -17,8 +17,13 @@
       <form method="post" action="/app/settings/trial" data-ph-event="trial_started" data-ph-surface="settings_plan">{% if upgrade_next %}<input type="hidden" name="next" value="{{ upgrade_next }}">{% endif %}<button class="btn btn-primary" type="submit">Try Pro free for {{ '24 hours' if settings().trial_days == 1 else settings().trial_days ~ ' days' }}</button></form>
       <p class="small muted" style="margin-top:8px">No card. It just ends; nothing renews.</p>
     {% elif plan == 'free' %}
-      {% set left = contacts_left() %}{% if left %}<p class="small">You can open <strong>{{ left }} hidden job contact{{ '' if left == 1 else 's' }}</strong> free.</p>{% endif %}
+      {% set left = contacts_left() %}{% if left %}<p class="small">You can open <strong>{{ left }} hidden job contact{{ '' if left == 1 else 's' }}</strong> {{ 'more' if has_starter else 'free' }}.</p>{% endif %}
       <p class="small muted">Everything else stays free: search, matches, referrals, tailoring and the tracker.</p>
+    {% endif %}
+    {% set once = pay_once(request, user) %}
+    {% if once %}
+      <p style="margin-top:16px"><strong>Starter:</strong> {{ settings().starter_contacts }} more hidden job contacts and {{ settings().starter_apply_links_per_week }} apply links a week. Pay once and it's yours for good.</p>
+      <form class="inline" method="post" action="/app/upgrade" data-ph-event="checkout_started" data-ph-surface="settings_plan" data-ph-plan="{{ once.plan }}">{% if upgrade_next %}<input type="hidden" name="next" value="{{ upgrade_next }}">{% endif %}<input type="hidden" name="plan" value="{{ once.plan }}"><button class="btn btn-primary" type="submit">{{ once.price }} once</button></form>
     {% endif %}
     {% set usd = pay_enabled('pro_month_usd') and pay_enabled('pro_year_usd') %}
     {% set inr = pay_enabled('pro_week') and pay_enabled('pro_month') %}

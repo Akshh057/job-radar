@@ -13,7 +13,7 @@ Company career pages, public job feeds, and hiring posts on LinkedIn, X, Bluesky
 
 ## What it costs
 
-Reading every job is free, with no card. A free account opens {free_links} company apply links a week and {free_contacts} hidden job contacts. Pro opens all of them: ₹99 for 7 days or ₹299 for 30 days in India, and $5 for 7 days, $10 for 30 days or $99 for a year everywhere else. **Nothing renews**, so there is nothing to cancel. See [pricing](/pricing).
+Reading every job is free, with no card. A free account opens {free_links} company apply links a week and {free_contacts} hidden job contacts. Starter adds {starter_contacts} more contacts and raises the links to {starter_links} a week, for good: ₹399 once in India, $4 once everywhere else. Pro opens all of them: ₹99 for 7 days or ₹299 for 30 days in India, and $5 for 7 days, $10 for 30 days or $99 for a year everywhere else. **Nothing renews**, so there is nothing to cancel. See [pricing](/pricing).
 
 ## Who takes the payment
 

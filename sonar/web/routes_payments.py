@@ -22,7 +22,7 @@ router = APIRouter()
 log = logging.getLogger("sonar.web.payments")
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 templates.env.globals.update(pay_enabled=payments.enabled, pay_price=payments.price,
-                             pay_quick=payments.quick_offer, pay_currency=payments.preferred_currency,
+                             pay_quick=payments.quick_offer, pay_once=payments.once_offer, pay_currency=payments.preferred_currency,
                              email_login_on=mailer.enabled)
 
 
@@ -37,8 +37,11 @@ def _safe_next(path: str) -> str:
 @router.post("/app/upgrade")
 def upgrade(request: Request, plan: str = Form(...), next: str = Form(""),
             user: User = Depends(require_user), s: Session = Depends(get_db)):
-    if plan not in payments.PRO_USD + payments.PRO_INR or not payments.enabled(plan):
+    if plan not in payments.FOR_SEEKERS or not payments.enabled(plan):
         raise HTTPException(404)
+    if plan in payments.STARTER and user and user.starter_at:
+        flash(request, "You already have Starter. It never ends, so there's nothing more to pay.")
+        return RedirectResponse("/app/settings#plan", 303)
     if _safe_next(next):
         request.session["upgrade_next"] = next
     try:
@@ -55,8 +58,11 @@ def pay_guest(request: Request, plan: str = Form(...), job_id: str = Form(""), s
               user=Depends(current_user)):
     """Pay at a job's contact lock before having an account. Dodo asks for the email; the Pro
     waits for whoever signs in with it. Paying never signs anyone in."""
-    if plan not in payments.PRO_USD + payments.PRO_INR or not payments.enabled(plan):
+    if plan not in payments.FOR_SEEKERS or not payments.enabled(plan):
         raise HTTPException(404)
+    if plan in payments.STARTER and user and user.starter_at:
+        flash(request, "You already have Starter. It never ends, so there's nothing more to pay.")
+        return RedirectResponse("/app/settings#plan", 303)
     job = s.get(Job, job_id) if job_id else None
     back = f"/jobs/{job.id}" if job else "/jobs"
     request.session["upgrade_next"] = back
@@ -76,6 +82,9 @@ def pay_again(request: Request, t: str = "", s: Session = Depends(get_db)):
     user = s.get(User, got[0]) if got else None
     if not got or not user or not payments.enabled(got[1]):
         flash(request, "That link has expired. You can upgrade from Settings.")
+        return RedirectResponse("/app/settings#plan", 303)
+    if got[1] in payments.STARTER and user.starter_at:
+        flash(request, "You already have Starter, so there's nothing more to pay.")
         return RedirectResponse("/app/settings#plan", 303)
     request.session["upgrade_next"] = "/app"
     try:
@@ -151,7 +160,8 @@ def payment_return(request: Request, payment_id: str = "", status: str = "", s: 
                                        "props": {"plan": pay.kind, "currency": pay.currency}}
         dest = _safe_next(request.session.pop("upgrade_next", "")) or "/app/settings"
         if pay.user_id and request.session.get("uid") == pay.user_id:
-            flash(request, f"Payment received. Pro is on until {s.get(User, pay.user_id).plan_until:%d %b}.")
+            flash(request, "Payment received. Starter is yours for good." if pay.kind in payments.STARTER else
+                  f"Payment received. Pro is on until {s.get(User, pay.user_id).plan_until:%d %b}.")
             return RedirectResponse(dest, 303)
         # Paid without being signed in (or as someone else): sign in with the paid email to use it.
         request.session["guest_paid_email"] = pay.email  # the sign-in page says it was paid and prefills it

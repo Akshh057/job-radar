@@ -270,7 +270,7 @@
       <p class="plan-n">{{ pay_price('pro_month_usd') }} <span>for 30 days</span></p>
       <ul class="incl"><li>The apply link on every job</li><li>Who posted each hidden job and how to reach them</li><li>Matches on Telegram the minute they’re found</li><li>Unlimited written applications</li></ul>
       <a class="hs-btn hs-btn-light" href="/pricing">See Pro</a>
-      <p class="plan-note">Or {{ pay_price('pro_week_usd') }} for a week. One payment, never renews. In India, from {{ pay_price('pro_week') }}.</p>
+      <p class="plan-note">Or {{ pay_price('pro_week_usd') }} for a week. One payment, never renews. In India, from {{ pay_price('pro_week') }}.{% if pay_enabled('starter_usd') %} Or pay {{ pay_price('starter_usd') }} once for Starter: {{ settings().starter_contacts }} more contacts and {{ settings().starter_apply_links_per_week }} apply links a week, for good.{% endif %}</p>
     </div>
   </div>
 </section>

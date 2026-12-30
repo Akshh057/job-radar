@@ -3,6 +3,7 @@
 Everything is a one-time payment that never renews:
   pro_week_usd / pro_month_usd / pro_year_usd  Pro for 7 / 30 / 365 days, priced in US dollars (everyone outside India)
   pro_week / pro_month          Pro for 7 / 30 days, priced in rupees (India)
+  starter / starter_usd         paid once, never ends: more contacts and apply links than Free (User.starter_at)
   boost                         a hirer pins one job for 30 days
 Pro means instant alerts (free users get one daily digest) and unlimited tailored applications.
 A product shows up only once its Dodo product id is set, so leaving the ids empty keeps it hidden.
@@ -58,24 +59,32 @@ class Product:
 _PRO = ("See who posted each hidden job and how to reach them, open every apply link, and get new "
         "matches the minute they're posted, for {n}. One payment, never renews.")
 
+_STARTER = ("25 more hidden job contacts and 25 apply links every week, on your account for good. "
+            "Pay once: no subscription and no end date.")
+
 PRODUCTS: dict[str, Product] = {
     "pro_week_usd": Product("pro_week_usd", "HiringSonar Pro, 7 days", _PRO.format(n="7 days"), 500, 7, "USD"),
     "pro_month_usd": Product("pro_month_usd", "HiringSonar Pro, 30 days", _PRO.format(n="30 days"), 1000, 30, "USD"),
     "pro_year_usd": Product("pro_year_usd", "HiringSonar Pro, 1 year", _PRO.format(n="a year"), 9900, 365, "USD"),
     "pro_week": Product("pro_week", "HiringSonar Pro, 7 days", _PRO.format(n="7 days"), 9900, 7),
     "pro_month": Product("pro_month", "HiringSonar Pro, 30 days", _PRO.format(n="30 days"), 29900, 30),
+    "starter": Product("starter", "HiringSonar Starter, pay once", _STARTER, 39900, 0),
+    "starter_usd": Product("starter_usd", "HiringSonar Starter, pay once", _STARTER, 400, 0, "USD"),
     "boost": Product("boost", "HiringSonar job boost, 30 days",
                      "Your job pinned at the top of HiringSonar and sent to matching job seekers for 30 days.",
                      249900, 30),
 }
 PRO_USD = ("pro_week_usd", "pro_month_usd", "pro_year_usd")
 PRO_INR = ("pro_week", "pro_month")
+STARTER = ("starter", "starter_usd")
+FOR_SEEKERS = PRO_USD + PRO_INR + STARTER  # everything a job seeker can buy
 
 
 def product_id(key: str) -> str:
     s = get_settings()
     return {"pro_week": s.dodo_product_pro_week, "pro_month": s.dodo_product_pro_month,
             "pro_week_usd": s.dodo_product_pro_week_usd, "pro_month_usd": s.dodo_product_pro_month_usd, "pro_year_usd": s.dodo_product_pro_year_usd,
+            "starter": s.dodo_product_starter, "starter_usd": s.dodo_product_starter_usd,
             "boost": s.dodo_product_boost}.get(key, "")
 
 
@@ -120,10 +129,21 @@ def quick_offer(request: Any) -> Optional[dict]:
             return None
         key = other
     prod = PRODUCTS[key]
-    offer = {"plan": key, "price": price(key), "days": prod.days, "period": f"{prod.days} days", "week": None}
+    offer = {"plan": key, "price": price(key), "days": prod.days, "period": f"{prod.days} days",
+             "when": f"for {prod.days} days", "week": None}
     if key == "pro_month_usd" and enabled("pro_week_usd"):  # a smaller first step beside the month
         offer["week"] = {"plan": "pro_week_usd", "price": price("pro_week_usd")}
     return offer
+
+
+def once_offer(request: Any, user: Any = None) -> Optional[dict]:
+    """Starter in the buyer's currency, or None when it isn't for sale to them: not set up, already theirs, or on Pro."""
+    from sonar.services import plans
+
+    if isinstance(user, User) and (user.starter_at or user.role != "student" or plans.effective_plan(user) != "free"):
+        return None
+    key = "starter" if preferred_currency(request) == "INR" else "starter_usd"
+    return {"plan": key, "price": price(key), "when": "once"} if enabled(key) else None
 
 
 class Payment(Base):
@@ -230,8 +250,8 @@ def confirm(s: Session, p: dict) -> tuple[Optional[Payment], str]:
 
     pay.status, pay.dodo_payment_id, pay.amount_paid, pay.paid_at = "paid", pid, int(p["total_amount"]), _now()
     prod = PRODUCTS[pay.kind]
-    if pay.kind.startswith("pro") and not pay.user_id:
-        # Paid before signing up: the Pro waits for whoever signs in with the email Dodo took.
+    if pay.kind in FOR_SEEKERS and not pay.user_id:
+        # Paid before signing up: the plan waits for whoever signs in with the email Dodo took.
         # Paying never signs anyone in; signing in (Google, or a code sent to that email) claims it.
         paid_email = str(((p.get("customer") or {}).get("email")) or "").strip().lower()
         if paid_email and not pay.email:
@@ -239,9 +259,11 @@ def confirm(s: Session, p: dict) -> tuple[Optional[Payment], str]:
         owner = s.scalar(select(User).where(func.lower(User.email) == pay.email.lower())) if pay.email else None
         if owner:
             pay.user_id = owner.id
-    if pay.kind.startswith("pro") and pay.user_id:
+    if pay.kind in FOR_SEEKERS and pay.user_id:
         user = s.get(User, pay.user_id)
-        if user:
+        if user and pay.kind in STARTER:
+            _grant_starter(user)
+        elif user:
             _grant_pro(s, user, prod.days)
     elif pay.kind == "boost" and pay.job_id:
         job = s.get(Job, pay.job_id)
@@ -263,19 +285,28 @@ def _grant_pro(s: Session, user: User, days: int) -> None:
     enqueue(s, "notify_matches", {"user_id": user.id}, dedupe_key=f"notify_matches:{user.id}")
 
 
+def _grant_starter(user: User) -> None:
+    if user.starter_at:
+        log.warning("user %s paid for Starter twice: refund one", user.id)
+    user.starter_at = user.starter_at or _now()
+
+
 def claim_guest_pro(s: Session, user: User) -> int:
-    """Give a signed-in person the Pro they paid for before they had an account. Returns days added."""
+    """Give a signed-in person the Pro or Starter they paid for before they had an account. Returns Pro days added."""
     if not user.email:
         return 0
     rows = s.scalars(select(Payment).where(
-        Payment.status == "paid", Payment.user_id.is_(None), Payment.kind.in_(PRO_USD + PRO_INR),
+        Payment.status == "paid", Payment.user_id.is_(None), Payment.kind.in_(FOR_SEEKERS),
         func.lower(Payment.email) == user.email.lower()).with_for_update()).all()
     days = 0
     for pay in rows:
         pay.user_id = user.id
+        if pay.kind in STARTER:
+            _grant_starter(user)
         days += PRODUCTS[pay.kind].days
     if days:
         _grant_pro(s, user, days)  # the days start at sign-in, not at payment
+    if rows:
         log.info("user %s claimed %s guest payment(s)", user.id, len(rows))
     return days
 

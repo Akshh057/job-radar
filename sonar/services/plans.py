@@ -3,6 +3,8 @@
 free       a daily allowance of applications sent through us (FREE_APPLIES_PER_DAY),
            plus INVITE_BONUS_APPLIES for each invited friend who uploaded a resume
 trial      unlimited for TRIAL_DAYS, started by the student, once, no card; it just expires (0 = no trial)
+starter    not a `plan` value: User.starter_at. Paid once, never ends: Free with more contacts and apply
+           links (contact.contact_limit, contact.link_limit). Buying Pro works on top of it
 unlimited  paid; same as trial until plan_until
 
 Alerts: trial and unlimited get each match the minute it's found. Free gets one daily
@@ -75,5 +77,9 @@ def start_trial(user: User) -> str:
 def describe(user: User) -> str:
     plan = effective_plan(user)
     if plan == "free":
+        if user.starter_at:
+            s = get_settings()
+            return (f"Starter, yours for good: {s.starter_contacts} extra hidden job contacts, {s.starter_apply_links_per_week} "
+                    f"apply links a week and {daily_limit(user)} applications a day")
         return f"Free: {daily_limit(user)} applications a day"
     return f"{plan.title()} until {user.plan_until:%d %b}"

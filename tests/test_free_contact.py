@@ -200,7 +200,7 @@ def test_more_hidden_jobs_are_offered_right_after_the_free_contact(client):
     assert "3 more hidden jobs like this" in card and "See all 3 contacts" in card and 'action="/app/upgrade"' in card
     assert card.count("<li>") == 3 and "h•••••@co" in card
     assert "hire" not in card and "Poster" not in card  # nothing about who posted them
-    assert "Also opens 2 more hidden" in card
+    assert "₹399 once" in card and "25 more contacts and 25 apply links a week" in card  # Starter is what's offered here
     assert "Portal Role" not in card and "Role Abroad" not in card
     assert 'data-ph-surface="after_free_contact"' in card
 

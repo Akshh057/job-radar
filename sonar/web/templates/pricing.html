@@ -8,18 +8,27 @@
 {% set plans = [('pro_week', '7 days'), ('pro_month', '30 days')] if inr else [('pro_month_usd', '30 days'), ('pro_week_usd', '7 days'), ('pro_year_usd', '1 year')] %}
 {% macro buy(plan, label, main) %}{% if pay_enabled(plan) %}
 <form method="post" action="{{ '/app/upgrade' if user and user.role == 'student' else '/pay/guest' }}" data-ph-event="checkout_started" data-ph-surface="pricing" data-ph-plan="{{ plan }}"><input type="hidden" name="plan" value="{{ plan }}"><button class="btn {{ 'pr-main' if main else 'pr-alt' }}" type="submit">{{ pay_price(plan) }} for {{ label }}</button></form>{% endif %}{% endmacro %}
+{% set once = pay_once(request) %}
 {% block page_head %}
   <h1>Free to search. {{ pay_price(plans[0][0]) }} to apply to all of it.</h1>
 {% endblock %}
 {% block main %}
 <div class="wrap pr">
-  <div class="pr-plans">
+  <div class="pr-plans{{ ' pr-three' if once }}">
     <section class="pr-card" aria-labelledby="pr-free">
       <h2 id="pr-free">Free</h2>
       <p class="pr-price">{{ '₹0' if inr else '$0' }}</p>
       <ul><li>Every job to read, with all filters</li><li>{{ settings().free_apply_links_per_week }} apply links a week</li>{% if settings().free_contacts %}<li>{{ settings().free_contacts }} hidden job contacts in all</li>{% endif %}<li>One list of matches a day on Telegram</li><li>New jobs from any list by email, once a week</li><li>{{ settings().free_applies_per_day }} written applications a day</li><li>Referral finder, resume score and tracker</li></ul>
       {% if not user %}<a class="btn" rel="nofollow" href="/login?ref=pricing">Start free</a>{% else %}<a class="btn" href="/app">See your matches</a>{% endif %}
     </section>
+    {% if once %}
+    <section class="pr-card" aria-labelledby="pr-starter">
+      <h2 id="pr-starter">Starter</h2>
+      <p class="pr-price">{{ once.price }} <span>once</span></p>
+      <ul><li>{{ settings().starter_contacts }} more hidden job contacts</li><li>{{ settings().starter_apply_links_per_week }} apply links every week</li><li>Yours for good, with no end date</li><li>Everything in Free, like resume tailoring and {{ settings().free_applies_per_day }} written applications a day</li></ul>
+      {% if has_starter %}<a class="btn" href="/app">You have Starter</a>{% else %}<form method="post" action="{{ '/app/upgrade' if user and user.role == 'student' else '/pay/guest' }}" data-ph-event="checkout_started" data-ph-surface="pricing" data-ph-plan="{{ once.plan }}"><input type="hidden" name="plan" value="{{ once.plan }}"><button class="btn btn-primary" type="submit">Get Starter for {{ once.price }}</button></form>{% endif %}
+    </section>
+    {% endif %}
     <section class="pr-card pr-pro" aria-labelledby="pr-pro">
       <h2 id="pr-pro">Pro</h2>
       <p class="pr-price">{{ pay_price(plans[0][0]) }} <span>for {{ plans[0][1] }}</span></p>
@@ -31,9 +40,9 @@
   <section class="pr-faq" aria-labelledby="pr-q">
     <h2 id="pr-q">Before you pay</h2>
     <div>
-      <details open><summary>Do I need an account first?</summary><p>No. Pay, then sign in with the email you paid with, and Pro is there.</p></details>
+      <details open><summary>Do I need an account first?</summary><p>No. Pay, then sign in with the email you paid with, and your plan is there.</p></details>
       <details><summary>How do email alerts work?</summary><p>Open a list, like <a href="/visa-sponsorship-jobs">US jobs at H-1B sponsors</a>, and enter your email. Free sends what's new once a week. Pro checks through the day, sends at most one email an hour, and none overnight.</p></details>
-      <details><summary>What happens when it ends?</summary><p>You're back on Free, and you keep your matches, applications and tracker. If you pay again early, the new days add on to what's left.</p></details>
+      <details><summary>What happens when Pro ends?</summary><p>You're back on Free{% if once %}, or on Starter if you bought it{% endif %}, and you keep your matches, applications and tracker. If you pay again early, the new days add on to what's left.</p></details>
       <details><summary>Does every hidden job have an email?</summary><p>No. Some posts ask you to message the poster or use a link. Pro shows whatever the post gives, and each job says "Direct email" when there is one.</p></details>
       {% if settings().trial_days %}<details><summary>Can I try Pro first?</summary><p>Yes, once, free for {{ '24 hours' if settings().trial_days == 1 else settings().trial_days ~ ' days' }}, from Settings. No card.</p></details>{% endif %}
       <details><summary>What does the * on unlimited mean?</summary><p>Every plan keeps a daily safety limit of {{ settings().max_auto_applies_per_day }}, so what you send never looks like spam.</p></details>

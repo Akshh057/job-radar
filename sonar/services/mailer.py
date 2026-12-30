@@ -66,7 +66,7 @@ def pay_token(user_id: int, kind: str) -> str:
 
 def read_pay_token(token: str) -> Optional[tuple[int, str]]:
     d = unsign("pay-again", token or "", PAY_LINK_AGE)
-    if not isinstance(d, dict) or d.get("k") not in payments.PRO_INR + payments.PRO_USD:
+    if not isinstance(d, dict) or d.get("k") not in payments.FOR_SEEKERS:
         return None
     return int(d["u"]), d["k"]
 
@@ -85,11 +85,19 @@ def _reminder_text(user: User, kind: str, base: str) -> tuple[str, str]:
     first = (user.name or "").split(" ")[0].strip() or "there"
     pay_url = f"{base}/pay/again?t={pay_token(user.id, kind)}"
     unsub = f"{base}/email/unsubscribe?t={unsubscribe_token(user.id)}"
-    text = (
-        f"Hi {first},\n\n"
+    cfg = get_settings()
+    what = (
+        f"You started HiringSonar Starter ({payments.price(kind)}, paid once) but the payment didn't finish.\n\n"
+        f"Starter opens {cfg.starter_contacts} more hidden job contacts and {cfg.starter_apply_links_per_week} apply links "
+        "every week, and it never ends.\n\n"
+    ) if kind in payments.STARTER else (
         f"You started HiringSonar Pro ({payments.price(kind)} for {prod.days} days) but the payment didn't finish.\n\n"
         "Pro shows the poster's name and email on every hidden job, so you can write to the person hiring "
         "instead of joining a pile of portal applications. It also sends new matches the minute they're posted.\n\n"
+    )
+    text = (
+        f"Hi {first},\n\n"
+        f"{what}"
         f"Pick up where you left off (UPI or card, one payment, never renews):\n{pay_url}\n\n"
         "If the payment failed or something looked off, just reply to this email and I'll sort it out.\n\n"
         "HiringSonar\n\n"
@@ -106,7 +114,7 @@ def remind_abandoned_checkouts(s: Session, now: Optional[datetime] = None) -> in
     P = payments.Payment
     rows = s.scalars(select(P).where(
         P.status == "created", P.user_id.is_not(None), P.reminded_at.is_(None),
-        P.kind.in_(payments.PRO_INR + payments.PRO_USD),
+        P.kind.in_(payments.FOR_SEEKERS),
         P.created_at <= now - REMIND_AFTER, P.created_at >= now - REMIND_WITHIN,
     ).order_by(P.created_at.desc())).all()
     base = get_settings().base_url.rstrip("/")
@@ -119,12 +127,13 @@ def remind_abandoned_checkouts(s: Session, now: Optional[datetime] = None) -> in
         user = s.get(User, pay.user_id)
         others = s.scalars(select(P).where(P.user_id == pay.user_id, P.id != pay.id)).all()
         if (not user or not user.email or user.email_opt_out or is_pro(user)
+                or (pay.kind in payments.STARTER and user.starter_at)
                 or any(o.status == "paid" or o.reminded_at for o in others)):
             pay.reminded_at = now  # paid since, opted out, or already reminded once: never email
             continue
         text, unsub = _reminder_text(user, pay.kind, base)
         try:
-            send(user.email, "Your HiringSonar Pro checkout is still open", text, unsubscribe_url=unsub)
+            send(user.email, f"Your HiringSonar {'Starter' if pay.kind in payments.STARTER else 'Pro'} checkout is still open", text, unsubscribe_url=unsub)
         except MailError as e:
             log.warning("checkout reminder for payment %s failed: %s", pay.id, e)
             continue  # try again next run, until the 48h window closes

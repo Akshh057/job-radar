@@ -31,7 +31,7 @@
       <span class="app-av" aria-hidden="true">{{ shell.initials }}</span>
       <div class="app-me-text">
         <strong>{{ shell.name }}</strong>
-        <a href="/app/settings">{% if shell.plan == 'free' %}Free · {{ shell.sent_today }} of {{ shell.daily_limit }} sends today{% else %}{{ shell.plan|capitalize }} plan{% endif %}</a>
+        <a href="/app/settings">{% if shell.plan == 'free' %}{{ 'Starter' if has_starter else 'Free' }} · {{ shell.sent_today }} of {{ shell.daily_limit }} sends today{% else %}{{ shell.plan|capitalize }} plan{% endif %}</a>
       </div>
       <form method="post" action="/logout"><button class="app-out" type="submit">Sign out</button></form>
     </div>

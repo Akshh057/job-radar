@@ -11,6 +11,7 @@ Career-page and job-board jobs show everything, but on the free plan their link 
 
 Each free account also opens FREE_CONTACTS hidden jobs' contacts, once ever (`open_free`), so
 people can try it before they pay. There is no trial.
+Starter, paid once, adds STARTER_CONTACTS to those and raises the weekly links.
 
 `view(job, user)` returns the job as that person may see it. Everything that renders a job
 for someone (pages, JSON, alerts, the homepage) goes through it, so the contact never reaches
@@ -78,8 +79,18 @@ def _opened(user: Any) -> set[str]:
     return got
 
 
+def has_starter(user: Any) -> bool:
+    return bool(getattr(user, "starter_at", None))
+
+
+def link_limit(user: Any) -> int:
+    """Apply links in any 7 days, below Pro."""
+    s = get_settings()
+    return max(s.free_apply_links_per_week, s.starter_apply_links_per_week) if has_starter(user) else s.free_apply_links_per_week
+
+
 def free_left(user: Any) -> int:
-    """How many contacts this free account can still open. Signed out: what a new account gets."""
+    """How many contacts this account can still open below Pro. Signed out: what a new account gets."""
     n = get_settings().free_contacts
     if user is None:
         return max(0, n)
@@ -87,6 +98,8 @@ def free_left(user: Any) -> int:
         return 0
     if getattr(user, "free_contact_email_at", None):
         n = max(1, n)  # we told them in writing that their account opens one
+    if has_starter(user):
+        n += get_settings().starter_contacts
     return max(0, n - len(_opened(user)))
 
 

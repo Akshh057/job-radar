@@ -30,7 +30,7 @@
 {% macro match_row(j, reasons, fit, show) %}
 {% set shown = see(j) %}{% set ns = namespace(w=[]) %}{% for r in reasons|concise_reasons(j, 3) %}{% if "…" not in r and ns.w|length < 2 %}{% set ns.w = ns.w + [r] %}{% endif %}{% endfor %}{% set why_fits = ns.w|join(", ") %}
 {% call job_row(shown, extra=([why_fits] if why_fits else []), fit=fit) %}
-  {% if shown.contact_locked and show in ('open', 'saved') and contacts_left() %}<a class="m-lock" href="/jobs/{{ j.id }}#apply">See the contact free</a>
+  {% if shown.contact_locked and show in ('open', 'saved') and contacts_left() %}<a class="m-lock" href="/jobs/{{ j.id }}#apply">See the contact{{ '' if has_starter else ' free' }}</a>
   {% elif shown.contact_locked and show in ('open', 'saved') %}<a class="m-lock" href="/app/settings?next=/jobs/{{ j.id }}#plan" data-ph-event="upgrade_cta_clicked" data-ph-surface="matches_chip">Contact locked · Pro</a>{% endif %}
   {{ row_actions(j, show) }}
 {% endcall %}

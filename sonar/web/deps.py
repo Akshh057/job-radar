@@ -270,6 +270,7 @@ def render(request: Request, name: str, ctx: dict | None = None, status_code: in
 
     viewer = ctx["user"]
     ctx.setdefault("see", lambda job: contact.view(job, viewer))
+    ctx.setdefault("has_starter", contact.has_starter(viewer))
     ctx.setdefault("contacts_left", lambda: contact.free_left(viewer) if viewer else 0)
     ctx.setdefault("is_pro", contact.is_pro(viewer))
     flash = request.session.pop("flash", None)

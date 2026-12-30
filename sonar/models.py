@@ -55,6 +55,8 @@ class User(Base):
     plan: Mapped[str] = mapped_column(String(20), default="free")
     plan_until: Mapped[Optional[datetime]] = mapped_column(TS)
     trial_used: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Paid once for Starter: more contacts and apply links than Free, for good (sonar.payments).
+    starter_at: Mapped[Optional[datetime]] = mapped_column(TS)
     email_opt_out: Mapped[bool] = mapped_column(Boolean, default=False)  # no emails from HiringSonar itself
     # Free plan: when the last daily digest of matches went out (sonar.services.actions.send_digests).
     last_digest_at: Mapped[Optional[datetime]] = mapped_column(TS)

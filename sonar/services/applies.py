@@ -21,7 +21,6 @@ from sqlalchemy.orm import Session
 
 from sonar.models import ApplyOpen, Job, User
 from sonar.services import contact
-from sonar.settings import get_settings
 
 WEEK = timedelta(days=7)
 VISITOR = "visitor"  # session key
@@ -43,7 +42,7 @@ def allowance(s: Session, user: Optional[User], visitor: str, job: Job) -> Optio
     """What's left this week, or None when this person or job has no limit."""
     if not contact.metered(user, job):
         return None
-    limit = get_settings().free_apply_links_per_week
+    limit = contact.link_limit(user)
     who = [ApplyOpen.user_id == user.id] if user is not None else []
     if visitor:
         who.append(ApplyOpen.visitor == visitor)

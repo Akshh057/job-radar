@@ -166,6 +166,9 @@ class Settings(BaseSettings):
     # Hidden jobs: how many posters' contacts each free account opens, once ever. 0 = none, Pro only.
     # 1 from 23 to 27 Dec 2026: 134 people used it, 2 opened checkout, nobody paid. 3 since, in place of the trial.
     free_contacts: int = 3
+    # Starter, paid once: this many contacts on top of the free ones, and apply links in any 7 days.
+    starter_contacts: int = 25
+    starter_apply_links_per_week: int = 25
     trial_days: int = 0  # a no-card Pro trial. 0 = none (off since 27 Dec 2026: 17 used it, none paid)
     # Offer the free trial right at the contact lock too (job page, draft). Off: 17 trials there,
     # 15 grabbed one contact in a minute and left, none paid. Needs TRIAL_DAYS.
@@ -187,6 +190,8 @@ class Settings(BaseSettings):
     dodo_product_pro_week_usd: str = ""   # $5 for 7 days, for everyone outside India
     dodo_product_pro_month_usd: str = ""  # $10 for 30 days, for everyone outside India
     dodo_product_pro_year_usd: str = ""   # $99 for a year
+    dodo_product_starter: str = ""      # ₹399 once, India
+    dodo_product_starter_usd: str = ""  # $4 once, everywhere else
     dodo_product_boost: str = ""
 
     @property
