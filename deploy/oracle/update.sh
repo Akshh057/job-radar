@@ -17,8 +17,8 @@ git archive --format=tar.gz main | ssh -i "$KEY" "$HOST" '
   done
   if [ -n "$reload" ]; then sudo systemctl daemon-reload; fi
   sudo systemctl enable -q --now hiringsonar-boards.timer
-  # Stored pages point at the old ?v= assets: clear both places PAGE_CACHE_DIR can be.
-  # (find, not rm with a star: tens of thousands of names are too long for one command.)
-  for d in /tmp/hiringsonar-pages /var/cache/hiringsonar-pages; do if [ -d $d ]; then sudo find $d -mindepth 1 -name "*.html.gz*" -delete; fi; done
+  # Mark stored pages as old, don't delete them: visitors and crawlers get the old copy at once while a new one is
+  # built. Deleting them all made the site turn visits away for two minutes (30 Dec 2026).
+  for d in /tmp/hiringsonar-pages /var/cache/hiringsonar-pages; do if [ -d $d ]; then sudo find $d -mindepth 1 -name "*.html.gz" -mmin -360 -exec touch -d "31 minutes ago" {} +; fi; done
   sudo systemctl restart hiringsonar-api hiringsonar-worker
   sleep 10; curl -s http://127.0.0.1:8000/healthz; echo'

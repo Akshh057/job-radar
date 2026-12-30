@@ -306,7 +306,8 @@ def _list(request: Request, s: Session, user, *, h1: str, title: str, descriptio
           intro: str = "", answer="", related: Optional[list] = None, min_index: int = 0, h1_count: bool = False,
           notes: tuple = (), lead: Optional[Callable] = None, own_words: bool = True,
           where: Optional[list] = None, quick: Optional[list] = None,
-          questions: Optional[Callable] = None, crumbs: tuple = (), **filters):
+          questions: Optional[Callable] = None, crumbs: tuple = (), phrase: str = "", **filters):
+    """phrase: what the list holds ("internships in Pune"), for the line under the heading that says how many."""
     from sonar import ai
     from sonar.services import company_intel, job_alerts, mailer
 
@@ -335,7 +336,11 @@ def _list(request: Request, s: Session, user, *, h1: str, title: str, descriptio
             w["label"] = re.sub(r" \([\d,]+\)$", "", w["label"]) + (f" ({counts.get('', total):,})" if total else "")
     if callable(answer):  # landing pages: the answer sentence reuses the counts just made
         answer = answer(counts) if not q else ""
-    first = lead(counts) if lead and not (q or posted or exp or asked_field) and page == 1 else ""
+    if phrase and not lead:
+        from sonar.web import routes_discover
+
+        lead = lambda c: routes_discover._answer(s, phrase, filters, c)  # noqa: E731
+    first = lead(counts) if lead and not (q or posted or exp and not fixed_exp or asked_field) and page == 1 else ""
     qa = questions(counts) if questions and first else []
     briefs = company_intel.briefs_for_jobs(s, jobs)
     brief_badges: dict[str, str] = {}
@@ -862,9 +867,9 @@ def _where_you_live(s: Session, city: str, kinds: tuple, seed: str) -> list[dict
 @router.get("/internships/{city_slug}")
 def internships_city(request: Request, city_slug: str, s: Session = Depends(get_db), user=Depends(current_user)):
     city = CITY_SLUGS.get(city_slug) or _404()
-    return _list(request, s, user, h1=f"Internships in {city}", title=f"Internships in {city}, posted today",
+    return _list(request, s, user, h1=f"Internships in {city}", title=f"Internships in {city}",
                  description=f"Hidden internships in {city} found in LinkedIn and X hiring posts, most before they reach job portals.",
-                 canonical=f"/internships/{city_slug}", city=city, job_type="internship",
+                 canonical=f"/internships/{city_slug}", phrase=f"internships in {city}", city=city, job_type="internship",
                  related=_where_you_live(s, city, ("internship", "entry-level"), f"internships{city_slug}"))
 
 
@@ -872,7 +877,7 @@ def internships_city(request: Request, city_slug: str, s: Session = Depends(get_
 def remote_internships(request: Request, s: Session = Depends(get_db), user=Depends(current_user)):
     return _list(request, s, user, h1="Remote internships", title="Remote internships from hiring posts",
                  description="Work-from-home internships from founder and team hiring posts.",
-                 canonical="/remote-internships", job_type="internship", remote=True)
+                 canonical="/remote-internships", phrase="remote internships", job_type="internship", remote=True)
 
 
 @router.get("/fresher-jobs")
@@ -882,7 +887,7 @@ def fresher_jobs(request: Request, city_slug: Optional[str] = None, field: str =
     where = f" in {city}" if city else " in India"
     return _list(request, s, user, h1=f"Fresher jobs{where}", title=f"Fresher jobs{where}: 0-1 years",
                  description=f"Entry-level and 2025/2026 batch openings{where}, straight from hiring posts.",
-                 canonical=f"/fresher-jobs/{city_slug}" if city_slug else "/fresher-jobs",
+                 canonical=f"/fresher-jobs/{city_slug}" if city_slug else "/fresher-jobs", phrase=f"fresher jobs{where}",
                  market="india" if (not city or city in INDIAN_CITIES) else "",
                  city=city, job_type="full_time", exp="0-1",
                  related=_where_you_live(s, city, ("entry-level", "software-developer"), f"fresher{city_slug}"),
@@ -893,7 +898,7 @@ def fresher_jobs(request: Request, city_slug: Optional[str] = None, field: str =
 def hidden_jobs(request: Request, role: str = "", market: str = "", s: Session = Depends(get_db), user=Depends(current_user)):
     return _list(request, s, user, h1="Hidden jobs", title="Hidden jobs: roles never posted on job portals",
                  description="Openings shared only as LinkedIn, X, Bluesky, or Hacker News posts by founders and hiring managers.",
-                 canonical="/hidden-jobs",
+                 canonical="/hidden-jobs", phrase="hidden jobs",
                  intro="Most good roles are announced as a post by someone on the team, never listed on a job portal. "
                        "These are the ones we found in the last 30 days.",
                  role=role if role in ROLE_LABELS else "", market=market if market in MARKETS else "",
@@ -905,7 +910,7 @@ def us_hidden_jobs(request: Request, s: Session = Depends(get_db), user=Depends(
     return _list(request, s, user, h1="US hidden startup & tech jobs",
                  title="US hidden jobs: founder & hiring-manager posts with direct contact",
                  description="Unadvertised US startup and tech openings shared directly by founders and engineering managers on LinkedIn, X, Bluesky, and Hacker News.",
-                 canonical="/us-hidden-jobs",
+                 canonical="/us-hidden-jobs", phrase="hidden US jobs",
                  intro="Hiring posts shared directly by US founders, CTOs, and hiring managers — often with a direct email and under 30 early applicants.",
                  market="us", extra=Job.is_hidden.is_(True))
 
@@ -920,7 +925,7 @@ def new_grad_jobs(request: Request, city_slug: Optional[str] = None, field: str 
     return _list(request, s, user, h1=f"New grad & entry-level jobs{where}",
                  title=f"US new grad jobs{where}: entry-level & 2026/2027 roles",
                  description=f"Fresh new grad, entry-level, and early-career openings{where} from founder posts, Hacker News, and startup career pages.",
-                 canonical=f"/new-grad-jobs/{city_slug}" if city_slug else "/new-grad-jobs",
+                 canonical=f"/new-grad-jobs/{city_slug}" if city_slug else "/new-grad-jobs", phrase=f"new grad and entry-level jobs{where}",
                  market="us", city=city, job_type="full_time", exp="0-1",
                  field=field if field in job_fields.LABELS else "")
 

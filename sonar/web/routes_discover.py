@@ -11,6 +11,8 @@ Families (every open job, every level):
 - /remote-jobs-in/{country} and /remote-jobs-in/{country}/{title}, plus /remote-jobs-in/worldwide: remote jobs
   someone living there may really apply to (sonar.eligibility), by the job titles people search for
 - /jobs-in/{city} and /jobs-in/{city}/{role}
+- /india-jobs/{title}, /us-jobs/{title}, /europe-jobs/{title} and /jobs-in/{city}/{title}: the same places by exact
+  job title (eligibility.TITLES), like "data analyst jobs in Bengaluru"
 
 Pages with fewer than MIN_JOBS jobs still load but carry noindex and are left out of the hub and sitemap.
 """
@@ -48,6 +50,7 @@ log = logging.getLogger("sonar.discover")
 MIN_JOBS = 3
 MIN_REMOTE = 5  # country pages share their worldwide jobs, so a page needs a little more to stand on
 MIN_SHARED = 15  # and this many when none of its jobs names the country
+MIN_TITLED = 10  # an exact job title in one city or country
 WORLDWIDE = "worldwide"
 ROLES = [r for r in ROLE_LABELS if r != "other"]
 # market -> (path prefix, name used in "jobs in ...")
@@ -56,6 +59,22 @@ PLACES = {"india": ("india-jobs", "India"), "us": ("us-jobs", "the US"), "europe
 REMOTE_FOR = {"india": ("india", "people in India"), "us": ("us", "people in the US"),
               "europe": ("europe", "people in the UK & Europe")}
 CITY_ORDER = [c for m in ("india", "us", "europe") for c in CITIES_BY_MARKET[m]]
+
+
+# Job titles a role page already covers under another name, and the page that does.
+_AS_ROLE = {"recruiter": "hr", "ui-ux-design": "design"}
+TITLED = [k for k in eligibility.TITLES if k not in ROLES and k not in _AS_ROLE and k != "virtual-assistant"]
+_MARKET_OF = {c: m for m, cities in CITIES_BY_MARKET.items() for c in cities}
+
+
+def titled_for(market: str, city: str = "") -> list[str]:
+    """Job titles with a page of their own there. India's cities have /internships and /fresher-jobs for two of them."""
+    skip = {"india": {"internship", "entry-level"} if city else {"entry-level"}, "us": {"entry-level"}}.get(market, set())
+    return [k for k in TITLED if k not in skip]
+
+
+def title_jobs(kind: str) -> str:
+    return "internships" if kind == "internship" else f"{eligibility.TITLES[kind][0]} jobs"
 
 
 def lc(label: str) -> str:
@@ -127,11 +146,57 @@ def write_counts() -> int:
     if not path:
         return 0
     with session_scope() as s:
+        if _saved_titles(TITLES_EVERY) is None:
+            _save(path + ".titles", {"v": _titles_version(), "pages": _count_titles(s)})
         data = _build(s)
+    _save(path, data)
+    return len(data)
+
+
+def _save(path: str, data: dict) -> None:
     with open(path + ".new", "w") as f:
         json.dump(data, f)
     os.replace(path + ".new", path)
-    return len(data)
+
+
+TITLES_EVERY = 3 * 3600  # reading every open job's title takes the worker most of a minute
+
+
+def _titles_version() -> int:
+    return zlib.crc32(repr((sorted(eligibility.TITLES.items()), MIN_TITLED, ALL_CITIES and sorted(ALL_CITIES))).encode())
+
+
+def _saved_titles(max_age: float) -> Optional[dict]:
+    """The worker's last count of the job title pages, if it isn't older than max_age."""
+    path = get_settings().landing_counts_file + ".titles"
+    try:
+        if time.time() - os.stat(path).st_mtime > max_age:
+            return None
+        with open(path) as f:
+            got = json.load(f)
+        return got["pages"] if got.get("v") == _titles_version() or max_age == float("inf") else None
+    except (OSError, ValueError, KeyError):
+        return None
+
+
+def _count_titles(s: Session) -> dict[str, int]:
+    """Jobs by exact title in each city and country, counted the way those pages filter."""
+    n: Counter = Counter()
+    slugs = {c: slugify(c) for c in ALL_CITIES}
+    wide = {m: set(titled_for(m)) for m in PLACES}
+    local = {m: set(titled_for(m, "city")) for m in PLACES}
+    for title, market, cities, repeat in s.execute(
+            select(Job.title, Job.market, Job.cities, Job.is_repeat)
+            .where(_still_open(), _not_closed(), Job.company != "", Job.rank > 0).execution_options(yield_per=5000)):
+        kinds = eligibility.title_kinds(title)
+        if not kinds:
+            continue
+        if market in PLACES and not repeat:  # one opening in nine cities counts once for the country
+            n.update(f"/{PLACES[market][0]}/{k}" for k in kinds if k in wide[market])
+        for c in cities or ():
+            if c in slugs:
+                n.update(f"/jobs-in/{slugs[c]}/{k}" for k in kinds if k in local[_MARKET_OF[c]])
+    return {p: k for p, k in n.items() if k >= MIN_TITLED}
 
 
 def _rebuild() -> None:
@@ -169,6 +234,7 @@ def _build(s: Session) -> dict[str, int]:
             add(f"/jobs-in/{slugify(c)}", n)
             if role in ROLES:
                 add(f"/jobs-in/{slugify(c)}/{role}", n)
+    data.update(_saved_titles(float("inf")) or {} if get_settings().landing_counts_file else _count_titles(s))
     return data
 
 
@@ -205,7 +271,18 @@ def _count_open(s: Session, add) -> None:
 
 
 def _enough(path: str) -> int:
-    return MIN_REMOTE if path.startswith("/remote-jobs-in/") else MIN_JOBS
+    if path.startswith("/remote-jobs-in/"):
+        return MIN_REMOTE
+    return MIN_TITLED if path.rsplit("/", 1)[-1] in _TITLED else MIN_JOBS
+
+
+_TITLED = frozenset(TITLED)
+
+
+def _best_titles(c: dict, base: str, market: str, n: int, city: str = "", skip: str = "") -> list[dict]:
+    """The job titles with the most open jobs in one place, fullest first."""
+    got = [_link(c, f"{base}/{k}", _cap(title_jobs(k))) for k in titled_for(market, city) if k != skip]
+    return sorted((x for x in got if x), key=lambda x: -x["count"])[:n]
 
 
 def live_pages(s: Session) -> list[str]:
@@ -240,10 +317,12 @@ def hub(s: Session) -> list[dict]:
     groups += remote_links(s)
     for m, (p, name) in PLACES.items():
         groups.append(_group(f"Jobs in {name} by role", [_link(c, f"/{p}/{r}", role_jobs(r)) for r in ROLES]))
+        groups.append(_group(f"Jobs in {name} by job title", _best_titles(c, f"/{p}", m, 99)))
     groups.append(_group("Jobs by city", [_link(c, f"/jobs-in/{slugify(x)}", x) for x in CITY_ORDER]))
     for x in CITY_ORDER:
         groups.append(_group(f"Jobs in {x} by role",
                              [_link(c, f"/jobs-in/{slugify(x)}/{r}", role_jobs(r)) for r in ROLES]))
+        groups.append(_group(f"Jobs in {x} by job title", _best_titles(c, f"/jobs-in/{slugify(x)}", _MARKET_OF[x], 99, x)))
     return [g for g in groups if g]
 
 
@@ -260,13 +339,17 @@ def links_for_job(s: Session, job: Job) -> list[dict]:
                 [(routes_sponsors.BASE, "All US jobs at H-1B sponsors")]:
             if path in n:
                 out.append({"href": path, "label": label, "count": n[path]})
+    kinds = eligibility.title_kinds(job.title)
     for city in (job.cities or [])[:2]:
         if city in ALL_CITIES:
+            exact = [k for k in kinds if k in titled_for(_MARKET_OF[city], city)][-2:]  # the narrower titles come last
+            out += [_link(c, f"/jobs-in/{slugify(city)}/{k}", f"{_cap(title_jobs(k))} in {city}") for k in exact]
             if role:
                 out.append(_link(c, f"/jobs-in/{slugify(city)}/{role}", f"{role_jobs(role)} in {city}"))
             out.append(_link(c, f"/jobs-in/{slugify(city)}", f"All jobs in {city}"))
     if job.market in PLACES:
         p, name = PLACES[job.market]
+        out += [_link(c, f"/{p}/{k}", f"{_cap(title_jobs(k))} in {name}") for k in kinds if k in titled_for(job.market)][-2:]
         if role:
             out.append(_link(c, f"/{p}/{role}", f"{role_jobs(role)} in {name}"))
     if job.remote and job.open_to:
@@ -301,17 +384,17 @@ def _answer(s: Session, phrase: str, filters: dict, c: dict) -> str:
     """
     total, day = c.get("", 0), c.get("24h", 0)
     if not total:
-        return f"No {phrase} are open right now. New posts arrive every few minutes."
+        return ""
     where = _job_where(s, **filters)
     top = [co for co, _ in s.execute(
         select(Job.company, func.count()).where(where, Job.company != "")
         .group_by(Job.company).order_by(func.count().desc(), Job.company).limit(3)).all()]
     today = datetime.now(timezone.utc).strftime("%-d %B %Y")
-    text = (f"As of {today}, there are {total:,} {phrase} open now, "
-            f"{day:,} of them posted in the last 24 hours.")
+    text = (f"HiringSonar lists {total:,} {phrase if ' open to ' in phrase else 'open ' + phrase} as of {today}"
+            + (f", {'all' if day == total and total > 1 else f'{day:,}'} of them posted in the last 24 hours." if day else "."))
     if top:
         names = top[0] if len(top) == 1 else ", ".join(top[:-1]) + " and " + top[-1]
-        text += f" Hiring most: {names}."
+        text += f" Hiring now: {names}."
     return text
 
 
@@ -377,9 +460,9 @@ def _page(request: Request, s: Session, user, *, path: str, h1: str, phrase: str
         return known
 
     return _list(request, s, user, h1=h1, title=title or h1, description=description, canonical=path, notes=notes,
-                 own_words=own_words, where=where, quick=quick, lead=(lambda c: _lead(lead, facts(c))) if lead else None,
+                 own_words=own_words, where=where, quick=quick, lead=(lambda c: _lead(lead, facts(c))) if lead else (lambda c: _answer(s, phrase, filters, c)),
                  questions=(lambda c: questions(facts(c))) if questions else None, crumbs=crumbs,
-                 answer="" if lead else lambda c: _answer(s, phrase, filters, c), related=[g for g in related if g],
+                 related=[g for g in related if g],
                  min_index=min_index, h1_count=True, **filters)
 
 
@@ -392,7 +475,64 @@ def _city_or_404(city_slug: str) -> str:
     return city if city in ALL_CITIES else _404()
 
 
+def _title_questions(what: str, place: str, market: str, f: dict) -> list[tuple[str, str]]:
+    """The questions people type about one job title in one place, answered from this page's own numbers."""
+    if not f["n"]:
+        return []
+    st = get_settings()
+    week, month = ("pro_week", "pro_month") if market == "india" else ("pro_week_usd", "pro_month_usd")
+    return [
+        (f"How many {what} are open in {place}?", f"{f['n']:,} as of {f['today']}, from employers that name themselves."),
+        *([(f"Which companies are hiring for {what} in {place}?", f"{_and(f['top'])} {'has' if len(f['top']) == 1 else 'have'} the most open now.")] if f["top"] else []),
+        ("Where do these jobs come from?", f"{st.app_name} reads company career pages, job feeds and public hiring posts, runs a scam check on each one and "
+                                            "links to the original. Each was posted in the last 30 days, or is still open on the employer's page."),
+        ("What does it cost to apply?", (f"Reading every job is free, with {st.free_apply_links_per_week} company apply links a week. " if st.free_apply_links_per_week
+                                          else "Reading every job is free. ")
+         + f"Pro opens all of them: {payments.price(week)} for 7 days or {payments.price(month)} for 30 days, with no automatic renewal."),
+    ]
+
+
+def _title_page(request: Request, s: Session, user, market: str, kind: str, city: str = ""):
+    """One exact job title in one city or country: "Data analyst jobs in Bengaluru"."""
+    prefix, name = PLACES[market]
+    base = f"/jobs-in/{slugify(city)}" if city else f"/{prefix}"
+    to = eligibility.ALIASES.get(kind) or _AS_ROLE.get(kind)
+    if to:
+        return RedirectResponse(f"{base}/{_AS_ROLE.get(to, to)}", 301)
+    if market == "india" and kind == "entry-level":
+        return RedirectResponse("/fresher-jobs" + (f"/{slugify(city)}" if city else ""), 301)
+    if market == "india" and city and kind == "internship":
+        return RedirectResponse(f"/internships/{slugify(city)}", 301)
+    if market == "us" and kind == "entry-level":
+        return RedirectResponse("/new-grad-jobs" + (f"/{slugify(city)}" if city else ""), 301)
+    if kind not in titled_for(market, city):
+        _404()
+    c = counts(s)
+    place, what, path = city or name, title_jobs(kind), f"{base}/{kind}"
+    best = _best_titles(c, base, market, 30, city, skip=kind)
+    abroad = {"india": ("india",), "us": ("united-states",), "europe": ("united-kingdom", "germany")}[market]
+    related = [
+        _group(f"Other jobs in {place} by title", best),
+        _group(f"{_cap(what)} by city", [_link(c, f"/jobs-in/{slugify(x)}/{kind}", x) for x in CITIES_BY_MARKET[market] if x != city]),
+        _group("Wider searches", [*([_link(c, f"/{prefix}/{kind}", f"{_cap(what)} in {name}")] if city else []),
+                                  _link(c, base, f"All jobs in {place}"),
+                                  *(_link(c, f"/remote-jobs-in/{p}/{kind}", _remote_h1(p, kind)) for p in abroad)]),
+        near(s, home=abroad[0], kinds=(kind,), seed=path),
+    ]
+    quick = [{"href": base, "label": "All jobs", "count": c[base]}] if c.get(base) else []
+    quick += [{"href": path, "label": _cap(eligibility.TITLES[kind][0]), "count": c[path], "on": True}] if c.get(path) else []
+    quick += [{**x, "label": _cap(eligibility.TITLES[x["href"].rsplit("/", 1)[-1]][0])} for x in best[:12]]
+    filters = {"city": city, "city_exact": True} if city else {"market": market}
+    return _page(request, s, user, path=path, h1=f"{_cap(what)} in {place}", phrase=f"{what} in {place}", related=related, quick=quick,
+                 description=f"Open {what} in {place}, from company career pages and hiring posts. Updated through the day.",
+                 min_index=MIN_TITLED, questions=lambda f: _title_questions(what, place, market, f),
+                 crumbs=(("Jobs", "/jobs"), (f"Jobs in {place}", base), (_cap(eligibility.TITLES[kind][0]), path)),
+                 extra=Job.title.op("~*")(eligibility.title_sql(kind)), **filters)
+
+
 def _place_page(request, s, user, market: str, role: str = ""):
+    if role and role not in ROLES:
+        return _title_page(request, s, user, market, role)
     prefix, name = PLACES[market]
     c = counts(s)
     if role:
@@ -401,6 +541,7 @@ def _place_page(request, s, user, market: str, role: str = ""):
         path = f"/{prefix}/{role}"
         related = [
             _group(f"Other jobs in {name}", [_link(c, f"/{prefix}/{r}", role_jobs(r)) for r in ROLES if r != role]),
+            _group(f"Jobs in {name} by title", _best_titles(c, f"/{prefix}", market, 24)),
             _group(f"{role_jobs(role)} by city",
                    [_link(c, f"/jobs-in/{slugify(x)}/{role}", x) for x in CITIES_BY_MARKET[market]]),
             _group(f"Remote {lc(role_jobs(role))}",
@@ -411,6 +552,7 @@ def _place_page(request, s, user, market: str, role: str = ""):
         h1 = f"Jobs in {name}"
         path = f"/{prefix}"
         related = [_group(f"Jobs in {name} by role", [_link(c, f"/{prefix}/{r}", role_jobs(r)) for r in ROLES]),
+                   _group(f"Jobs in {name} by title", _best_titles(c, f"/{prefix}", market, 50)),
                    _group(f"Jobs in {name} by city",
                           [_link(c, f"/jobs-in/{slugify(x)}", x) for x in CITIES_BY_MARKET[market]])]
     phrase = lc(h1)
@@ -477,6 +619,9 @@ def remote_role(request: Request, role: str, market: str = "", s: Session = Depe
 
 # ---------------------------------------------------------------- remote jobs by country and job title
 
+_SAY_ONLINE = {"nigeria", "kenya", "ghana", "uganda", "philippines", "pakistan", "bangladesh", "nepal", "sri-lanka"}
+
+
 def _remote_h1(place: str, kind: str = "") -> str:
     what = f"Remote {eligibility.TITLES[kind][0]} jobs" if kind else "Remote jobs"
     return f"{what} open worldwide" if place == WORLDWIDE else f"{what} open to people in {eligibility.COUNTRIES[place][1]}"
@@ -496,6 +641,7 @@ def remote_links(s: Session) -> list[dict]:
 
 
 # Where most people who look for remote work from home live, outside the US and Europe.
+_FIRST_CITIES = ("Bengaluru", "Hyderabad", "Pune", "Mumbai", "Delhi", "New York", "San Francisco", "London", "Berlin")
 _FIRST = ("nigeria", "philippines", "india", "pakistan", "kenya", "south-africa", "bangladesh", "ghana", "egypt", "nepal")
 
 
@@ -520,6 +666,8 @@ def directory(s: Session) -> list[dict]:
         *(_group(f"Remote jobs in {name(p)}", best(p, 12)) for p in _FIRST),
         *(_group(f"Jobs in {place}", [_link(c, f"/{prefix}/{r}", ROLE_LABELS[r]) for r in ROLES]
                  + [_link(c, f"/jobs-in/{slugify(x)}", x) for x in CITIES_BY_MARKET[m]]) for m, (prefix, place) in PLACES.items()),
+        *(_group(f"Jobs in {place} by title", _best_titles(c, f"/{prefix}", m, 14)) for m, (prefix, place) in PLACES.items()),
+        *(_group(f"Jobs in {x} by title", _best_titles(c, f"/jobs-in/{slugify(x)}", _MARKET_OF[x], 10, x)) for x in _FIRST_CITIES),
     ]
     return [g for g in groups if g]
 
@@ -582,7 +730,11 @@ def _remote_notes(place: str) -> tuple:
 @router.get("/remote-jobs-in/{place}")
 @router.get("/remote-jobs-in/{place}/{kind}")
 def remote_in(request: Request, place: str, kind: str = "", s: Session = Depends(get_db), user=Depends(current_user)):
-    if place != WORLDWIDE and place not in eligibility.COUNTRIES or kind and kind not in eligibility.TITLES:
+    if place != WORLDWIDE and place not in eligibility.COUNTRIES:
+        _404()
+    if kind in eligibility.ALIASES:
+        return RedirectResponse(f"/remote-jobs-in/{place}/{eligibility.ALIASES[kind]}", 301)
+    if kind and kind not in eligibility.TITLES:
         _404()
     c = counts(s)
     h1 = _remote_h1(place, kind)
@@ -618,7 +770,9 @@ def remote_in(request: Request, place: str, kind: str = "", s: Session = Depends
     if kind:
         quick = [{"href": path, "label": _cap(label), "count": c.get(path, 0), "on": True}] * (c.get(path, 0) > 0) + [x for x in quick if x["href"] != path]
         quick.insert(0, {"href": f"/remote-jobs-in/{place}", "label": "All jobs", "count": c.get(f"/remote-jobs-in/{place}", 0)})
-    return _page(request, s, user, path=path, h1=h1, phrase=lc(h1), related=related, own_words=own_words, where=homes, quick=quick,
+    # The words people type differ by country: "online jobs in Nigeria", "work from home jobs in India".
+    title = h1.replace("Remote", "Online and remote" if place in _SAY_ONLINE else "Remote and work from home", 1)
+    return _page(request, s, user, path=path, h1=h1, title=title, phrase=lc(h1), related=related, own_words=own_words, where=homes, quick=quick,
                  lead=f"remote {label + ' ' if label else ''}jobs " + (f"for people in {here[1]}" if here else "for people anywhere in the world"),
                  min_index=MIN_REMOTE if path in c else 10**9,
                  questions=lambda f: _questions(place, kind, f),
@@ -685,8 +839,8 @@ def typed_country(request: Request, word: str):
 def city_jobs(request: Request, city_slug: str, role: str = "", s: Session = Depends(get_db),
               user=Depends(current_user)):
     city = _city_or_404(city_slug)
-    if role:
-        _role_or_404(role)
+    if role and role not in ROLES:
+        return _title_page(request, s, user, _MARKET_OF[city], role, city)
     c = counts(s)
     cs = slugify(city)
     market = next(m for m, cities in CITIES_BY_MARKET.items() if city in cities)
@@ -695,6 +849,7 @@ def city_jobs(request: Request, city_slug: str, role: str = "", s: Session = Dep
     related = [
         _group(f"Other jobs in {city}" if role else f"Jobs in {city} by role",
                [_link(c, f"/jobs-in/{cs}/{r}", role_jobs(r)) for r in ROLES if r != role]),
+        _group(f"Jobs in {city} by title", _best_titles(c, f"/jobs-in/{cs}", market, 30, city)),
         _group(f"{role_jobs(role)} in other cities" if role else "Other cities",
                [_link(c, f"/jobs-in/{slugify(x)}" + (f"/{role}" if role else ""), x)
                 for x in CITIES_BY_MARKET[market] if x != city]),

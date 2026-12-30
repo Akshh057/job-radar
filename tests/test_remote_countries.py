@@ -175,8 +175,10 @@ def test_warming_opens_the_fullest_pages_and_stops_when_the_site_is_down(client,
         raise httpx.ConnectError("no")
 
     opened.clear()
+    waits = []
+    monkeypatch.setattr(warm.time, "sleep", waits.append)
     monkeypatch.setattr(httpx.Client, "get", down)
-    assert warm.run("http://127.0.0.1:1", pause=0) == 0 and len(opened) == 5
+    assert warm.run("http://127.0.0.1:1", pause=0) == 0 and len(opened) == warm.GIVE_UP and sum(waits) == 300  # then it stops
 
 
 def test_country_pages_are_linked_listed_and_thin_ones_are_not(client):
@@ -236,7 +238,7 @@ def test_unknown_countries_and_titles_are_404(client):
 def test_india_remote_page_no_longer_counts_jobs_for_brazil_only(client):
     _jobs(3, ["br"], title="Backend Engineer", role="software", location="Brazil (Remote)")
     _jobs(3, ["*"], title="Backend Engineer", role="software")
-    assert "there are 3 remote software jobs open to people in India" in client.get("/remote-jobs/software/india").text
+    assert "HiringSonar lists 3 remote software jobs open to people in India" in client.get("/remote-jobs/software/india").text
 
 
 def test_llms_txt_names_the_pages_and_alerts_follow_them(client):

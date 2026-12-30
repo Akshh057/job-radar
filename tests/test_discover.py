@@ -25,8 +25,8 @@ def test_city_role_page_answers_with_a_count_and_the_month(client):
     assert r.status_code == 200
     assert f"<title>4 Software jobs in Bengaluru ({month_year()})" in r.text
     assert '<span class="h1-count">4</span> Software jobs in Bengaluru' in r.text
-    assert "there are 4 software jobs in Bengaluru open now" in r.text
-    assert "Hiring most: Acme and Zeta." in r.text
+    assert "HiringSonar lists 4 open software jobs in Bengaluru as of " in r.text
+    assert "Hiring now: Acme and Zeta." in r.text
     assert 'name="robots"' not in r.text
     assert '/jobs-in/bengaluru/software">' in r.text  # canonical
 
@@ -51,8 +51,8 @@ def test_remote_pages_by_where_people_can_apply_from(client):
     r = client.get("/remote-jobs/software/india")
     assert r.status_code == 200
     assert "Remote software jobs open to people in India" in r.text
-    assert "there are 3 remote software jobs open to people in India" in r.text
-    assert "there are 6 remote software jobs open now" in client.get("/remote-jobs/software").text
+    assert "HiringSonar lists 3 remote software jobs open to people in India" in r.text
+    assert "HiringSonar lists 6 open remote software jobs as of" in client.get("/remote-jobs/software").text
     # Sibling pages link each other.
     assert 'href="/remote-jobs/software/us"' in r.text
 

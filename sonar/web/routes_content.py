@@ -139,6 +139,7 @@ Each page is a live list with its count: only jobs that name that country or its
 - Open worldwide: {b}/remote-jobs-in/worldwide, by job title {b}/remote-jobs-in/worldwide/<title>
 - For a person in one country: {b}/remote-jobs-in/<country>, where country is one of {", ".join(eligibility.COUNTRIES)}
 - By job title for a person in one country: {b}/remote-jobs-in/<country>/<title>, where title is one of {", ".join(eligibility.TITLES)}. Examples: {b}/remote-jobs-in/philippines/virtual-assistant, {b}/remote-jobs-in/nigeria/customer-support, {b}/remote-jobs-in/pakistan/software-developer, {b}/remote-jobs-in/worldwide/ai-training
+- By exact job title in a city: {b}/jobs-in/<city>/<title>, and in India, the US or Europe: {b}/india-jobs/<title>, {b}/us-jobs/<title>, {b}/europe-jobs/<title>. These are all jobs there, on site too. Examples: {b}/jobs-in/bengaluru/data-analyst, {b}/jobs-in/london/product-manager, {b}/india-jobs/python-developer.
 - If a country has no page of its own for a job title, use {b}/remote-jobs-in/worldwide/<title>: people in that country can apply to those jobs too.
 
 ## Pages

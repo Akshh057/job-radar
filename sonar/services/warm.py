@@ -19,6 +19,7 @@ from sonar.settings import get_settings
 log = logging.getLogger("sonar.warm")
 EVERY = 2.5 * 3600
 PAUSE = 0.7  # between pages: about 3,700 of them in an hour, leaving the server free for people and crawlers
+GIVE_UP, WAIT = 20, 15  # five minutes of no answer
 _busy = threading.Lock()
 _counting = threading.Lock()
 
@@ -55,14 +56,24 @@ def run(base: str, pause: float = PAUSE) -> int:
     ok = failed = 0
     with httpx.Client(timeout=30, headers=headers) as c:
         for p in dict.fromkeys([*hubs(), *paths()]):
-            try:
-                ok += c.get(base.rstrip("/") + p).status_code == 200
-                failed = 0
-            except httpx.HTTPError:
-                failed += 1
-                if failed >= 5:  # the web process is restarting or overloaded: leave it alone, try next time
-                    log.warning("stopped warming pages: the web process isn't answering")
+            # A deploy restarts this and the web process together, so the first pages often meet a site that isn't up,
+            # or is turning visits away (503). Wait for it and ask again: these pages come first because they are slow.
+            while failed < GIVE_UP:
+                try:
+                    code = c.get(base.rstrip("/") + p).status_code
+                except httpx.ReadTimeout:
+                    code = 0  # one page that is too slow: go on to the next
+                except httpx.HTTPError:
+                    code = 503
+                if code != 503:
+                    ok += code == 200
+                    failed = 0
                     break
+                failed += 1
+                time.sleep(WAIT)
+            if failed >= GIVE_UP:
+                log.warning("stopped warming pages: the web process isn't answering")
+                break
             time.sleep(pause)
     log.info("warmed %s pages", ok)
     return ok

@@ -47,7 +47,7 @@ def test_remote_pages_for_a_market_include_worldwide_remote_jobs(client):
     _job(remote=True, market="us", cities=[], location="Remote, US", open_to=["us"])
     r = client.get("/remote-jobs/software/india")
     assert '<span class="h1-count">4</span>' in r.text
-    assert "there are 4 remote software jobs open to people in India" in r.text
+    assert "HiringSonar lists 4 remote software jobs open to people in India" in r.text
 
 
 def test_city_page_count_matches_its_link_count(client):
@@ -64,7 +64,7 @@ def test_us_and_europe_hubs_are_landing_pages(client):
         _job(market="us", cities=["New York"], location="New York")
     r = client.get("/us-jobs")
     assert r.status_code == 200
-    assert "there are 3 jobs in the US open now" in r.text
+    assert "HiringSonar lists 3 open jobs in the US as of" in r.text
     assert "posted today (" not in r.text
     site = client.get("/sitemap.xml").text
     assert site.count("/us-jobs</loc>") == 1 and site.count("/europe-jobs</loc>") == 1
