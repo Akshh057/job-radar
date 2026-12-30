@@ -218,7 +218,7 @@ def index_seo_pages() -> dict[str, int]:
     paths += [f"/blog/{p.slug}" for p in content.posts()]
     with session_scope() as s:
         paths += routes_sponsors.live_pages(s)
-        paths += [p for p in routes_discover.live_pages(s) if p.startswith("/remote-jobs-in/")]
+        paths += routes_discover.live_pages(s)
     urls = [f"{base}{p}" for p in dict.fromkeys(paths)]
     ok = len(urls) if indexnow_notify(urls) else 0
     return {"total": len(urls), "indexnow": ok}
