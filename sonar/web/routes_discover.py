@@ -32,7 +32,8 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
-from sqlalchemy import func, select
+from sqlalchemy import String, any_, cast, func, select
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Session
 
 from sonar import eligibility, payments
@@ -492,6 +493,13 @@ def _title_questions(what: str, place: str, market: str, f: dict) -> list[tuple[
     ]
 
 
+def _search_once(s: Session, kind: str, **filters):
+    """The jobs with this title, as a condition. Matching titles is the slow part of these pages, and a page asks
+    about its jobs five times (counts, rows, companies): find them once (US QA jobs: 32 seconds before, 3 after)."""
+    ids = list(s.scalars(select(Job.id).where(_job_where(s, extra=Job.title.op("~*")(eligibility.title_sql(kind)), **filters))))
+    return Job.id == any_(cast(ids, ARRAY(String)))
+
+
 def _title_page(request: Request, s: Session, user, market: str, kind: str, city: str = ""):
     """One exact job title in one city or country: "Data analyst jobs in Bengaluru"."""
     prefix, name = PLACES[market]
@@ -527,7 +535,7 @@ def _title_page(request: Request, s: Session, user, market: str, kind: str, city
                  description=f"Open {what} in {place}, from company career pages and hiring posts. Updated through the day.",
                  min_index=MIN_TITLED, questions=lambda f: _title_questions(what, place, market, f),
                  crumbs=(("Jobs", "/jobs"), (f"Jobs in {place}", base), (_cap(eligibility.TITLES[kind][0]), path)),
-                 extra=Job.title.op("~*")(eligibility.title_sql(kind)), **filters)
+                 extra=_search_once(s, kind, **filters), **filters)
 
 
 def _place_page(request, s, user, market: str, role: str = ""):
@@ -781,7 +789,7 @@ def remote_in(request: Request, place: str, kind: str = "", s: Session = Depends
                          *(((_cap(label), path),) if kind else ())),
                  description=f"{what} {where}. Each one names who can apply, or is open worldwide. Updated through the day.",
                  notes=_remote_notes(place), remote=True, open_to=place,
-                 extra=only)
+                 extra=_search_once(s, kind, remote=True, open_to=place) if kind else None)
 
 
 _BY_CODE = {code.upper(): slug for slug, (code, _) in eligibility.COUNTRIES.items()}
