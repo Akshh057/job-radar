@@ -80,3 +80,17 @@ def test_hiring_posts_have_a_sitemap_of_their_own(client):
     page = make_job(url="https://boards.greenhouse.io/x/1", source="greenhouse")
     got = client.get("/sitemap-posts.xml").text
     assert f"/jobs/{post}/" in got and f"/jobs/{page}/" not in got and "/sitemap-posts.xml" in client.get("/robots.txt").text
+
+
+def test_googles_daily_calls_go_to_hiring_posts_and_india_first(client, monkeypatch):
+    from sonar.services import google_indexing as g
+
+    post = J(source="linkedin", company="Acme", rank=5, is_repeat=False, market="india")
+    assert not g.for_google(post)  # no key, no calls
+    monkeypatch.setattr(g, "_load_sa", lambda: {"client_email": "x"})
+    monkeypatch.setattr(g, "PER_DAY", 3)
+    monkeypatch.setattr(g, "ABROAD_PER_DAY", 1)
+    assert not g.for_google(J(**{**vars(post), "source": "himalayas"})) and not g.for_google(J(**{**vars(post), "company": ""}))
+    abroad = J(**{**vars(post), "market": "us"})
+    assert g.for_google(abroad) and not g.for_google(abroad)
+    assert [g.for_google(post) for _ in range(3)] == [True, True, False]

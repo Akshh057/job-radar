@@ -138,10 +138,27 @@ def indexnow_notify(urls: Iterable[str]) -> bool:
     return False
 
 
-def notify_job_url(url: str) -> dict[str, bool]:
+PER_DAY = 200  # what Google takes from one site a day, unless it agrees to more
+ABROAD_PER_DAY = 50  # of those, for posts from outside India, where most of our visitors aren't
+
+
+def for_google(job) -> bool:
+    """Which new jobs are worth one of the day's calls: people's hiring posts, which no other job site has.
+    About 1,400 jobs a day come in, most of them copies of listings Google already knows."""
+    from sonar import eligibility
+    from sonar.web.ratelimit import hit
+
+    if not _load_sa() or job.source not in eligibility._POSTS or not job.company or not (job.rank or 0) > 0 or job.is_repeat:
+        return False
+    if job.market != "india" and hit("google-indexing-abroad", ABROAD_PER_DAY, 86400):
+        return False
+    return not hit("google-indexing", PER_DAY, 86400)
+
+
+def notify_job_url(url: str, google: bool = True) -> dict[str, bool]:
     """Notify every configured search engine about a freshly posted job URL."""
     return {
-        "google": google_notify(url, "URL_UPDATED"),
+        "google": google and google_notify(url, "URL_UPDATED"),
         "indexnow": indexnow_notify([url]),
     }
 

@@ -333,4 +333,5 @@ def _index_job(payload: dict) -> None:
         if not job:
             return
         url = f"{get_settings().base_url.rstrip('/')}/jobs/{job.id}/{slugify((job.title or '') + ' ' + (job.company or ''))}"
-    google_indexing.notify_job_url(url)
+        google = google_indexing.for_google(job)
+    google_indexing.notify_job_url(url, google=google)
