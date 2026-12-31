@@ -82,6 +82,35 @@ class BlockBotsOnPrivatePaths:
         await self.app(scope, receive, send)
 
 
+_LINK_FROM_JOB = re.compile(r"^/(?:app/jobs/([0-9a-z]{6,40})(?:/\w+)?|jobs/([0-9a-z]{6,40})/go)$")
+
+
+class AnswerCookielessCheaply:
+    """A scraper dressed as Chrome, on hundreds of addresses, follows every link on every job page: about 1,700 requests
+    a minute on 31 Dec 2026, half of them apply and sign-in links, each a chain of redirects and database reads. It sends no
+    cookie even when it says it came from one of our pages, while a browser that saw a job page has one. It gets a tiny page
+    here, before the session and the database; anyone who does turn cookies off can go on from it."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        m = _LINK_FROM_JOB.match(scope.get("path") or "") if scope["type"] == "http" and scope["method"] == "GET" else None
+        if m:
+            h = {k: v for k, v in scope.get("headers") or ()}
+            if h.get(b"sec-fetch-site") == b"same-origin" and b"cookie" not in h:
+                job = m[1] or m[2]
+                link, words = (f"/login?next=/jobs/{job}", "Sign in to continue") if m[1] else (f"/jobs/{job}", "Back to the job")
+                body = ("<!doctype html><meta name=viewport content='width=device-width'><title>HiringSonar</title>"
+                        "<body style='font:18px/1.5 system-ui;max-width:32rem;margin:15vh auto;padding:0 1rem'>"
+                        f"<p>This link needs cookies, and your browser sent none.<p><a rel=nofollow href='{link}'>{words}</a>").encode()
+                await send({"type": "http.response.start", "status": 403, "headers": [
+                    (b"content-type", b"text/html; charset=utf-8"), (b"x-robots-tag", b"noindex, nofollow"), (b"cache-control", b"no-store")]})
+                await send({"type": "http.response.body", "body": body})
+                return
+        await self.app(scope, receive, send)
+
+
 # Who opened what for an AI search answer. ChatGPT-User is a person asking right now; OAI-SearchBot decides
 # what ChatGPT can find. Read them with: journalctl -u hiringsonar-api | grep aivisit
 log = logging.getLogger("sonar.web")
@@ -185,6 +214,7 @@ def create_app() -> FastAPI:
     app.add_middleware(SessionMiddleware, secret_key=s.secret_key, session_cookie="hs_session",
                        max_age=60 * 60 * 24 * 30, same_site="lax", https_only=s.is_prod)
     app.add_middleware(BlockBotsOnPrivatePaths)
+    app.add_middleware(AnswerCookielessCheaply)
     app.add_middleware(LogAiVisits)  # outermost: sees every answer, stored pages and refusals too
 
     @app.exception_handler(RateLimited)
