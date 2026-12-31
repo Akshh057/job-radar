@@ -714,6 +714,65 @@ def near(s: Session, titles=(), codes=(), home: str = "", seed: str = "", kinds=
     return _group("Remote jobs by where you live", [x for x in out if x][:n])
 
 
+_EXACT: dict = {"of": None, "links": []}
+
+
+def _exact_links(s: Session) -> list[tuple[str, str, dict]]:
+    """Every page for one exact title in one place, with its title and country: (title, country page, link)."""
+    c = counts(s)
+    if _EXACT["of"] is not c:
+        city = {slugify(x): x for x in ALL_CITIES}
+        out = []
+        for path in c:
+            place, _, kind = path.lstrip("/").rpartition("/")
+            if kind not in eligibility.TITLES:
+                continue
+            what = title_jobs(kind)
+            if place.startswith("jobs-in/") and (name := city.get(place[8:])):
+                home, label = HOME.get(_MARKET_OF.get(name, ""), ""), f"{_cap(what)} in {name}"
+            elif name := next((n for p, n in PLACES.values() if p == place), ""):
+                home, label = next(HOME.get(m, "") for m, (p, _) in PLACES.items() if p == place), f"{_cap(what)} in {name}"
+            elif place.startswith("remote-jobs-in/") and place[15:] in eligibility.COUNTRIES:
+                home = place[15:]
+                label = f"Remote {what}, {_cap(eligibility.COUNTRIES[home][1].removeprefix('the '))}"
+            else:
+                continue
+            if link := _link(c, path, label):
+                out.append((kind, home, link))
+        _EXACT.update(of=c, links=out)
+    return _EXACT["links"]
+
+
+def exact(s: Session, titles=(), kinds=(), role: str = "", home: str = "", seed: str = "", n: int = 24, skip=()) -> Optional[dict]:
+    """Links to pages for one exact title in one place. Half fit this page, half are the next few of all of them.
+
+    ChatGPT names pages like "63 data analyst jobs in Bengaluru", but its crawler has to find them, and nine in ten of
+    its visits are to job and company pages (31 Dec 2026), which linked to almost none. `seed` should change with the
+    page and the hour: the crawler opens the same company pages every few hours, and finds new links each time.
+    """
+    kinds = set(kinds) or set(_ROLE_KINDS.get(role, ())) | \
+        {k for k, _ in Counter(k for t in titles for k in eligibility.title_kinds(t)).most_common(3)}
+    skip = set(skip)
+    links = [x for x in _exact_links(s) if x[2]["href"] not in skip]
+    if not links:
+        return None
+    at = zlib.crc32(seed.encode())
+
+    def take(xs: list, k: int) -> list:
+        i = at % len(xs) if xs else 0
+        return (xs[i:] + xs[:i])[:k]
+
+    here = [x[2] for x in links if x[0] in kinds and (not home or x[1] == home)]
+    same = [x[2] for x in links if x[0] in kinds]
+    got = {x["href"]: x for x in [*take(here, n // 4), *take(same, n // 4)]}
+    got |= {x["href"]: x for x in take([x[2] for x in links if x[2]["href"] not in got], n - len(got))}
+    return _group("Jobs by title and place", list(got.values()))
+
+
+def hourly(seed: str) -> str:
+    return f"{seed}{datetime.now(timezone.utc):%j%H}"
+
+
 def _cap(label: str) -> str:
     return label[:1].upper() + label[1:]
 
@@ -868,6 +927,7 @@ def city_jobs(request: Request, city_slug: str, role: str = "", s: Session = Dep
                                                  _link(c, f"/remote-jobs/{role}/{market}",
                                                        f"Remote, open to {REMOTE_FOR[market][1]}")]))
     related.append(near(s, home=HOME.get(market, ""), role=role, kinds=() if role else ("entry-level",), seed=path))
+    related.append(exact(s, role=role, home=HOME.get(market, ""), seed=hourly(path), skip=[x["href"] for g in related if g for x in g["links"]]))
     phrase = lc(h1)
     return _page(request, s, user, path=path, h1=h1, phrase=phrase,
                  description=f"Live count of {phrase}, from LinkedIn and X hiring posts and company career pages. "

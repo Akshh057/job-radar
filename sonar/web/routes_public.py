@@ -894,8 +894,9 @@ def remote_jobs(request: Request, s: Session = Depends(get_db), user=Depends(cur
 def _where_you_live(s: Session, city: str, kinds: tuple, seed: str) -> list[dict]:
     from sonar.web import routes_discover
 
-    g = routes_discover.near(s, home="india" if not city or city in INDIAN_CITIES else "", kinds=kinds, seed=seed)
-    return [g] if g else []
+    home = "india" if not city or city in INDIAN_CITIES else ""
+    return [g for g in (routes_discover.near(s, home=home, kinds=kinds, seed=seed),
+                        routes_discover.exact(s, kinds=kinds, home=home, seed=routes_discover.hourly(seed))) if g]
 
 
 @router.get("/internships/{city_slug}")
@@ -1220,7 +1221,7 @@ def _similar(s: Session, job: Job, n: int = 5) -> list:
     return rows
 
 
-def _places(s: Session, job: Job) -> tuple[list, Optional[dict]]:
+def _places(s: Session, job: Job) -> tuple[list, list[dict]]:
     """Lists this job belongs to, and the country and job title pages close to it, without repeating a link."""
     from sonar.web import routes_discover
 
@@ -1230,7 +1231,10 @@ def _places(s: Session, job: Job) -> tuple[list, Optional[dict]]:
     if near:
         had = {x["href"] for x in links}
         near["links"] = [x for x in near["links"] if x["href"] not in had]
-    return links, near if near and near["links"] else None
+    had = {x["href"] for x in [*links, *(near["links"] if near else [])]}
+    exact = routes_discover.exact(s, titles=[job.title], role=job.role_category, home=routes_discover.HOME.get(job.market, ""),
+                                  seed=routes_discover.hourly(job.id), n=16, skip=had)
+    return links, [g for g in (near, exact) if g and g["links"]]
 
 
 def _onward_title(job: Job) -> str:

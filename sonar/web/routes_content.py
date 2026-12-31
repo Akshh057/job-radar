@@ -308,7 +308,9 @@ def role_city(request: Request, combo: str, s: Session = Depends(get_db), user=D
                  title=f"{label} jobs and internships in {city} for freshers",
                  description=f"Entry-level {label.lower()} jobs and internships in {city}, from hiring posts and career pages.",
                  canonical=f"/roles/{combo}", role=role, city=city, exp="0-1",
-                 related=[x for x in [routes_discover.near(s, home="india" if city in INDIAN_CITIES else "", role=role, seed=combo)] if x])
+                 related=[x for x in [routes_discover.near(s, home="india" if city in INDIAN_CITIES else "", role=role, seed=combo),
+                                      routes_discover.exact(s, role=role, home="india" if city in INDIAN_CITIES else "",
+                                                            seed=routes_discover.hourly(combo))] if x])
 
 
 # ---------------------------------------------------------------- off-campus drives
@@ -391,7 +393,8 @@ def off_campus(request: Request, s: Session = Depends(get_db), user=Depends(curr
     from sonar.web import routes_discover
 
     where = routes_discover.near(s, home="india", kinds=("entry-level", "internship"), seed=f"drives{datetime.now(timezone.utc):%j%H}")  # ChatGPT's crawler is back every few hours
-    return render(request, "drives.html", {"user": user, "where": where, "rows": table, "total": total, "cities": cities,
+    exact = routes_discover.exact(s, kinds=("software-developer", "internship", "data-analyst"), home="india", seed=routes_discover.hourly("drives"), n=36)
+    return render(request, "drives.html", {"user": user, "where": where, "exact": exact, "rows": table, "total": total, "cities": cities,
                                             "today": today, "updated": datetime.now(timezone.utc)})
 
 

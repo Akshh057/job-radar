@@ -238,6 +238,14 @@ def _where_you_live(s: Session, rows: list, slug: str):
                                 home=routes_discover.HOME[markets[0][0]] if markets else "", seed=slug)
 
 
+def _exact(s: Session, rows: list, slug: str, where: Optional[dict]):
+    from sonar.web import routes_discover
+
+    markets = Counter(r.market for r in rows if r.market in routes_discover.HOME).most_common(1)
+    return routes_discover.exact(s, titles=[r.title for r in rows[:200]], home=routes_discover.HOME[markets[0][0]] if markets else "",
+                                 seed=routes_discover.hourly(slug), skip=[x["href"] for x in where["links"]] if where else ())
+
+
 @router.get("/hiring/{company_slug}")
 def company_hiring(request: Request, company_slug: str, s: Session = Depends(get_db), user=Depends(current_user)):
     mine = and_(Job.company != "", company_is(company_slug))
@@ -276,5 +284,5 @@ def company_hiring(request: Request, company_slug: str, s: Session = Depends(get
         "roles": sorted({ROLE_LABELS.get(r.role_category, "") for r in rows if r.role_category and r.role_category != "other"} - {""}),
         "interns": sum(1 for r in rows if r.job_type == "internship"),
         "hidden": sum(1 for r in rows if r.is_hidden), "remote": sum(1 for r in rows if r.remote),
-        "where": _where_you_live(s, rows, company_slug),
+        "where": (where := _where_you_live(s, rows, company_slug)), "exact": _exact(s, rows, company_slug, where),
         "alert_path": f"/hiring/{company_slug}", "days": days, "updated": datetime.now(timezone.utc)})

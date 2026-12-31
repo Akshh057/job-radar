@@ -70,11 +70,11 @@
     <ul class="chip-links">{% for c in peers %}<li><a href="/hiring/{{ c.slug }}">{{ c.name }} <span class="n">{{ '{:,}'.format(c.approved) }}</span></a></li>{% endfor %}<li><a href="/h1b-sponsors">Every sponsor hiring now</a></li></ul>
   </nav>
   {% endif %}
-  {% if where %}
+  {% for where in [where, exact] if where %}
   <nav class="co-peers" aria-label="{{ where.title }}">
     <h2 class="sec-title">{{ where.title }}</h2>
     <ul class="chip-links">{% for l in where.links %}<li><a href="{{ l.href }}">{{ l.label }} <span class="n">{{ '{:,}'.format(l.count) }}</span></a></li>{% endfor %}</ul>
   </nav>
-  {% endif %}
+  {% endfor %}
 </div>
 {% endblock %}
