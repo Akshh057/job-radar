@@ -66,9 +66,11 @@ def test_post_without_requirements_gives_nothing():
 
 def test_job_page_shows_the_whole_post_in_sections(client):
     import html
+    import re
 
     jid = make_job(raw_text=SOCIAL, title="Business Development Intern", company="Redian Software", skills=["sales", "excel"], is_hidden=True)
-    page = html.unescape(client.get(f"/jobs/{jid}").text)
+    page = client.get(f"/jobs/{jid}").text
+    page = html.unescape(re.sub(r"<script.*?</script>", "", page, flags=re.S))  # what people see, not what Google is told
     order = ["What the post says", "What you'll do", "Generate leads through cold calling.", "What they're asking for",
              "<li>Basic knowledge of MS Excel or Google Sheets.</li>", "What you get", "How to apply"]
     at = [page.index(x) for x in order]

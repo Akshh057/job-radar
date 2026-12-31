@@ -28,6 +28,7 @@ from sonar.markets import (
 from sonar.models import AlertSubscription, FeaturedSubmission, Job
 from sonar.services import contact, logos
 from sonar.settings import get_settings
+from sonar.web import job_ld
 from sonar.web.deps import current_user, render, slugify
 from sonar.web.pagecache import BOT_UA as _BOT_UA, _TRACKING_PARAMS as TRACKING, is_bot
 from sonar.web.ratelimit import api_write_limit, public_form_limit
@@ -1006,10 +1007,14 @@ def _job_location_ld(job, ld: dict) -> Optional[dict]:
         elif job.market == "us":
             addr["addressCountry"] = "US"
         places.append({"@type": "Place", "address": addr})
+    if not all("addressCountry" in p["address"] for p in places) or not places:
+        places = job_ld.places(getattr(job, "location", ""), job.market or "") or places
     countries = _MARKET_COUNTRIES.get(job.market or "", [])
-    if job.remote and countries:
+    who = job_ld.applicant_countries(getattr(job, "open_to", None)) or [{"@type": "Country", "name": _COUNTRY_NAMES[c]} for c in countries]
+    if job.remote and who:
         ld["jobLocationType"] = "TELECOMMUTE"
-        ld["applicantLocationRequirements"] = [{"@type": "Country", "name": _COUNTRY_NAMES[c]} for c in countries]
+        ld["applicantLocationRequirements"] = who
+        places = []  # done from home: the office is only where the company is
     elif not places and len(countries) == 1:
         places = [{"@type": "Place", "address": {"@type": "PostalAddress", "addressCountry": countries[0]}}]
     if places:
@@ -1035,6 +1040,8 @@ def _job_description_html(job: Job, asks: dict) -> str:
     if skills:
         parts.append(f"<p><strong>Skills:</strong> {_html.escape(', '.join(skills[:12]))}</p>")
     raw = (job.raw_text or "").strip()
+    if len(raw) >= 300:
+        return job_ld.full_text(raw)
     if raw and (not parts or len(" ".join(parts)) < 220):
         parts.append(f"<p>{_html.escape(raw[:1800])}</p>")
     return "".join(parts) or _html.escape(job.title or "Open role")
@@ -1104,18 +1111,19 @@ def job_page(request: Request, job_id: str, slug: str = "", peek: str = "", s: S
         "title": job.title,
         "description": _job_description_html(shown, asks),
         "datePosted": posted_dt.date().isoformat(),
-        "validThrough": (posted_dt + timedelta(days=30)).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "employmentType": {"internship": "INTERN", "full_time": "FULL_TIME", "contract": "CONTRACTOR"}.get(job.job_type, "OTHER"),
         "hiringOrganization": {"@type": "Organization", "name": job.company or "Undisclosed"},
         "directApply": bool(job.direct_email),
     }
     if logo := logos.logo_url(job.company):
         ld["hiringOrganization"]["logo"] = get_settings().base_url.rstrip("/") + logo
-    if job.min_years is not None:
+    if job.min_years:  # Google rejects 0 months
         ld["experienceRequirements"] = {
             "@type": "OccupationalExperienceRequirements",
             "monthsOfExperience": int(job.min_years) * 12,
         }
+    if until := job_ld.valid_through(job):
+        ld["validThrough"] = until.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     ld = _job_location_ld(job, ld)
     if ld and job.stipend_min:
         ld["baseSalary"] = {"@type": "MonetaryAmount", "currency": "INR", "value": {
@@ -1460,7 +1468,7 @@ def offline(request: Request):
 def robots():
     private = "Disallow: /app\nDisallow: /company\nDisallow: /auth\nDisallow: /login\nDisallow: /screen\nDisallow: /admin\nDisallow: /boost\nDisallow: /try\nDisallow: /jobs/*/go\nDisallow: /jobs/*/contact\n"
     ai = "".join(f"User-agent: {b}\nAllow: /\n{private}\n" for b in AI_BOTS)
-    return f"User-agent: *\n{private}\n{ai}Sitemap: {get_settings().base_url}/sitemap-lists.xml\nSitemap: {get_settings().base_url}/sitemap.xml\nSitemap: {get_settings().base_url}/sitemap-jobs.xml\nSitemap: {get_settings().base_url}/sitemap-h1b.xml\n"
+    return f"User-agent: *\n{private}\n{ai}Sitemap: {get_settings().base_url}/sitemap-posts.xml\nSitemap: {get_settings().base_url}/sitemap-lists.xml\nSitemap: {get_settings().base_url}/sitemap.xml\nSitemap: {get_settings().base_url}/sitemap-jobs.xml\nSitemap: {get_settings().base_url}/sitemap-h1b.xml\n"
 
 
 @router.get("/sitemap.xml")
@@ -1523,6 +1531,15 @@ def sitemap_lists(s: Session = Depends(get_db)):
 
     n, today = routes_discover.counts(s), datetime.now(timezone.utc).date().isoformat()
     return _sitemap_xml([(p, today) for p in sorted(routes_discover.live_pages(s), key=lambda p: (-n[p], p))])
+
+
+@router.get("/sitemap-posts.xml")
+def sitemap_posts(s: Session = Depends(get_db)):
+    """Jobs from people's hiring posts, newest first, on their own. They are on no other job site, and they are what
+    Google and ChatGPT send people to us for, so they shouldn't wait behind 4 lakh career page jobs."""
+    rows = s.execute(select(Job.id, Job.title, Job.company, Job.posted_at)
+                     .where(Job.source.in_(eligibility._POSTS), _still_open(), *_shown()).order_by(Job.posted_at.desc()).limit(20_000))
+    return _sitemap_xml([(f"/jobs/{i}/{slugify(t + ' ' + c)}", at.date().isoformat()) for i, t, c, at in rows])
 
 
 @router.get("/sitemap-jobs.xml")
