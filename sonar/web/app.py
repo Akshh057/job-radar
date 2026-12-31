@@ -83,6 +83,7 @@ class BlockBotsOnPrivatePaths:
 
 
 _LINK_FROM_JOB = re.compile(r"^/(?:app/jobs/([0-9a-z]{6,40})(?:/\w+)?|jobs/([0-9a-z]{6,40})/go)$")
+_JOB_PAGE = re.compile(r"^(?:https?://[^/]+)?/jobs/([0-9a-z]{6,40})(?:/(?!(?:go|contact|tailor)$)[\w-]+)?(?:[?#].*)?$")
 
 
 class AnswerCookielessCheaply:
@@ -95,12 +96,17 @@ class AnswerCookielessCheaply:
         self.app = app
 
     async def __call__(self, scope, receive, send):
-        m = _LINK_FROM_JOB.match(scope.get("path") or "") if scope["type"] == "http" and scope["method"] == "GET" else None
-        if m:
+        path = scope.get("path") or ""
+        if scope["type"] == "http" and scope["method"] == "GET" and path.startswith(("/jobs/", "/app/jobs/")):
             h = {k: v for k, v in scope.get("headers") or ()}
-            if h.get(b"sec-fetch-site") == b"same-origin" and b"cookie" not in h:
-                job = m[1] or m[2]
-                link, words = (f"/login?next=/jobs/{job}", "Sign in to continue") if m[1] else (f"/jobs/{job}", "Back to the job")
+            alone = h.get(b"sec-fetch-site") == b"same-origin" and b"cookie" not in h
+            m = _LINK_FROM_JOB.match(path) if alone else None
+            # From one job page to another: the first one gave a cookie to anyone who takes them (routes_public.job_page).
+            onward = _JOB_PAGE.match(path) if alone and not m and h.get(b"sec-fetch-dest", b"document") == b"document" \
+                and b"ok=1" not in (scope.get("query_string") or b"") and _JOB_PAGE.match(h.get(b"referer", b"").decode("latin-1")) else None
+            if m or onward:
+                link, words = (f"/jobs/{onward[1]}?ok=1", "Open the job") if onward else (
+                    (f"/login?next=/jobs/{m[1]}", "Sign in to continue") if m[1] else (f"/jobs/{m[2]}?ok=1", "Back to the job"))
                 body = ("<!doctype html><meta name=viewport content='width=device-width'><title>HiringSonar</title>"
                         "<body style='font:18px/1.5 system-ui;max-width:32rem;margin:15vh auto;padding:0 1rem'>"
                         f"<p>This link needs cookies, and your browser sent none.<p><a rel=nofollow href='{link}'>{words}</a>").encode()

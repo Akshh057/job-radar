@@ -1149,8 +1149,8 @@ def job_page(request: Request, job_id: str, slug: str = "", peek: str = "", s: S
             tg_connect_url = f"https://t.me/{bot_user}?start={connect_code(user.id)}"
     from sonar.services import applies
 
-    if user is None and contact.metered(user, job) and _is_human_get(request):
-        applies.visitor_id(request.session)  # the apply link opens only for someone who has seen a job page
+    if user is None and _is_human_get(request):
+        applies.visitor_id(request.session)  # links on this page work only for someone who has seen a job page (web.app)
     free = applies.allowance(s, user, request.session.get(applies.VISITOR, ""), job)
     used_free_contact = bool(user and job.id in contact._opened(user))
     more_hidden, more_hidden_total = _more_hidden(s, job, user) if used_free_contact else ([], 0)
