@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import codecs
 import logging
+import os
 import re
 import tempfile
 import threading
@@ -24,6 +25,7 @@ import time
 import zlib
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
+from pathlib import Path
 
 import httpx
 from sqlalchemy import select, update
@@ -41,6 +43,7 @@ BATCH = 400
 # calls a second. On 29 Dec 2026, without this, Workable and Greenhouse refused 8,066 companies in one run.
 LANES = {"smartrecruiters": (2, 8), "oracle": (2, 0), "greenhouse": (2, 4), "breezy": (2, 4)}
 LANE = (1, 4)  # the rest
+WORKABLE_WAIT = Path(tempfile.gettempdir()) / "hiringsonar-workable-wait"  # its time is when we may ask again
 ALL = "*"  # in place of a company's name: everything the system has
 TRIES = 5  # after a "too many requests", waiting 30 seconds, then 1, 2 and 4 minutes
 ORACLE_CALLS_PER_SECOND = 5  # to any one employer's site
@@ -217,15 +220,29 @@ def _unzipped(f):
         yield chars.decode(z.decompress(part))
 
 
-def _workable(client: httpx.Client):
+def _workable(client: httpx.Client, feed: str = ""):
     """All of Workable in one download. Asked company by company it refuses us for hours (30 Dec 2026: 4,400 jobs
-    instead of tens of thousands). The file is saved first, so that saving jobs never holds up the download."""
-    with tempfile.TemporaryFile() as f:
-        with client.stream("GET", boards.WORKABLE_FEED, headers={"Accept-Encoding": "gzip"}, timeout=120) as r:
-            r.raise_for_status()
-            for part in r.iter_raw():
-                f.write(part)
-        f.seek(0)
+    instead of tens of thousands). Its rules for the feed: at most one download an hour, compressed; more than that and it
+    blocks us for a day, so a refusal is remembered and nothing is asked again before then. The oldest jobs come first.
+    feed: a copy already downloaded, to read instead."""
+    with (open(feed, "rb") if feed else tempfile.TemporaryFile()) as f:
+        if not feed:
+            if time.time() < (WORKABLE_WAIT.stat().st_mtime if WORKABLE_WAIT.exists() else 0):
+                raise _Refused("workable")
+            size = 0
+            try:
+                with client.stream("GET", boards.WORKABLE_FEED, headers={"Accept-Encoding": "gzip"}, timeout=120) as r:
+                    if r.status_code == 429:
+                        until = time.time() + (float(r.headers.get("retry-after") or 0) or 86400)
+                        WORKABLE_WAIT.touch()
+                        os.utime(WORKABLE_WAIT, (until, until))
+                        raise _Refused("workable")
+                    r.raise_for_status()
+                    for part in r.iter_raw():
+                        size += f.write(part)
+            except httpx.RemoteProtocolError:  # it hangs up on slow downloads: what came is still good
+                log.warning("workable's feed stopped after %.0f MB; reading that much", size / 1e6)
+            f.seek(0)
         batch: list[dict] = []
         for p in boards.workable_feed(_unzipped(f), wanted):
             batch.append(p)
@@ -235,9 +252,9 @@ def _workable(client: httpx.Client):
         yield batch, 0
 
 
-def _read(kind: str, name: str, client: httpx.Client, country: str, deadline: float, have: dict[str, str]):
+def _read(kind: str, name: str, client: httpx.Client, country: str, deadline: float, have: dict[str, str], feed: str = ""):
     if name == ALL:
-        yield from _workable(client)
+        yield from _workable(client, feed)
         return
     if kind in _PAGED:
         yield from _paged(kind, name, client, country, deadline, have)
@@ -278,7 +295,7 @@ def _tidy() -> None:
         c.execute(text("VACUUM (ANALYZE) jobs"))
 
 
-def run(kind: str = "", country: str = "", limit: int = 0, minutes: float = 0) -> dict:
+def run(kind: str = "", country: str = "", limit: int = 0, minutes: float = 0, feed: str = "") -> dict:
     logging.getLogger("httpx").setLevel(logging.WARNING)  # a line per call would fill the server's log
     deadline = time.monotonic() + minutes * 60 if minutes else float("inf")
     todo = [b for b in all_boards() if not kind or b[0] == kind]
@@ -297,7 +314,7 @@ def run(kind: str = "", country: str = "", limit: int = 0, minutes: float = 0) -
             return
         added = renewed = failed = 0
         try:
-            for items, still in _read(k, name, client, country, deadline, have.get(k, {})):
+            for items, still in _read(k, name, client, country, deadline, have.get(k, {}), feed):
                 renewed += still
                 for p in items:
                     p["entry"] = False  # read by rules: the free AI quota is for hiring posts

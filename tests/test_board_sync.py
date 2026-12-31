@@ -224,7 +224,7 @@ def _feed_job(no, title, country, date, remote="false", company="Beta &amp; Co")
         "country": country, "remote": remote, "description": "<p>Plan and run <b>budgets</b>.</p>"}.items()) + "</job>"
 
 
-def test_workable_is_read_from_its_one_feed(monkeypatch):
+def test_workable_is_read_from_its_one_feed(monkeypatch, tmp_path):
     import gzip
 
     new, old = _rfc(2), _rfc(400)
@@ -240,6 +240,7 @@ def test_workable_is_read_from_its_one_feed(monkeypatch):
 
     real = httpx.Client
     monkeypatch.setattr(board_sync.httpx, "Client", lambda **kw: real(transport=httpx.MockTransport(answer)))
+    monkeypatch.setattr(board_sync, "WORKABLE_WAIT", tmp_path / "wait")
     assert [b for b in board_sync.all_boards() if b[0] == "workable"] == [("workable", board_sync.ALL)]
     assert board_sync.run(kind="workable")["added"] == 2
     assert asked == [(boards.WORKABLE_FEED, "gzip")]
@@ -258,3 +259,33 @@ def test_a_job_cut_in_two_by_the_download_is_still_one_job():
 
 def _rfc(days):
     return (NOW - timedelta(days=days)).strftime("%a, %d %b %Y %H:%M:%S UTC")
+
+
+def test_workable_refusal_is_remembered_and_a_cut_download_is_still_read(monkeypatch, tmp_path):
+    import gzip
+    import time
+
+    monkeypatch.setattr(board_sync, "WORKABLE_WAIT", tmp_path / "wait")
+    zipped = gzip.compress(("<source>" + _feed_job("C1", "Tax Manager", "KE", _rfc(1)) + "x" * 5000).encode())
+    asked = []
+
+    class Cut(httpx.SyncByteStream):
+        def __iter__(self):
+            yield zipped[:-12]
+            raise httpx.RemoteProtocolError("peer closed connection")
+
+    def answer(req):
+        asked.append(1)
+        if len(asked) == 1:
+            return httpx.Response(200, stream=Cut())
+        return httpx.Response(429, headers={"retry-after": "86400"})
+
+    real = httpx.Client
+    monkeypatch.setattr(board_sync.httpx, "Client", lambda **kw: real(transport=httpx.MockTransport(answer)))
+    assert board_sync.run(kind="workable")["added"] == 1
+    assert board_sync.run(kind="workable")["failed"] == 1 and len(asked) == 2
+    assert board_sync.run(kind="workable")["failed"] == 1 and len(asked) == 2  # told to wait a day: not asked again
+    assert board_sync.WORKABLE_WAIT.stat().st_mtime > time.time() + 80_000
+    copy = tmp_path / "copy.gz"
+    copy.write_bytes(zipped)
+    assert board_sync.run(kind="workable", feed=str(copy))["renewed"] == 1 and len(asked) == 2

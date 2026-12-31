@@ -104,6 +104,7 @@ def main() -> None:
     bs.add_argument("--country", default="", help="SmartRecruiters only: a two-letter country, e.g. in")
     bs.add_argument("--limit", type=int, default=0)
     bs.add_argument("--minutes", type=float, default=0)
+    bs.add_argument("--feed", default="", help="Workable only: a copy of its feed (gzip) to read instead of downloading it")
     sub.add_parser("index-seo", help="ping IndexNow with US & Global SEO/GEO landing pages and blog posts")
     sub.add_parser("place-remote", help="read again who may apply to remote jobs that don't say")
     sub.add_parser("index-open-jobs", help="tell IndexNow about every open job, 10,000 a call")
@@ -229,7 +230,7 @@ def main() -> None:
         from sonar.services.google_indexing import index_open_jobs
 
         began = datetime.now(timezone.utc)
-        print(board_sync.run(kind=args.kind, country=args.country, limit=args.limit, minutes=args.minutes))
+        print(board_sync.run(kind=args.kind, country=args.country, limit=args.limit, minutes=args.minutes, feed=args.feed))
         print("announced to search engines:", index_open_jobs(since=began))
     elif args.cmd == "place-remote":
         from sonar import quality

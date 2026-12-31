@@ -704,6 +704,8 @@ _WRITER_SYSTEM = (
     "another unrelated project has bigger numbers) and make clear why it fits what they need. "
     "3) Only mention company funding, investors, YC batch, or product facts if explicitly provided in "
     "the prompt or job post: never guess or invent company details, experience numbers, or links. "
+    "Say nothing about the candidate that the resume does not say: no start date, notice period, availability, "
+    "willingness to relocate or years of experience unless it is written there. "
     "End plainly like a normal person such as Attached my resume below. Let me know if you are still "
     "looking and want to talk. Put one concrete thought in each short sentence using direct active verbs. "
     "Strict format rules: plain text only, never use Markdown (no bold, italics, headings, bullets, or "
