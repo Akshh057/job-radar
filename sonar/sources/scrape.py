@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 
 import httpx
 
-from sonar.ingest import existing_job_urls, job_exists
+from sonar.ingest import existing_job_urls, job_exists, post_seen
 from sonar.ingest import job_exists as _default_job_exists
 from sonar.settings import get_settings
 from sonar.sources.queries import X_QUERY, linkedin_queries, x_queries
@@ -20,12 +20,25 @@ from sonar.sources.queries import X_QUERY, linkedin_queries, x_queries
 log = logging.getLogger("sonar.sources")
 
 
+_abroad_at = float("-inf")
+
+
+def _linkedin_round() -> list[str]:
+    """India's searches every time, the rest once an hour: they bring a few jobs a day, and Google cuts us off for 20
+    minutes when we ask too much."""
+    global _abroad_at
+    if time.monotonic() - _abroad_at >= 3600:
+        _abroad_at = time.monotonic()
+        return linkedin_queries()
+    return linkedin_queries(abroad=False)
+
+
 def linkedin_posts(queries: list[str] | None = None, max_per_query: int = 40) -> list[dict]:
     from scrapers.linkedin_scraper import discover_new_posts
 
     posts = discover_new_posts(
-        queries=queries or linkedin_queries(),
-        is_job_seen_fn=job_exists,
+        queries=queries or _linkedin_round(),
+        is_job_seen_fn=post_seen,
         max_per_query=max_per_query,
         polite_delay=0.8,
         max_age_days=get_settings().max_post_age_days,
@@ -77,7 +90,7 @@ def x_posts(max_results: int = 50) -> list[dict]:
     if not token:
         from scrapers.x_scraper import discover_x_posts
 
-        return discover_x_posts(x_queries(), is_job_seen_fn=job_exists,
+        return discover_x_posts(x_queries(), is_job_seen_fn=post_seen,
                                 max_age_days=get_settings().max_post_age_days,
                                 deadline=time.monotonic() + 15 * 60)
     r = httpx.get(

@@ -679,6 +679,20 @@ class RateLimit(Base):
     count: Mapped[int] = mapped_column(Integer, default=0)
 
 
+class SeenPost(Base):
+    """Every social post we have found, so each is fetched and read once. On 31 Dec 2026 one LinkedIn post was read
+    4 times and one Bluesky post 10 times, which used up the day's free AI reads by breakfast."""
+
+    __tablename__ = "seen_posts"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)  # ingest.job_id_for(url)
+    source: Mapped[str] = mapped_column(String(20))
+    waiting: Mapped[bool] = mapped_column(Boolean, index=True)  # not read by the AI yet
+    raw: Mapped[Optional[dict]] = mapped_column(JSONB)  # the post itself, while it waits
+    tries: Mapped[int] = mapped_column(Integer, default=0)
+    seen_at: Mapped[datetime] = mapped_column(TS, server_default=func.now(), index=True)
+
+
 class LoginCode(Base):
     """A 6-digit sign-in code sent by email. Only an HMAC of the code is kept."""
 

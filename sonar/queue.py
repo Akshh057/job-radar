@@ -43,7 +43,7 @@ SCRAPE_KINDS = ["scrape_linkedin", "scrape_boards", "scrape_feeds", "scrape_hn",
                 "enrich_companies", "fetch_logos", "cleanup"]
 # Turning found posts into jobs and matches has a third lane: a post must reach people minutes after
 # it goes up, not once the scrape that found it (or the next one) has finished.
-INGEST_KINDS = ["ingest_post", "match_job", "reextract"]
+INGEST_KINDS = ["ingest_post", "read_posts", "match_job", "reextract"]
 # Telling search engines about new jobs: thousands at once after a big import, and nothing should wait for it.
 PING_KINDS = ["index_job"]
 BACKGROUND_KINDS = SCRAPE_KINDS + INGEST_KINDS + PING_KINDS

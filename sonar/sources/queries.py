@@ -49,7 +49,7 @@ STUDENT_WORDS = "(intern OR internship OR fresher OR \"freshers\" OR \"2025 batc
 EARLY_GLOBAL = "(intern OR internship OR \"new grad\" OR \"entry level\" OR junior OR graduate)"
 
 
-def linkedin_queries(window: str = "1d") -> list[str]:
+def linkedin_queries(window: str = "1d", abroad: bool = True) -> list[str]:
     qs = []
     # India
     for roles in ROLE_GROUPS:
@@ -63,6 +63,8 @@ def linkedin_queries(window: str = "1d") -> list[str]:
     qs.append(f"site:linkedin.com/posts \"off campus\" (drive OR hiring) 2026 when:{window}")
     # Posts that ask for the resume by email: the only jobs auto-apply can send to.
     qs += email_queries("site:linkedin.com/posts", window)
+    if not abroad:
+        return qs
     # United States & UK/Europe & Global Remote
     for hub in US_HUBS:
         qs.append(f"site:linkedin.com/posts \"we're hiring\" {hub} (engineer OR product OR design OR data) when:{window}")

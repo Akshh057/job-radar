@@ -111,10 +111,28 @@ def fetch_rss_feed_items(query: str, max_items: int = 40) -> List[Dict[str, str]
 # and the same posts come back in every 5-minute run, so this saves most of the work.
 _DECODED: Dict[str, Optional[str]] = {}
 _DECODED_MAX = 20_000  # ~8 MB; the server has little memory
+# Kept on disk too: without it every restart asked Google about a thousand links again.
+_DECODED_FILE = os.environ.get("GNEWS_CACHE", "")
+_decoded_read = False
+
+
+def _read_decoded() -> None:
+    global _decoded_read
+    _decoded_read = True
+    try:
+        with open(_DECODED_FILE, encoding="utf-8") as f:
+            lines = f.read().splitlines()[-_DECODED_MAX // 2:]
+        _DECODED.update((k, v or None) for k, _, v in (x.partition("\t") for x in lines))
+        with open(_DECODED_FILE, "w", encoding="utf-8") as f:
+            f.write("".join(x + "\n" for x in lines))
+    except OSError:
+        pass
 
 
 def decode_gnews(rss_link: str) -> Optional[str]:
     """The real address behind a Google News RSS link, or None."""
+    if _DECODED_FILE and not _decoded_read:
+        _read_decoded()
     if rss_link in _DECODED:
         return _DECODED[rss_link]
     try:
@@ -125,6 +143,12 @@ def decode_gnews(rss_link: str) -> Optional[str]:
     if len(_DECODED) >= _DECODED_MAX:
         _DECODED.clear()
     _DECODED[rss_link] = url
+    if _DECODED_FILE:
+        try:
+            with open(_DECODED_FILE, "a", encoding="utf-8") as f:
+                f.write(f"{rss_link}\t{url or ''}\n")
+        except OSError:
+            pass
     return url
 
 

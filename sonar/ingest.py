@@ -13,7 +13,7 @@ import re
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert
 
 from sonar import ai, career, quality
@@ -23,7 +23,7 @@ from sonar.markets import (
 )
 from sonar.scam import scam_reasons
 from sonar.db import session_scope
-from sonar.models import Job, Match
+from sonar.models import Job, Match, SeenPost
 from sonar.queue import enqueue
 from sonar.settings import get_settings
 
@@ -42,6 +42,12 @@ def job_id_for(post_url: str) -> str:
 def job_exists(post_url: str) -> bool:
     with session_scope() as s:
         return s.scalar(select(Job.id).where(Job.id == job_id_for(post_url))) is not None
+
+
+def post_seen(post_url: str) -> bool:
+    """A social post we have already found, whether or not it was a job."""
+    with session_scope() as s:
+        return job_exists(post_url) or s.scalar(select(SeenPost.id).where(SeenPost.id == job_id_for(post_url))) is not None
 
 
 def existing_job_urls(urls: list[str]) -> set[str]:
@@ -70,7 +76,7 @@ def _build_job(raw: dict, max_age_days: float) -> Optional[dict]:
         # A top-level comment in "Ask HN: Who is hiring?" is an opening by the thread's own rules, and
         # reads "Acme | Backend Engineer | Remote | $150k" with no "we're hiring" in it; the keyword
         # filter dropped every one of them.
-        if raw.get("source") != "hn" and (heuristics.is_rant_or_discussion(text) or not heuristics.is_hiring_post(text)):
+        if raw.get("source") != "hn" and "_fields" not in raw and (heuristics.is_rant_or_discussion(text) or not heuristics.is_hiring_post(text)):
             return None
 
     base = {
@@ -90,7 +96,7 @@ def _build_job(raw: dict, max_age_days: float) -> Optional[dict]:
     if listed and (raw.get("structured") or raw.get("entry", True) is False):
         return _listed_fallback(base, raw)  # structured feeds and experienced board roles skip AI; quota stays for posts
     try:
-        fields = ai.extract_job(text, base["poster_name"], base["poster_title"], url)
+        fields = raw["_fields"] if "_fields" in raw else ai.extract_job(text, base["poster_name"], base["poster_title"], url)
     except Exception as e:  # AI outage must not stop ingestion
         log.warning("AI extraction failed for %s: %s", url, e)
 
@@ -367,6 +373,80 @@ def save_job(job: dict) -> bool:
         return True
 
 
+READ_SOURCES = ("linkedin", "x", "bluesky")  # social posts, read by read_waiting
+READ_TOGETHER = 5  # posts in one AI call
+READ_CALLS = 8  # AI calls in one run, every four minutes
+WAIT_DAYS = 3
+# Wide on purpose: the AI decides, this only spares it posts with no word about a job.
+_ABOUT_A_JOB = re.compile(
+    r"hiring|vacanc|\bopenings?\b|\bopen (?:roles?|positions?)|looking (?:for|to hire)|recruit|walk-?in|\bintern(?:s|ship)?\b|"
+    r"\burgent|\brequire(?:d|ment)|\bapply\b|\b(?:cv|resume|résumé)\b|join (?:us|our|the)|off-?campus|\bjob\b|\bjobs\b|\bctc\b|\blpa\b", re.I)
+
+
+def park(raw: dict) -> bool:
+    """Put a newly found post in line to be read. False if we had it, or it says nothing about a job."""
+    url = raw["post_url"]
+    ok = heuristics.is_post_fresh(url, get_settings().max_post_age_days) and bool(_ABOUT_A_JOB.search(raw.get("raw_text") or ""))
+    at = raw.get("posted_at")
+    raw = {k: v for k, v in raw.items() if not k.startswith("_")} | ({"posted_at": at.isoformat()} if isinstance(at, datetime) else {})
+    with session_scope() as s:
+        if s.scalar(select(Job.id).where(Job.id == job_id_for(url))):
+            return False
+        return s.execute(insert(SeenPost).values(id=job_id_for(url), source=raw.get("source", ""), waiting=ok, raw=raw if ok else None)
+                         .on_conflict_do_nothing().returning(SeenPost.id)).scalar() is not None and ok
+
+
+def _settle(row_id: str, raw: dict, again: bool = False) -> bool:
+    """Save the post as a job if it is one. again: only the rules have read it, so the AI still should if they saw no job."""
+    raw = dict(raw)
+    if isinstance(raw.get("posted_at"), str):
+        raw["posted_at"] = datetime.fromisoformat(raw["posted_at"])
+    job = None if job_exists(raw["post_url"]) else build_job(raw, WAIT_DAYS)
+    saved = bool(job) and save_job(job)
+    if saved:
+        log.info("new job: %s at %s (%s)", job["title"], job["company"], job["source"])
+    with session_scope() as s:
+        row = s.get(SeenPost, row_id)
+        if row and (job or not again):
+            row.waiting, row.raw = False, None
+        elif row:
+            row.tries = 1
+    return saved
+
+
+def read_waiting(calls: int = READ_CALLS) -> int:
+    """Read the posts in line, LinkedIn's first: most of what ChatGPT opens and sends people to is a LinkedIn hiring
+    post (31 Dec 2026: 162 of 184 pages). When the AI has no reads left the rules save what they can,
+    and the rest wait up to three days for it. Returns jobs saved."""
+    since = datetime.now(timezone.utc) - timedelta(days=WAIT_DAYS)
+    with session_scope() as s:
+        s.execute(update(SeenPost).where(SeenPost.waiting, SeenPost.seen_at < since).values(waiting=False, raw=None))
+        rows = [(r.id, r.raw, r.tries) for r in s.scalars(
+            select(SeenPost).where(SeenPost.waiting).order_by(SeenPost.source != "linkedin", SeenPost.seen_at.desc())
+            .limit(calls * READ_TOGETHER if get_settings().ai_enabled else 200))]
+    saved = 0
+    while rows and get_settings().ai_enabled:
+        batch = rows[:READ_TOGETHER]
+        try:
+            got = ai.extract_jobs([raw for _, raw, _ in batch])
+        except Exception as e:
+            log.warning("AI reading stopped, %d posts keep waiting: %s", len(rows), e)
+            break
+        rows = rows[READ_TOGETHER:]
+        for i, (row_id, raw, tries) in enumerate(batch):
+            if i in got:
+                saved += _settle(row_id, {**raw, "_fields": got[i]})
+            elif tries >= 3:
+                saved += _settle(row_id, {**raw, "_fields": None})
+            else:
+                with session_scope() as s:
+                    s.execute(update(SeenPost).where(SeenPost.id == row_id).values(tries=tries + 2))
+    for row_id, raw, tries in rows:  # no AI: the rules, once
+        if tries == 0:
+            saved += _settle(row_id, {**raw, "_fields": None}, again=get_settings().ai_enabled)
+    return saved
+
+
 def ingest_raw(raw: dict, max_age_days: float) -> bool:
     if job_exists(raw["post_url"]):
         return False
@@ -508,17 +588,20 @@ def reextract_recent(limit: int = REEXTRACT_BATCH, days: float = 3) -> int:
         ids = s.scalars(select(Job.id).where(Job.ai_extracted.is_(False), Job.is_hidden.is_(True),
                                              Job.posted_at >= since)
                         .order_by(Job.posted_at.desc()).limit(limit)).all()
-    fixed = 0
-    for jid in ids:
+    fixed, read = 0, {}
+    for n in range(0, len(ids), READ_TOGETHER):
+        part = ids[n:n + READ_TOGETHER]
+        with session_scope() as s:
+            posts = [{"raw_text": j.raw_text, "poster_name": j.poster_name, "poster_headline": j.poster_title, "post_url": j.post_url}
+                     for j in (s.get(Job, i) for i in part)]
+        try:
+            read |= {part[i]: f for i, f in ai.extract_jobs(posts).items()}
+        except Exception as e:
+            log.warning("re-extract stopped this run: %s", e)
+            break  # usually quota; try again next run
+    for jid, fields in read.items():
         with session_scope() as s:
             job = s.get(Job, jid)
-            try:
-                fields = ai.extract_job(job.raw_text, job.poster_name, job.poster_title, job.post_url)
-            except Exception as e:
-                log.warning("re-extract failed for %s, stopping this run: %s", jid, e)
-                break  # usually quota; try again next run
-            if fields is None:
-                break
             if not fields.is_job_opening or fields.scam_signals:
                 s.delete(job)  # matches go with it (ON DELETE CASCADE)
                 continue

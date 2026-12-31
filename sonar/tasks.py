@@ -10,8 +10,8 @@ from sqlalchemy import select, update
 from sonar import matching
 from sonar.channels import bot
 from sonar.db import session_scope
-from sonar.ingest import ingest_raw
-from sonar.models import Job
+from sonar.ingest import READ_SOURCES, ingest_raw, park
+from sonar.models import Job, SeenPost
 from sonar.queue import enqueue, handler
 from sonar.services import actions
 from sonar.services.outbox import deliver, notify
@@ -29,9 +29,10 @@ def _fan_out(posts: list[dict], source: str) -> int:
     with session_scope() as s:
         ids = {job_id_for(p["post_url"]) for p in posts}
         have = set(s.scalars(select(Job.id).where(Job.id.in_(ids)))) if ids else set()
+        have |= set(s.scalars(select(SeenPost.id).where(SeenPost.id.in_(ids)))) if ids else set()
         if have:  # still listed by the employer or feed, so still open
             until = {job_id_for(p["post_url"]): p["open_until"] for p in posts if p.get("open_until")}
-            rows = [{"id": i, "open_until": until[i]} for i in have if i in until]
+            rows = [{"id": i, "open_until": until[i]} for i in have if i in until]  # only career pages and feeds have one
             if rows:
                 s.execute(update(Job), rows)
         posts = [p for p in posts if job_id_for(p["post_url"]) not in have]
@@ -125,7 +126,17 @@ def _scrape_x(payload: dict) -> None:
 def _ingest(payload: dict) -> None:
     if isinstance(payload.get("posted_at"), str):
         payload["posted_at"] = datetime.fromisoformat(payload["posted_at"])
+    if payload.get("source") in READ_SOURCES:
+        park(payload)  # read a few minutes later, several in one AI call (read_posts)
+        return
     ingest_raw(payload, get_settings().max_post_age_days)
+
+
+@handler("read_posts")
+def _read_posts(payload: dict) -> None:
+    from sonar.ingest import read_waiting
+
+    log.info("read posts: %d new jobs", read_waiting())
 
 
 @handler("match_job")
@@ -294,6 +305,7 @@ def _cleanup(payload: dict) -> None:
             "DELETE FROM tasks WHERE status IN ('dead', 'failed') "
             "AND coalesce(finished_at, created_at) < now() - interval '14 days'"
         ))
+        s.execute(text("DELETE FROM seen_posts WHERE seen_at < now() - interval '14 days'"))
         s.execute(text("DELETE FROM outbox WHERE status='sent' AND sent_at < now() - interval '30 days'"))
 
 

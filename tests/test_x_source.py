@@ -70,7 +70,7 @@ def test_x_is_on_without_a_token(monkeypatch):
     from sonar.settings import get_settings
 
     monkeypatch.setattr(get_settings(), "x_bearer_token", "")
-    assert ("scrape_x", 900, True) in scheduler.schedule()
+    assert ("scrape_x", 6 * 3600, True) in scheduler.schedule()
 
 
 def test_queries_are_short_enough_for_the_time_window():

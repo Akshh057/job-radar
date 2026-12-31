@@ -493,6 +493,29 @@ def extract_job(raw_text: str, poster_name: str = "", poster_headline: str = "",
     return _parse(JobFields, _JOB_SYSTEM, user, background=True)
 
 
+class _NumberedJob(JobFields):
+    post: int = Field(description="The number of the post this entry is about")
+
+
+class _JobBatch(BaseModel):
+    jobs: list[_NumberedJob] = Field(description="Exactly one entry for every post, openings or not")
+
+
+def extract_jobs(posts: list[dict]) -> dict[int, JobFields]:
+    """Several posts in one call, since the free tiers count calls: {place in the list: fields}. A post the model
+    skipped is missing from the answer."""
+    if len(posts) == 1:
+        p = posts[0]
+        f = extract_job(p["raw_text"], p.get("poster_name", ""), p.get("poster_headline", ""), p["post_url"])
+        return {0: f} if f is not None else {}
+    user = "\n\n".join(
+        f"=== POST {i} ===\nPoster: {p.get('poster_name', '')}\nPoster headline: {p.get('poster_headline', '')}\n"
+        f"URL: {p['post_url']}\n\n{p['raw_text'][:2500]}" for i, p in enumerate(posts, 1))
+    got = _parse(_JobBatch, _JOB_SYSTEM + " You get several separate posts, each under its number. Return one entry for "
+                 "every post with that number in `post`. Never carry a detail from one post into another.", user, background=True)
+    return {j.post - 1: j for j in got.jobs if 1 <= j.post <= len(posts)}
+
+
 # ---------------------------------------------------------------- resumes
 
 class ProofPoint(BaseModel):

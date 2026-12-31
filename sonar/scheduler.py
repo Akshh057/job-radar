@@ -25,7 +25,8 @@ def schedule() -> list[tuple[str, int, bool]]:
     return [
         # (task kind, every N seconds, enabled)
         ("scrape_linkedin", 300, True),
-        ("scrape_x", 900, True),  # free path through Google News; the paid X API if X_BEARER_TOKEN is set
+        ("read_posts", 240, True),  # the social posts found since, five to an AI call
+        ("scrape_x", 6 * 3600, True),  # nothing since 18 Dec 2026, and its searches count against LinkedIn's; free path through Google News; the paid X API if X_BEARER_TOKEN is set
         ("scrape_hn", 3600, True),
         ("scrape_bluesky", 600, bool(s.bsky_handle and s.bsky_app_password)),  # official API, needs an app password
         ("scrape_feeds", 2 * 3600, True),   # Y Combinator, Remotive, RemoteOK, Himalayas, Arbeitnow, Jobicy, WWR
