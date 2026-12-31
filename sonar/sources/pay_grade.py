@@ -18,7 +18,7 @@ _SKILLED = re.compile(
     r"nursing|case|practice|business|people|talent|it|communications?|content|growth|partner\w*|customer success|development) (?:manager|management|"
     r"director|lead|head)|directors?|vice president|vp|head of|chief|consultants?|controller|accountants?|auditor|actuar\w+|attorney|"
     r"counsel|lawyer|solicitor|physicians?|surgeon|dentist|psychiatrist|psychologist|pharmacist|veterinarian|registered nurse|nurse practitioner|"
-    r"(?:physical|occupational|speech\w*) therapist|recruiter|designer|researcher|professor|economist|underwriter|strategist|electrician|"
+    r"(?:physical|occupational|speech\w*) therapist|recruiter|designer|virtual assistant|researcher|professor|economist|underwriter|strategist|electrician|"
     r"ing[eé]nieur\w*|ingenieur\w*|entwickler\w*|desarrollador\w*|chef de projet|directeur|berater\w*|responsable (?:de projet|commercial\w*))\b", re.I)
 
 _LOW = re.compile(

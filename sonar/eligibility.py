@@ -65,8 +65,16 @@ _REGIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
     (r"americas|amer", LATAM + ("us", "ca")),
     (r"latam|latin america|south america", LATAM),
     (r"apac|asia[- ]pacific", ASIA + ("au", "nz")),
+    # A part of a continent is not the whole of it: "Southeast Asia" isn't open to people in Pakistan.
+    (r"south[- ]?east(?:ern)? asia", ("id", "kh", "my", "ph", "sg", "th", "vn")),
+    (r"south(?:ern)? asia", ("bd", "in", "lk", "np", "pk")),
+    (r"east(?:ern)? asia", ("cn", "hk", "jp", "kr", "tw")),
     (r"asia", ASIA),
     (r"middle east|mena", MIDDLE_EAST),
+    (r"west(?:ern)? africa", ("bf", "bj", "ci", "gh", "ng", "sn")),
+    (r"east(?:ern)? africa", ("et", "ke", "rw", "tz", "ug")),
+    (r"north(?:ern)? africa", ("dz", "eg", "ma", "tn")),
+    (r"southern africa", ("ao", "bw", "mu", "za", "zm", "zw")),
     (r"africa", AFRICA),
     (r"north america", ("us", "ca")),
 )
@@ -103,6 +111,35 @@ _LIMITS = re.compile(
     r"|\bpay (?:range|transparency)[^.\n]{0,60}\b(?:colorado|california|new york|washington)\b"
     r"|\b(?:from|within|in) an? (?:european|us|u\.s\.|american|north american|asian) time ?zone",
     re.I | re.M)
+# Words that look like a limit and aren't: where the clients are, the kind of cloud, the equal-opportunity list.
+_WHO_ELSE = (r"business(?:es)?|customers?|clients?|patients?|tenants?|compan(?:y|ies)|contractors?|firms?|vendors?|startups?|brands?|leads?|"
+             r"prospects?|properties|partners?|suppliers?|agenc(?:y|ies)|practices?|homeowners?|sellers?")
+_EQUAL = r"religion|orientation|ethnicity|ancestry|national origin|marital status|disability|veteran"
+_NO_LIMIT = re.compile(
+    rf"\b(?:u\.?s\.?a?|uk|eu|canad(?:a|ian)|european|american)[- ]*based\s+(?:[\w&/-]+\s+){{0,3}}(?:{_WHO_ELSE})\b"
+    r"|\bhybrid\s+(?:cloud|environments?|infrastructure|product|mobile|apps?|search|architecture|devops)\b"
+    rf"|\b(?:{_EQUAL})\b[^.\n]{{0,120}}\bcitizenship\b|\bcitizenship\b[^.\n]{{0,120}}\b(?:{_EQUAL})\b", re.I)
+
+
+def _limited(body: str) -> bool:
+    return bool(_LIMITS.search(_NO_LIMIT.sub(" ", body)))
+
+
+# Said of the applicants themselves, so it counts even when the listing's place is one country: "we welcome applicants
+# from anywhere in the world, please disregard the listed countries". Not "work from anywhere" among the perks.
+_TAKES_ALL = re.compile(
+    r"\b(?:candidates?|applicants?|applications?)\s+(?:(?:who|may|can|are)\s+){0,2}(?:(?:reside|live|living|based|located|be based|be located)\s+)?"
+    r"(?:in|from)\s+(?:anywhere in the world|any country)\b(?!\s+(?:where|in which|with))"
+    r"|\byou can (?:live|reside|be based|be located)\s+(?:and work\s+)?(?:in any country|anywhere in the world)\b"
+    r"|\bopen to (?:candidates|applicants|people) (?:worldwide|globally|anywhere in the world)\b"
+    r"|\bwe (?:\w+ ){0,5}hire (?:people )?(?:worldwide|anywhere in the world)\b", re.I)
+# On a company's own career page the place is often the office, and the post says who else may apply.
+_CAREER_PAGES = ("greenhouse", "ashby", "lever", "workable", "recruitee", "breezy", "smartrecruiters", "oracle")
+_ALSO_RE = re.compile(
+    r"\b(?:candidates?|applicants?|you)?\s*must be (?:based|located|residing)\s+(?:anywhere\s+)?(?:in|within)\s+"
+    r"|\bopen to (?:\w+ ){0,3}(?:candidates|applicants)\s+(?:based |located )?(?:in|across|from)\s+"
+    r"|\bremote anywhere (?:in|across)\s+"
+    r"|\blocations?\s*:\s*(?:fully |100% )?remote\s*\(\s*", re.I)
 _US_PLACES = re.compile(
     r"\b(?:NYC|New York|Bay Area|San Francisco|Los Angeles|Chicago|Boston|Texas|Dallas|Austin|Houston|Atlanta|Denver|Seattle|"
     r"California|Florida|Colorado|Virginia|Pennsylvania|New Jersey|Ohio|Michigan|Illinois|Arizona|Washington|Midwest|Northeast|Southeast|Southwest|Pacific Northwest|FedRAMP|Federal|"
@@ -173,11 +210,11 @@ _NOT = re.compile(r"(?:\b(?:not?|cannot|unable|except|excluding|outside|headquar
 _LEGAL = re.compile(r"privacy|gdpr|data protection|personal (?:data|information)|pay range|salary range|compensation|accommodation|ordinance|act\b", re.I)
 
 
-def said_in(text: str) -> list[str]:
+def said_in(text: str, words: re.Pattern = _WHO_RE) -> list[str]:
     """Countries a post names as where its applicants must be; [] when it doesn't say."""
     text = (text or "")[:8000]
     out: list[str] = []
-    for m in _WHO_RE.finditer(text):
+    for m in words.finditer(text):
         if _NOT.search(text[max(0, m.start() - 45):m.start()]):
             continue
         if _LEGAL.search(text[max(0, m.start() - 80):m.end() + 120]):
@@ -221,8 +258,13 @@ def open_to(*, remote: bool, location: str, source: str = "", title: str = "", t
     if re.search(r"\bhybrid\b|\bon-?site\b", f"{location} {title}", re.I):
         return []
     named = codes_in(location) or [code for rx, code in _CITY_RES if rx.search(location)]
+    body = (text or "").replace("’", "'")
     if named:
-        return sorted(named)
+        # The post may say outright that it takes people from everywhere, or name more countries than its office's.
+        if _TAKES_ALL.search(body) and not codes_in(title, sentence=True) and not _US_PLACES.search(title or "") \
+                and not _IN_PERSON.search(title or "") and not _limited(body) and _english(body):
+            return [WORLD]
+        return sorted({*named, *(said_in(body, _ALSO_RE) if source in _CAREER_PAGES else ())})
     if market in ("india", "us"):
         return list(MARKET_CODES[market])
     if location and not re.search(r"\b(?:remote|worldwide|anywhere|global|home ?office)\b", location, re.I):
@@ -230,9 +272,8 @@ def open_to(*, remote: bool, location: str, source: str = "", title: str = "", t
     if re.sub(r"\b(?:remote|worldwide|anywhere|globally|global|flexible|job|only|in|the|world|work|from|100%?)\b|[^\w]+", "",
               location, flags=re.I):
         return []  # "Berlin (Remote)", "Lagos, remote": a place we don't know the country of
-    body = (text or "").replace("’", "'")
     world = bool(_WORLD_RE.search(location)) or source in _LISTS_LIMITS or bool(_SAYS_WORLD.search(f"{title}\n{body}"))
-    if not world or _LIMITS.search(body):
+    if not world or _limited(body):
         # Not open to everyone, or nobody says so. The title or the post may still name the places. A region in a title
         # ("Sales Engineer, EMEA") is where the customers are, so only countries count there.
         if source in _POSTS and (not _SAYS_REMOTE.search(body) or re.search(r"\bon-?\s?site\b|\bin-?office\b", body, re.I)):

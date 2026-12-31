@@ -307,6 +307,37 @@ def test_a_post_that_names_where_its_applicants_must_be(text, codes):
     assert _where("Remote / Flexible", source="linkedin", text=text) == codes
 
 
+@pytest.mark.parametrize("text", [
+    "You will talk to U.S.-based customers.", "Research U.S.-based small businesses.", "Hybrid cloud and DevOps.",
+    "We hire without regard to religion, ethnicity, citizenship or disability.",
+])
+def test_words_that_only_look_like_a_limit(text):
+    assert _where("Worldwide (remote)", source="breezy", text=text) == ["*"]
+
+
+def test_a_part_of_a_continent_is_not_all_of_it():
+    assert _where("Southeast Asia (Remote)") == ["id", "kh", "my", "ph", "sg", "th", "vn"]
+    assert {"pk", "bd"} <= set(_where("South Asia (Remote)")) and "ph" not in _where("South Asia (Remote)")
+    assert "ng" in _where("West Africa (Remote)") and "ke" not in _where("West Africa (Remote)")
+    assert {"ng", "ke", "za"} <= set(_where("Africa (Remote)")) and {"pk", "ph"} <= set(_where("Asia (Remote)"))
+
+
+@pytest.mark.parametrize("text,codes", [
+    ("We welcome applicants from anywhere in the world, please disregard the listed countries.", ["*"]),
+    ("We are remote and we hire worldwide.", ["*"]), ("You can be located anywhere in the world.", ["*"]),
+    ("Remote, must be located in Nigeria or Kenya.", ["ke", "ng", "pl"]), ("Location: Remote (Pakistan, South Africa)", ["pk", "pl", "za"]),
+    ("Perks: work from anywhere in the world.", ["pl"]), ("We can hire people in any country where we have a legal entity.", ["pl"]),
+    ("Our mission is to transform hiring worldwide.", ["pl"]), ("We cannot take applicants from Nigeria.", ["pl"]),
+    ("We hire worldwide. You must be authorized to work in Poland.", ["pl"]),
+])
+def test_a_post_may_open_a_job_beyond_its_office(text, codes):
+    assert _where("Poland (remote)", source="workable", text=text) == codes
+
+
+def test_a_feeds_own_country_list_is_not_widened_by_a_sentence():
+    assert _where("Poland (Remote)", text="Remote, must be located in Nigeria.") == ["pl"]
+
+
 def test_a_sales_region_in_a_title_is_not_who_may_apply():
     assert _where(source="greenhouse", title="Sales Engineer, EMEA") == []
     assert _where(source="greenhouse", title="AI Trainer - Philippines") == ["ph"]
@@ -325,3 +356,14 @@ def test_stored_jobs_are_read_again_after_a_new_rule(client):
         assert quality.place_remote(s) == {"read": 2, "placed": 1}
     with session_scope() as s:
         assert sorted(map(list, (j.open_to for j in s.query(Job)))) == [[], ["ng"]]
+
+
+def test_a_wrong_yes_is_taken_back_when_stored_jobs_are_read_again(client):
+    make_job(url="https://x.co/a", title="Writer", remote=True, open_to=["id", "pk"], location="Southeast Asia (Remote)", market="other", source="ashby")
+    make_job(url="https://x.co/b", title="Writer", remote=True, open_to=["pl"], location="Poland (Remote)", market="other", source="himalayas",
+             raw_text="We welcome applicants from anywhere in the world.")
+    with session_scope() as s:
+        quality.place_remote(s)
+    with session_scope() as s:
+        got = {j.post_url[-1]: list(j.open_to) for j in s.query(Job)}
+    assert "pk" not in got["a"] and "ph" in got["a"] and got["b"] == ["*"]

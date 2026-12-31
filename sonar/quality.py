@@ -410,7 +410,7 @@ def _open_to(known, remote, location, source, title, raw_text, market) -> list[s
     """known: a feed's own full list of countries, kept over the few its location text names."""
     found = eligibility.open_to(remote=bool(remote), location=location or "", source=source or "", title=title or "",
                                 text=raw_text or "", market=market or "")
-    return list(known) if known and source == "himalayas" and len(known) > len(found) and "*" not in known else found
+    return list(known) if known and source == "himalayas" and len(known) > len(found) and "*" not in (*known, *found) else found
 
 
 def for_dict(job: dict) -> dict:
@@ -451,16 +451,21 @@ def mark_repeats(s, keys) -> None:
         WHERE j.id = r.id AND j.is_repeat IS DISTINCT FROM r.rep"""), {"keys": keys})
 
 
+_PARTS = r"(south|east|west|north)[- ]?(east)?(ern)? (asia|africa)"
+_REREAD = (rf"{_PARTS}|any country|anywhere in the world|(open to|hire) [\w ]{{0,30}}(worldwide|globally)|must be (based|located|residing)|"
+           r"open to [\w ]{0,30}(candidates|applicants)|remote anywhere|locations? *: *(fully |100% )?remote *\(")
+
+
 def place_remote(s) -> dict[str, int]:
-    """Read again who may apply to the stored remote jobs that don't say, after a new rule in sonar.eligibility.
-    Much less work than a new VERSION, which reworks every job."""
-    from sqlalchemy import select, update
+    """Read again who may apply to the stored remote jobs that don't say, or whose words the newest rules in
+    sonar.eligibility read differently. Much less work than a new VERSION, which reworks every job."""
+    from sqlalchemy import or_, select, update
 
     from sonar.models import Job
 
-    rows = s.execute(select(Job.id, Job.remote, Job.location, Job.source, Job.title, Job.raw_text, Job.market)
-                     .where(Job.remote.is_(True), Job.open_to == [])).all()
-    found = [{"id": r.id, "open_to": o} for r in rows if (o := _open_to(None, *r[1:]))]
+    rows = s.execute(select(Job.id, Job.open_to, Job.remote, Job.location, Job.source, Job.title, Job.raw_text, Job.market)
+                     .where(Job.remote.is_(True), or_(Job.open_to == [], Job.location.op("~*")(_PARTS), Job.raw_text.op("~*")(_REREAD)))).all()
+    found = [{"id": r.id, "open_to": o} for r in rows if (o := _open_to(r.open_to, *r[2:])) != list(r.open_to or [])]
     if found:
         s.execute(update(Job), found)
     return {"read": len(rows), "placed": len(found)}
