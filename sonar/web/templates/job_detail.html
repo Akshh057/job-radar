@@ -188,6 +188,12 @@
       {% endif %}
     </section>
     {% endif %}
+    {% if not user %}
+    <div class="card jd-resume"><h2>Which other jobs fit you?</h2>
+      <p class="small muted">Upload your resume and see how many open jobs match it. Free, no sign-up, not stored.</p>
+      <a class="btn" style="width:100%" href="/match" data-ph-event="match_link_clicked" data-ph-surface="job_detail">Check my resume</a>
+    </div>
+    {% endif %}
     {% set follow = alert_path_for(job) if alerts_on() else '' %}
     {% set offer = alert_offer(follow) if follow and (not user or user.role == 'student' and not has_alert) else None %}
     {% if offer %}

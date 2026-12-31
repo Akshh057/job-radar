@@ -22,10 +22,13 @@ import logging
 import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 from pathlib import Path
+from typing import Iterable, Iterator
 
 import httpx
 
+from sonar import eligibility
 from sonar.quality import company_name
 from sonar.markets import INDIA_RE as INDIA, is_supported_location
 
@@ -265,6 +268,32 @@ def workable(name: str, client: httpx.Client, keep=is_candidate) -> list[dict]:
             out.append(_raw("workable", d.get("name") or name.title(), j["title"], loc, j["url"], j.get("description", ""),
                             f"{j['published_on']}T00:00:00+00:00" if j.get("published_on") else None))
     return out
+
+
+WORKABLE_FEED = "https://www.workable.com/boards/workable.xml"  # every open job of every company, made for job boards
+_FEED_TAG = re.compile(r"<(title|date|url|company|city|state|country|remote|description)>\s*(?:<!\[CDATA\[)?(.*?)(?:\]\]>)?\s*</\1>", re.S)
+
+
+def workable_feed(parts: Iterable[str], keep=is_candidate) -> Iterator[dict]:
+    """The jobs in Workable's feed, 90 days or newer, read piece by piece: whole, it is over half a gigabyte of text."""
+    left = ""
+    for part in parts:
+        *jobs, left = (left + part).split("</job>")
+        for x in jobs:
+            j = {k: v.strip() for k, v in _FEED_TAG.findall(x)}
+            try:
+                posted = parsedate_to_datetime(j.get("date", "").replace("UTC", "GMT"))
+            except ValueError:
+                continue
+            if not j.get("url") or _too_old(posted, REMOTE_MAX_AGE):
+                continue
+            code = j.get("country", "")
+            loc = ", ".join(html.unescape(v) for v in (j.get("city"), j.get("state"), eligibility.name_of(code) or code) if v)
+            if j.get("remote") == "true":
+                loc = f"{loc} (remote)".strip()
+            title = html.unescape(j.get("title", ""))
+            if keep(title, loc):
+                yield _raw("workable", html.unescape(j.get("company", "")), title, loc, j["url"], j.get("description", ""), posted.isoformat())
 
 
 def breezy_place(j: dict) -> str:

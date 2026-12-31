@@ -91,6 +91,10 @@
     const subjEl = $("[data-try-subject]", tryRoot);
     const bodyEl = $("[data-try-body]", tryRoot);
     const sendLink = $("[data-try-send]", tryRoot);
+    const totalEl = $("[data-try-total]", tryRoot);
+    const moreBox = $("[data-try-more-box]", tryRoot);
+    const moreList = $("[data-try-more]", tryRoot);
+    const pay = $("[data-try-pay]", tryRoot);
     const fileIn = $("[data-try-file]", tryRoot);
     const fileLabel = $("[data-try-file-label]", tryRoot);
     const dropZone = $("[data-try-drop]", tryRoot);
@@ -156,7 +160,7 @@
           loadTimers.push(setTimeout(() => { statusEl.textContent = "Drafting your sample email…"; }, 1900));
         }
       } else {
-        btn.textContent = "Find matches & preview email";
+        btn.textContent = "See which jobs fit me";
         if (loadBox) loadBox.hidden = true;
       }
     };
@@ -166,7 +170,8 @@
       toEl.textContent = em.to_masked ? `${em.poster} <${em.to_masked}>` : em.poster;
       subjEl.textContent = em.subject;
       bodyEl.textContent = em.body;
-      sendLink.href = em.login_url;
+      if (sendLink) sendLink.href = em.login_url;
+      pay.elements.job_id.value = em.job_id;
       $$(".try-job", jobsList).forEach((b) => {
         b.classList.toggle("on", b.dataset.jobId === em.job_id);
         b.setAttribute("aria-pressed", String(b.dataset.jobId === em.job_id));
@@ -204,9 +209,33 @@
         jobsList.append(li);
       });
       renderEmail(active);
+      const n = data.total;
+      totalEl.hidden = !n;
+      totalEl.textContent = `${data.at_least ? "At least " : ""}${n} job${n === 1 ? "" : "s"} from the last 14 days fit${n === 1 ? "s" : ""} your resume` +
+        (data.with_email ? `. ${data.with_email} give${data.with_email === 1 ? "s" : ""} an email to write to.` : ".");
+      moreList.textContent = "";
+      (data.more || []).forEach((m) => {
+        const li = document.createElement("li");
+        const a = document.createElement("a"); a.href = m.url; a.textContent = m.title;
+        const sp = document.createElement("span"); sp.textContent = [m.company, m.location, m.age].join(" · ");
+        li.append(a, sp);
+        moreList.append(li);
+      });
+      moreBox.hidden = !(data.more || []).length;
+      pay.hidden = !data.offer;
+      if (data.offer) {
+        pay.elements.plan.value = data.offer.plan;
+        pay.dataset.phPlan = data.offer.plan;
+        $("[data-try-price]", pay).textContent = data.offer.price;
+      }
+      if (window.posthog) {
+        window.posthog.capture("resume_matched", { total: n, surface: location.pathname === "/match" ? "match" : "home" });
+        if (data.offer) window.posthog.capture("paywall_viewed", { surface: "resume_match", plan: data.offer.plan });
+      }
       empty.hidden = true;
       if (loadBox) loadBox.hidden = true;
       resBox.hidden = false;
+      if (window.innerWidth < 900) resBox.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
     };
 
     const runTry = async () => {

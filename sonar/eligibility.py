@@ -398,6 +398,12 @@ def country(code: str) -> str:
     return named.get(code) or (_NAMES[code][0].title() if code in _NAMES else "")
 
 
+def name_of(code: str) -> str:
+    """'US' -> 'United States', '' for a code we don't know."""
+    names = _NAMES.get((code or "").lower())
+    return names[0].title().replace(" And ", " and ") if names else ""
+
+
 def who(open_to: Iterable[str], home: str = "") -> str:
     """'Anywhere in the world', 'India', 'Brazil, Chile and 12 more countries'. home: a code to name first when it is there."""
     codes = list(open_to or ())

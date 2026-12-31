@@ -214,3 +214,47 @@ def test_a_system_that_says_slow_down_is_waited_for_then_left_alone(monkeypatch)
     res = board_sync.run()
     assert res["added"] == 1 and waits[:2] == [30, 60] and asked.count("patient") == 3
     assert asked.count("closed") == board_sync.TRIES and "never" not in asked
+
+
+def _feed_job(no, title, country, date, remote="false", company="Beta &amp; Co"):
+    def tag(k, v):
+        return f"<{k}>\n      <![CDATA[{v}]]>\n    </{k}>"
+    return "<job>" + "".join(tag(k, v) for k, v in {
+        "title": title, "date": date, "url": f"https://apply.workable.com/j/{no}", "company": company, "city": "", "state": "",
+        "country": country, "remote": remote, "description": "<p>Plan and run <b>budgets</b>.</p>"}.items()) + "</job>"
+
+
+def test_workable_is_read_from_its_one_feed(monkeypatch):
+    import gzip
+
+    new, old = _rfc(2), _rfc(400)
+    xml = "<source><publisher>Workable</publisher>" + "".join((
+        _feed_job("A1", "Finance Manager", "PH", new, "true"), _feed_job("A2", "Data Engineer", "NG", new),
+        _feed_job("A3", "Accountant", "IN", old), _feed_job("A4", "Cashier", "US", new),
+        _feed_job("A5", "Data Analyst", "IN", "no date"))) + "</source>"
+    asked = []
+
+    def answer(req):
+        asked.append((str(req.url), req.headers["accept-encoding"]))
+        return httpx.Response(200, stream=httpx.ByteStream(gzip.compress(xml.encode())), headers={"content-encoding": "gzip"})
+
+    real = httpx.Client
+    monkeypatch.setattr(board_sync.httpx, "Client", lambda **kw: real(transport=httpx.MockTransport(answer)))
+    assert [b for b in board_sync.all_boards() if b[0] == "workable"] == [("workable", board_sync.ALL)]
+    assert board_sync.run(kind="workable")["added"] == 2
+    assert asked == [(boards.WORKABLE_FEED, "gzip")]
+    with session_scope() as s:
+        rows = {j.title: j for j in s.scalars(select(Job))}
+        assert set(rows) == {"Finance Manager", "Data Engineer"}
+        assert rows["Finance Manager"].open_to == ["ph"] and rows["Finance Manager"].remote
+        assert rows["Data Engineer"].location == "Nigeria" and not rows["Data Engineer"].remote
+        assert rows["Finance Manager"].company == "Beta & Co" and "budgets" in rows["Finance Manager"].raw_text
+
+
+def test_a_job_cut_in_two_by_the_download_is_still_one_job():
+    x = _feed_job("B1", "Tax Manager", "KE", _rfc(1))
+    assert [j["title"] for j in boards.workable_feed([x[:90], x[90:200], x[200:]], lambda t, p: True)] == ["Tax Manager"]
+
+
+def _rfc(days):
+    return (NOW - timedelta(days=days)).strftime("%a, %d %b %Y %H:%M:%S UTC")

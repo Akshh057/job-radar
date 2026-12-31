@@ -140,6 +140,18 @@
 .try-mail-head span { color: var(--muted); font-weight: 600; }
 .try-mail-head strong { color: var(--ink); font-weight: 700; overflow-wrap: anywhere; }
 .try-mail-body { margin: 0 0 16px; white-space: pre-wrap; font: 500 .9375rem/1.6 var(--font); color: var(--ink-2); user-select: none; -webkit-user-select: none; }
+.try-total { margin: 0 0 16px; font-size: 1.25rem; line-height: 1.35; font-weight: 800; letter-spacing: -.02em; color: var(--ink); text-wrap: balance; }
+.try-more { list-style: none; margin: 0; padding: 0; }
+.try-more li { padding: 10px 0; border-top: 1px solid var(--line-2); font-size: .875rem; }
+.try-more a { font-weight: 700; color: var(--ink); text-decoration: none; }
+.try-more a:hover { text-decoration: underline; }
+.try-more span { display: block; color: var(--muted); font-weight: 500; }
+[data-try-more-box] { margin-top: 20px; }
+.try-pay { margin-top: 20px; display: grid; gap: 12px; }
+.try-pay form { margin: 0; } .try-pay form p { margin: 8px 0 0; font-size: .8125rem; line-height: 1.5; color: var(--muted); font-weight: 500; }
+.try-pay .hs-btn { width: 100%; white-space: normal; text-align: center; line-height: 1.25; }
+.try-pay form .hs-btn { display: block; } .try-pay .nb { white-space: nowrap; }
+.hero-match { margin: 14px 0 0; font-weight: 700; } .hero-match a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 .try-mail-acts { display: flex; flex-wrap: wrap; gap: 10px; }
 .try-mail-acts .hs-btn { min-height: 44px; font-size: .9rem; padding: 0 18px; }
 .try-mail-acts .hs-btn-google { padding-left: 8px; }

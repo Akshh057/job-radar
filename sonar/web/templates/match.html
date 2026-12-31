@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Which jobs fit my resume? Free check, no sign-up · {{ settings().app_name }}{% endblock %}
+{% block description %}Upload your resume and see how many open jobs fit it, with the pay, the place and an email written for you. Free, no sign-up, and your resume is not stored.{% endblock %}
+{% block canonical %}<link rel="canonical" href="{{ settings().base_url }}/match">{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/home.css?v=37">{% endblock %}
+{% block body_class %}home match{% endblock %}
+{% block main %}
+{% set try_tag, try_title = "h1", "See which jobs fit your resume" %}
+<section class="hs-sec try-sec" aria-labelledby="try-title">
+  <div class="hs-grid">
+    {% include "_try.html" %}
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}<script src="/static/site.js?v=21" defer></script><script src="/static/home.js?v=33" defer></script>{% endblock %}

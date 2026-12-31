@@ -15,10 +15,13 @@ second and we stay under that; each Oracle site gets at most 5 a second. Jobs we
 
 from __future__ import annotations
 
+import codecs
 import logging
 import re
+import tempfile
 import threading
 import time
+import zlib
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
@@ -36,8 +39,9 @@ log = logging.getLogger("sonar.board_sync")
 BATCH = 400
 # Each system has its own queue, so waiting for one doesn't hold up the others: companies read at the same time, and
 # calls a second. On 29 Dec 2026, without this, Workable and Greenhouse refused 8,066 companies in one run.
-LANES = {"smartrecruiters": (2, 8), "oracle": (2, 0), "greenhouse": (2, 4), "breezy": (2, 4), "workable": (1, 0.5)}
+LANES = {"smartrecruiters": (2, 8), "oracle": (2, 0), "greenhouse": (2, 4), "breezy": (2, 4)}
 LANE = (1, 4)  # the rest
+ALL = "*"  # in place of a company's name: everything the system has
 TRIES = 5  # after a "too many requests", waiting 30 seconds, then 1, 2 and 4 minutes
 ORACLE_CALLS_PER_SECOND = 5  # to any one employer's site
 _JOB_NO = {  # a job's own number in its address
@@ -207,7 +211,34 @@ def _seconds(retry_after: str | None) -> float:
         return 0
 
 
+def _unzipped(f):
+    z, chars = zlib.decompressobj(31), codecs.getincrementaldecoder("utf-8")("replace")
+    while part := f.read(1 << 18):
+        yield chars.decode(z.decompress(part))
+
+
+def _workable(client: httpx.Client):
+    """All of Workable in one download. Asked company by company it refuses us for hours (30 Dec 2026: 4,400 jobs
+    instead of tens of thousands). The file is saved first, so that saving jobs never holds up the download."""
+    with tempfile.TemporaryFile() as f:
+        with client.stream("GET", boards.WORKABLE_FEED, headers={"Accept-Encoding": "gzip"}, timeout=120) as r:
+            r.raise_for_status()
+            for part in r.iter_raw():
+                f.write(part)
+        f.seek(0)
+        batch: list[dict] = []
+        for p in boards.workable_feed(_unzipped(f), wanted):
+            batch.append(p)
+            if len(batch) >= BATCH:
+                yield batch, 0
+                batch = []
+        yield batch, 0
+
+
 def _read(kind: str, name: str, client: httpx.Client, country: str, deadline: float, have: dict[str, str]):
+    if name == ALL:
+        yield from _workable(client)
+        return
     if kind in _PAGED:
         yield from _paged(kind, name, client, country, deadline, have)
         return
@@ -231,8 +262,9 @@ def _read(kind: str, name: str, client: httpx.Client, country: str, deadline: fl
 
 
 def all_boards() -> list[tuple[str, str]]:
-    # Board names ignore case ("BoschGroup" and "boschgroup" are one company).
-    return list({(k, n.lower()): (k, n) for f in (boards.MORE_FILE, boards.REMOTE_FILE, boards.BOARDS_FILE) for k, n in boards.load_boards(f)}.values())
+    # Board names ignore case ("BoschGroup" and "boschgroup" are one company). Workable's companies are all in one feed.
+    named = {(k, n.lower()): (k, n) for f in (boards.MORE_FILE, boards.REMOTE_FILE, boards.BOARDS_FILE) for k, n in boards.load_boards(f)}
+    return [("workable", ALL)] + [b for b in named.values() if b[0] != "workable"]
 
 
 def _tidy() -> None:

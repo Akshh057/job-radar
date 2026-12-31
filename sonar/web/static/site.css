@@ -93,6 +93,7 @@ code { background: var(--blue-tint); padding: 1px 6px; border-radius: 6px; font-
   .h-nav.is-app a[aria-current="page"] { text-underline-offset: 6px; }
 }
 @media (min-width: 901px) { .h-phone-only { display: none; } }
+@media (max-width: 900px) { .h-nav .h-wide { display: none; } }
 
 
 /* ---------------------------------------------------------------- page head (public pages) */

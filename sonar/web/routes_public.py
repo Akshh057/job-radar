@@ -572,6 +572,14 @@ def _format_try_email(j, draft, to_masked: str = "") -> dict:
     }
 
 
+TRY_POOL = 600  # newest jobs scored from each of the two lists: under half a second
+
+
+@router.get("/match")
+def match_page(request: Request, user=Depends(current_user)):
+    return render(request, "match.html", {"user": user})
+
+
 @router.post("/try")
 def try_demo(
     request: Request,
@@ -581,6 +589,7 @@ def try_demo(
     job_id: str = Form(""),
     website: str = Form(""),  # hidden honeypot field — humans leave empty
     s: Session = Depends(get_db),
+    user=Depends(current_user),
 ):
     """Zero-signup homepage preview: match a resume PDF against fresh live jobs
     and return precomputed previews for all 3 matched roles in one fast request,
@@ -607,11 +616,14 @@ def try_demo(
     clean_name = (name or "").strip()[:80]
     cache_key = (hashlib.sha256(data).hexdigest(), chosen_market, clean_name.lower())
 
+    from sonar import payments
+
+    offer = payments.once_offer(request, user)  # by the visitor's country, so never cached
     cached = _try_cache_get(cache_key)
     if cached is not None:
         emails = cached["emails"]
         chosen_email = emails.get(job_id) or cached["email"]
-        return {**cached, "email": chosen_email, "cached": True}
+        return {**cached, "email": chosen_email, "cached": True, "offer": offer}
 
     # Only count fresh (uncached) runs against the strict per-IP quota.
     wait = check_try_limit(request)
@@ -677,7 +689,7 @@ def try_demo(
         .options(defer(Job.raw_text))
         .where(_recent(14), *market_conds, Job.direct_email != "")
         .order_by(Job.posted_at.desc())
-        .limit(120)
+        .limit(TRY_POOL)
     ).all()
     seen_ids = {j.id for j in email_jobs}
     recent = list(email_jobs)
@@ -698,6 +710,19 @@ def try_demo(
                 weak.append(entry)
 
     _score_batch(email_jobs)
+    at_least = len(email_jobs) == TRY_POOL
+    if inferred_roles:
+        by_role = s.scalars(
+            select(Job)
+            .options(defer(Job.raw_text))
+            .where(_recent(14), *market_conds, Job.role_category.in_(inferred_roles), Job.is_repeat.is_(False), Job.direct_email == "")
+            .order_by(Job.posted_at.desc())
+            .limit(TRY_POOL)
+        ).all()
+        at_least = at_least or len(by_role) == TRY_POOL
+        seen_ids |= {j.id for j in by_role}
+        recent.extend(by_role)
+        _score_batch(by_role)
 
     if len(strong) < 3:
         extra = s.scalars(
@@ -784,13 +809,22 @@ def try_demo(
         "url": f"/jobs/{j.id}/{slugify((j.title or '') + ' ' + (j.company or ''))}",
     } for _, j, reasons in picks]
 
+    def more(j: Job) -> dict:
+        return {"title": j.title, "company": j.company or "Company not named", "age": _age_short(j.posted_at),
+                "location": (j.location or "Remote").split(",")[0],
+                "url": f"/jobs/{j.id}/{slugify((j.title or '') + ' ' + (j.company or ''))}"}
+
     payload = {
+        "total": len(strong),
+        "at_least": at_least and bool(strong),
+        "with_email": sum(bool(j.direct_email) for _, j, _ in strong),
+        "more": [more(j) for _, j, _ in strong[3:9]],
         "matches": matches_out,
         "email": emails_by_id[target_primary.id],
         "emails": emails_by_id,
     }
     _try_cache_put(cache_key, payload)
-    return payload
+    return {**payload, "offer": offer}
 
 
 @router.get("/jobs")
@@ -1434,7 +1468,7 @@ def sitemap(s: Session = Depends(get_db)):
             "/remote-internships", "/off-campus-drives", "/telegram",
             "/tools/stipend-calculator", "/reports/fresher-hiring", "/reports/us-new-grad-hiring",
             "/for-companies", "/browse", "/blog",
-            "/cold-emails", "/about", "/is-hiringsonar-legit", "/help", "/pricing", "/contact", "/privacy", "/terms", "/docs",
+            "/match", "/cold-emails", "/about", "/is-hiringsonar-legit", "/help", "/pricing", "/contact", "/privacy", "/terms", "/docs",
         )
     ]
     from sonar import content

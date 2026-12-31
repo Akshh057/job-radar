@@ -285,3 +285,33 @@ def test_try_demo_never_matches_teaching_or_non_tech_open_roles_for_edtech_softw
     assert j_tech in match_ids
     assert j_tech_board in match_ids
 
+
+
+def test_match_page_counts_every_job_that_fits_and_offers_the_plan_paid_once(client, monkeypatch):
+    from sonar import payments
+
+    monkeypatch.setattr(payments, "enabled", lambda key: True)
+    for i in range(6):
+        make_job(url=f"https://boards.greenhouse.io/co{i}/jobs/{i}", title=f"Backend Engineer {'ABCDEF'[i]}", company=f"Company {'ABCDEF'[i]}",
+                 role_category="software", job_type="full_time", level="fresher", skills=["python", "fastapi", "postgres"],
+                 direct_email="hr@co0.com" if i == 0 else "", is_hidden=i == 0)
+    page = client.get("/match")
+    assert page.status_code == 200 and "data-try-form" in page.text and page.text.count("<h1") == 1
+    pdf = make_pdf("Riya Shah\nBackend Engineer - Python FastAPI Postgres.\nBuilt a payment queue handling 20k requests a day.")
+
+    def ask(country):
+        r = client.post("/try", files={"resume": ("r.pdf", pdf, "application/pdf")}, data={"market": "any"}, headers={"cf-ipcountry": country})
+        assert r.status_code == 200, r.text
+        return r.json()
+
+    d = ask("IN")
+    assert (d["total"], d["with_email"], len(d["matches"]), len(d["more"])) == (6, 1, 3, 3)
+    assert d["offer"]["plan"] == "starter" and "hr@co0.com" not in str(d)
+    again = ask("NG")  # the stored answer, with the price for this visitor's country
+    assert again["cached"] and again["offer"]["plan"] == "starter_usd"
+    assert "/match" in client.get("/sitemap.xml").text or "/match" in client.get("/sitemap-pages.xml").text
+
+
+def test_job_page_points_signed_out_visitors_to_the_resume_check(client):
+    job = make_job(url="https://boards.greenhouse.io/zed/jobs/9", title="Data Analyst", company="Zed", role_category="data")
+    assert 'href="/match"' in client.get(f"/jobs/{job}").text
